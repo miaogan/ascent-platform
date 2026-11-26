@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core import repository
 from app.deps import current_user
-from app.schemas import EvalSummary
+from app.schemas import EvalSummary, TokenUsageSummary
 
 router = APIRouter(prefix="/api/eval", tags=["eval"], dependencies=[Depends(current_user)])
 
@@ -16,3 +16,13 @@ router = APIRouter(prefix="/api/eval", tags=["eval"], dependencies=[Depends(curr
 @router.get("/summary", response_model=EvalSummary, summary="模型调用质量摘要（成功率和延迟分位）")
 def get_summary(days: int = Query(default=7, ge=1, le=90)) -> EvalSummary:
     return EvalSummary(**repository.ai_call_log_summary(days))
+
+
+@router.get(
+    "/token-usage",
+    response_model=TokenUsageSummary,
+    summary="token 用量与首包延迟分位",
+)
+def get_token_usage(days: int = Query(default=7, ge=1, le=90)) -> TokenUsageSummary:
+    """r156：独立契约，不改 r51 `/summary` 的字段集合；口径见 `ai_usage_summary()`。"""
+    return TokenUsageSummary(**repository.ai_usage_summary(days))

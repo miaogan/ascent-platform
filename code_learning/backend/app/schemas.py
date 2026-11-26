@@ -598,6 +598,50 @@ class EvalSummary(BaseModel):
     notice: str = ""
 
 
+class TokenUsageModelStat(BaseModel):
+    """r156 token 看板：单个模型的用量与首包分位。"""
+
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    ttft_samples: int
+    ttft_p50_ms: int
+    ttft_p95_ms: int
+
+
+class TokenUsageTrendPoint(BaseModel):
+    """r156 token 看板：按 UTC 日期聚合的一天。"""
+
+    day: str
+    calls: int
+    total_tokens: int
+    ttft_samples: int
+    ttft_p50_ms: int
+
+
+class TokenUsageSummary(BaseModel):
+    """r156 token 与 TTFT 看板（GET /api/eval/token-usage）。
+
+    TTFT 只统计成功且 `first_ms >= 0` 的流式调用；token 总量覆盖窗口内所有调用。
+    """
+
+    window_days: int
+    total_calls: int
+    success_calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    avg_tokens_per_call: float
+    ttft_samples: int
+    ttft_p50_ms: int
+    ttft_p95_ms: int
+    ttft_p99_ms: int
+    by_model: dict[str, TokenUsageModelStat]
+    trend: list[TokenUsageTrendPoint]
+    notice: str = ""
+
+
 class QuestionSearchRequest(BaseModel):
     """r51 题目检索请求：方向 / 子方向是闭集外一律静默忽略的可选过滤。"""
 

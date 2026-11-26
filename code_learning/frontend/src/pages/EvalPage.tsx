@@ -17,8 +17,12 @@ const WINDOWS = [7, 30] as const
 export default function EvalPage() {
   const [days, setDays] = useState<number>(7)
   const state = useAsync((signal) => api.evalSummary(days, signal), [days])
+  const usageState = useAsync((signal) => api.evalTokenUsage(days, signal), [days])
   const data = state.data
-  const loading = state.status === 'loading' && data === null
+  const usage = usageState.data
+  const loading =
+    (state.status === 'loading' && data === null) ||
+    (usageState.status === 'loading' && usage === null)
 
   return (
     <section>
@@ -53,6 +57,10 @@ export default function EvalPage() {
 
       {state.status === 'error' && state.error ? (
         <InlineError message={state.error.message} onRetry={state.reload} />
+      ) : null}
+
+      {usageState.status === 'error' && usageState.error ? (
+        <InlineError message={usageState.error.message} onRetry={usageState.reload} />
       ) : null}
 
       {data && data.total === 0 ? (
@@ -154,6 +162,56 @@ export default function EvalPage() {
           <p>
             指标口径：成功率 = 成功调用数 / 窗口内全部调用数；p50/p95 由窗口内耗时排序取值。
             离线评测门禁衡量的是解析与校验管线回归，不等同于模型质量提升。
+          </p>
+        </>
+      ) : null}
+
+      {usage && usage.total_calls > 0 ? (
+        <>
+          <h2>Token 用量与首包延迟</h2>
+          <div className="sc-btn-row">
+            <span>调用 {usage.total_calls}</span>
+            <span>输入 {usage.prompt_tokens}</span>
+            <span>输出 {usage.completion_tokens}</span>
+            <span>合计 {usage.total_tokens}</span>
+            <span>均值 {usage.avg_tokens_per_call}/次</span>
+          </div>
+          <div className="sc-btn-row">
+            <span>TTFT 样本 {usage.ttft_samples}</span>
+            <span>p50 {latencyLabel(usage.ttft_p50_ms)}</span>
+            <span>p95 {latencyLabel(usage.ttft_p95_ms)}</span>
+            <span>p99 {latencyLabel(usage.ttft_p99_ms)}</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>模型</th>
+                <th>调用数</th>
+                <th>输入</th>
+                <th>输出</th>
+                <th>合计</th>
+                <th>TTFT p50</th>
+                <th>TTFT p95</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(usage.by_model).map(([model, stat]) => (
+                <tr key={model}>
+                  <td>{model}</td>
+                  <td>{stat.calls}</td>
+                  <td>{stat.prompt_tokens}</td>
+                  <td>{stat.completion_tokens}</td>
+                  <td>{stat.total_tokens}</td>
+                  <td>{latencyLabel(stat.ttft_p50_ms)}</td>
+                  <td>{latencyLabel(stat.ttft_p95_ms)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {usage.notice ? <p>{usage.notice}</p> : null}
+          <p>
+            Token 来自上游响应的 usage 字段，缺失记 0；TTFT 是首个非空文本分片到达的耗时，
+            只统计成功流式调用，非流式整包返回不进入分位。
           </p>
         </>
       ) : null}

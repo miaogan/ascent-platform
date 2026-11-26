@@ -580,12 +580,24 @@ CREATE TABLE IF NOT EXISTS ai_call_logs (
     elapsed_ms   INTEGER NOT NULL,
     attempt      INTEGER NOT NULL DEFAULT 1,
     prompt_chars INTEGER NOT NULL DEFAULT 0,
+    first_ms     INTEGER NOT NULL DEFAULT -1,
+    prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens      INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_call_logs_created ON ai_call_logs (created_at);
 CREATE INDEX IF NOT EXISTS idx_ai_call_logs_user_model ON ai_call_logs (user_id, model, kind);
 """
+
+#: r156：存量库补列。first_ms = -1 表示「非流式调用没有首包概念」或老数据，不进 TTFT 分位。
+_R156_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("ai_call_logs", "first_ms", "INTEGER NOT NULL DEFAULT -1"),
+    ("ai_call_logs", "prompt_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("ai_call_logs", "completion_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("ai_call_logs", "total_tokens", "INTEGER NOT NULL DEFAULT 0"),
+)
 
 #: r51 题目全文检索：FTS5 trigram 对中文子串友好。编译选项 / tokenizer 缺失时不建虚表，
 #: 由 `repository.search_questions()` 降级为 LIKE，绝不因可选能力阻断启动。
@@ -1916,7 +1928,10 @@ def initialize_sqlite() -> None:
             r146_schema, NL2SQL_SCHEMA,
         ):
             conn.executescript(script)
-        for columns in (_ADDED_COLUMNS, _R23_ADDED_COLUMNS, _R61_ADDED_COLUMNS, _R67_ADDED_COLUMNS):
+        for columns in (
+            _ADDED_COLUMNS, _R23_ADDED_COLUMNS, _R61_ADDED_COLUMNS, _R67_ADDED_COLUMNS,
+            _R156_ADDED_COLUMNS,
+        ):
             for table, column, ddl in columns:
                 existing = {row["name"] for row in raw.execute(f'PRAGMA table_info("{table}")')}
                 if column not in existing:
@@ -2150,6 +2165,7 @@ def _init_pg_schema() -> None:
         _dedupe_running_profile_jobs(conn)            # 8. 建部分唯一索引前先收敛历史重复行
         conn.executescript(R42_INDEXES)               # 9. 幂等索引
         conn.executescript(R51_SCHEMA)                # 10. 模型调用日志表
+        _ensure_columns(conn, _R156_ADDED_COLUMNS)    # 10.1 r156 补首包耗时与 token 计数列
         if trgm_ok:                                   # 11. 检索 GIN 索引（无扩展则跳过）
             conn.executescript(R51_TRGM_SCHEMA)
         conn.executescript(R61_SCHEMA)                # 12. 学习进度 / 计划打卡

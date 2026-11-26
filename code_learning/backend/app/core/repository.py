@@ -1495,7 +1495,8 @@ def adopt_default_data(user_id: str) -> dict[str, int]:
 _AI_LOG_INSERT = (
     "INSERT INTO ai_call_logs "
     "(id, user_id, request_id, provider, model, kind, status_code, elapsed_ms, "
-    "attempt, prompt_chars, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "attempt, prompt_chars, first_ms, prompt_tokens, completion_tokens, total_tokens, "
+    "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -1508,11 +1509,16 @@ def insert_ai_call_log(
     status_code: int | None = None,
     attempt: int = 1,
     prompt_chars: int = 0,
+    first_ms: int = -1,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    total_tokens: int = 0,
     request_id: str = "-",
     created_at: str | None = None,
 ) -> None:
     """写一条模型调用元数据。**调用方必须 best-effort 包裹**：日志失败不得影响主链路。
 
+    `first_ms=-1` 表示非流式调用没有首包概念；token 计数缺省 0（上游未回 usage 时如实记 0）。
     `created_at` 仅用于离线回放 / 历史回填（评测脚本与保留期测试），正常调用留空。
     """
     with connection() as conn:
@@ -1529,6 +1535,10 @@ def insert_ai_call_log(
                 max(int(elapsed_ms), 0),
                 max(int(attempt), 1),
                 max(int(prompt_chars), 0),
+                max(int(first_ms), -1),
+                max(int(prompt_tokens), 0),
+                max(int(completion_tokens), 0),
+                max(int(total_tokens), 0),
                 created_at or _now(),
             ),
         )
@@ -1622,6 +1632,123 @@ def ai_call_log_summary(days: int = 7) -> dict[str, Any]:
                 "day": day,
                 "total": bucket["total"],
                 "success_rate": round(bucket["success"] / bucket["total"], 4),
+            }
+            for day, bucket in sorted(trend.items())
+        ],
+        "notice": "",
+    }
+
+
+def ai_usage_summary(days: int = 7) -> dict[str, Any]:
+    """r156：token 用量与 TTFT 分位（按当前用户聚合，独立于 r51 的 EvalSummary 契约）。
+
+    `first_ms < 0` 的行（非流式整包调用、老数据）不进 TTFT 分位，但 token 仍计入总量；
+    分位沿用 `_percentile()` 的 nearest-rank 口径，不在路由层二次统计。
+    """
+    window = max(1, min(int(days), 90))
+    cutoff = (datetime.now(UTC) - timedelta(days=window)).isoformat()
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT model, kind, first_ms, prompt_tokens, completion_tokens, total_tokens, created_at "
+            "FROM ai_call_logs WHERE user_id = ? AND created_at >= ?",
+            (_uid(), cutoff),
+        ).fetchall()
+    total_calls = len(rows)
+    if total_calls == 0:
+        return {
+            "window_days": window,
+            "total_calls": 0,
+            "success_calls": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "avg_tokens_per_call": 0.0,
+            "ttft_samples": 0,
+            "ttft_p50_ms": 0,
+            "ttft_p95_ms": 0,
+            "ttft_p99_ms": 0,
+            "by_model": {},
+            "trend": [],
+            "notice": "暂无模型调用记录",
+        }
+
+    prompt_total = 0
+    completion_total = 0
+    token_total = 0
+    success_calls = 0
+    ttft: list[int] = []
+    by_model: dict[str, dict[str, Any]] = {}
+    trend: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        model = str(row["model"])
+        prompt = int(row["prompt_tokens"] or 0)
+        completion = int(row["completion_tokens"] or 0)
+        tokens = int(row["total_tokens"] or 0)
+        first = int(row["first_ms"] if row["first_ms"] is not None else -1)
+        prompt_total += prompt
+        completion_total += completion
+        token_total += tokens
+        success = int(str(row["kind"]) == "success")
+        success_calls += success
+        sample = first if success and first >= 0 else None
+        if sample is not None:
+            ttft.append(sample)
+
+        stat = by_model.setdefault(
+            model,
+            {
+                "calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "ttft": [],
+            },
+        )
+        stat["calls"] += 1
+        stat["prompt_tokens"] += prompt
+        stat["completion_tokens"] += completion
+        stat["total_tokens"] += tokens
+        if sample is not None:
+            stat["ttft"].append(sample)
+
+        day = str(row["created_at"])[:10]
+        bucket = trend.setdefault(day, {"calls": 0, "total_tokens": 0, "ttft": []})
+        bucket["calls"] += 1
+        bucket["total_tokens"] += tokens
+        if sample is not None:
+            bucket["ttft"].append(sample)
+
+    return {
+        "window_days": window,
+        "total_calls": total_calls,
+        "success_calls": success_calls,
+        "prompt_tokens": prompt_total,
+        "completion_tokens": completion_total,
+        "total_tokens": token_total,
+        "avg_tokens_per_call": round(token_total / total_calls, 1),
+        "ttft_samples": len(ttft),
+        "ttft_p50_ms": _percentile(ttft, 0.5),
+        "ttft_p95_ms": _percentile(ttft, 0.95),
+        "ttft_p99_ms": _percentile(ttft, 0.99),
+        "by_model": {
+            model: {
+                "calls": stat["calls"],
+                "prompt_tokens": stat["prompt_tokens"],
+                "completion_tokens": stat["completion_tokens"],
+                "total_tokens": stat["total_tokens"],
+                "ttft_samples": len(stat["ttft"]),
+                "ttft_p50_ms": _percentile(stat["ttft"], 0.5),
+                "ttft_p95_ms": _percentile(stat["ttft"], 0.95),
+            }
+            for model, stat in by_model.items()
+        },
+        "trend": [
+            {
+                "day": day,
+                "calls": bucket["calls"],
+                "total_tokens": bucket["total_tokens"],
+                "ttft_samples": len(bucket["ttft"]),
+                "ttft_p50_ms": _percentile(bucket["ttft"], 0.5),
             }
             for day, bucket in sorted(trend.items())
         ],

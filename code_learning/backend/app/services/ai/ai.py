@@ -65,6 +65,35 @@ def _rejected_message(runtime: AiRuntime, status_code: int) -> str:
     return f"AI 调用被拒绝，请检查{owner}与额度"
 
 
+def _usage_of(payload: Any) -> tuple[int, int, int]:
+    """从 OpenAI 兼容响应里取 (prompt, completion, total) token，缺失/脏值一律记 0。
+
+    流式尾包、非流式 JSON、甚至整包 bytes 都走这里；上游不回 usage 时不得影响主链路。
+    total 缺失时用 prompt+completion 兜底，避免「有分项却没总数」的半截数据。
+    """
+
+    def _nonneg(value: Any) -> int:
+        try:
+            return max(int(value), 0)
+        except (TypeError, ValueError):
+            return 0
+
+    if isinstance(payload, (bytes, bytearray, str)):
+        try:
+            payload = json.loads(payload)
+        except (ValueError, UnicodeDecodeError):
+            return (0, 0, 0)
+    if not isinstance(payload, dict):
+        return (0, 0, 0)
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return (0, 0, 0)
+    prompt = _nonneg(usage.get("prompt_tokens"))
+    completion = _nonneg(usage.get("completion_tokens"))
+    total = _nonneg(usage.get("total_tokens")) or prompt + completion
+    return prompt, completion, total
+
+
 def _persist_call_log(
     runtime: AiRuntime,
     *,
@@ -73,10 +102,14 @@ def _persist_call_log(
     status_code: int | None = None,
     attempt: int = 1,
     prompt_chars: int = 0,
+    first_ms: int = -1,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    total_tokens: int = 0,
 ) -> None:
     """r51：结构化日志落库。**best-effort** —— 写库失败只记 warning，绝不改变主链路返回 / 异常。
 
-    只传元数据（provider / model / kind / 耗时 / 状态码 / 字数 / trace id），
+    只传元数据（provider / model / kind / 耗时 / 首包耗时 / token 计数 / 状态码 / 字数 / trace id），
     Key / Prompt 正文 / 简历片段 / 图片 data URL 一律不进库。
     """
     try:
@@ -88,6 +121,10 @@ def _persist_call_log(
             status_code=status_code,
             attempt=attempt,
             prompt_chars=prompt_chars,
+            first_ms=first_ms,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
             request_id=get_request_id(),
         )
     except Exception as exc:
@@ -314,6 +351,8 @@ class AIClient:
             "messages": [{"role": "system", "content": system}, *messages],
             "temperature": 0.2,
             "stream": True,
+            # r156：让上游在流尾补一帧 usage；不认识该键的兼容实现也只会忽略它。
+            "stream_options": {"include_usage": True},
         }
         if tools:
             payload["tools"] = tools
@@ -336,6 +375,7 @@ class AIClient:
         )
         started = time.perf_counter()
         first_at: float | None = None
+        usage = (0, 0, 0)
         pending: dict[int, dict[str, Any]] = {}
         finish_reason = "stop"
         try:
@@ -348,6 +388,9 @@ class AIClient:
                     _raise_for_status(runtime, response.status_code, started, prompt_chars)
                 if _is_event_stream(response):
                     async for chunk in _iter_sse_json(response):
+                        chunk_usage = _usage_of(chunk)
+                        if any(chunk_usage):
+                            usage = chunk_usage
                         choices = chunk.get("choices") or []
                         for choice in choices:
                             delta = choice.get("delta") or {}
@@ -363,6 +406,9 @@ class AIClient:
                 else:
                     # 非 SSE：上游忽略了 stream=True，整包返回。行为对齐，不让调用方感知差异。
                     body = await response.aread()
+                    body_usage = _usage_of(body)
+                    if any(body_usage):
+                        usage = body_usage
                     message = _message_of(body, runtime, response.status_code, started, prompt_chars)
                     text = message.get("content")
                     if text:
@@ -401,11 +447,18 @@ class AIClient:
             runtime.provider,
             runtime.model,
             elapsed_ms,
-            int((first_at - started) * 1000) if first_at else -1,
+            int((first_at - started) * 1000) if first_at is not None else -1,
             len(pending),
         )
         _persist_call_log(
-            runtime, kind="success", elapsed_ms=elapsed_ms, prompt_chars=prompt_chars
+            runtime,
+            kind="success",
+            elapsed_ms=elapsed_ms,
+            prompt_chars=prompt_chars,
+            first_ms=int((first_at - started) * 1000) if first_at is not None else -1,
+            prompt_tokens=usage[0],
+            completion_tokens=usage[1],
+            total_tokens=usage[2],
         )
         for index in sorted(pending):
             call = pending[index]
@@ -553,15 +606,9 @@ class AIClient:
             response.status_code,
             elapsed_ms,
         )
-        _persist_call_log(
-            runtime,
-            kind="success",
-            elapsed_ms=elapsed_ms,
-            status_code=response.status_code,
-            prompt_chars=prompt_chars,
-        )
         try:
-            return str(response.json()["choices"][0]["message"]["content"])
+            body = response.json()
+            content = str(body["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             logger.warning(
                 "ai.failed provider=%s model=%s kind=malformed_response status=%s elapsed_ms=%s",
@@ -580,6 +627,18 @@ class AIClient:
             raise AppError(
                 AI_UNAVAILABLE, "AI 返回内容无法解析", status=502, retryable=True
             ) from exc
+        prompt_tokens, completion_tokens, total_tokens = _usage_of(body)
+        _persist_call_log(
+            runtime,
+            kind="success",
+            elapsed_ms=elapsed_ms,
+            status_code=response.status_code,
+            prompt_chars=prompt_chars,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+        )
+        return content
 
 
 def _is_event_stream(response: httpx.Response) -> bool:

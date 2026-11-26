@@ -36,6 +36,7 @@ import type {
   PlanState,
   PlanStatePayload,
   Profile,
+  TokenUsageSummary,
   ProfileJobStarted,
   ProfileJobStatus,
   ProfilePatch,
@@ -217,6 +218,10 @@ export const api = {
   /** r51 模型调用质量看板：只读聚合，零 AI、零 Key 回传。 */
   evalSummary: (days = 7, signal?: AbortSignal): Promise<EvalSummary> =>
     request<EvalSummary>(`/api/eval/summary?${queryString({ days })}`, { signal }),
+
+  /** r156 token / TTFT 分位：只读聚合，分位与分母都在后端固定。 */
+  evalTokenUsage: (days = 7, signal?: AbortSignal): Promise<TokenUsageSummary> =>
+    request<TokenUsageSummary>(`/api/eval/token-usage?${queryString({ days })}`, { signal }),
 
   /** r51 题目全文检索：FTS5 优先，环境不支持时服务端降级并给中文 notice。 */
   searchQuestions: (payload: QuestionSearchRequest): Promise<QuestionSearchResponse> =>

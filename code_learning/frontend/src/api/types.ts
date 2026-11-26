@@ -368,6 +368,44 @@ export interface EvalSummary {
   notice: string
 }
 
+/** r156 token 看板：单个模型的用量与首包分位。 */
+export interface TokenUsageModelStat {
+  calls: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  ttft_samples: number
+  ttft_p50_ms: number
+  ttft_p95_ms: number
+}
+
+/** r156 token 看板：按 UTC 日期聚合的一天。 */
+export interface TokenUsageTrendPoint {
+  day: string
+  calls: number
+  total_tokens: number
+  ttft_samples: number
+  ttft_p50_ms: number
+}
+
+/** r156 契约：TTFT 只统计成功流式调用，token 总量覆盖窗口内所有调用。 */
+export interface TokenUsageSummary {
+  window_days: number
+  total_calls: number
+  success_calls: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  avg_tokens_per_call: number
+  ttft_samples: number
+  ttft_p50_ms: number
+  ttft_p95_ms: number
+  ttft_p99_ms: number
+  by_model: Record<string, TokenUsageModelStat>
+  trend: TokenUsageTrendPoint[]
+  notice: string
+}
+
 /** r51 题目全文检索请求：方向 / 子方向可选，闭集外脏值由服务端静默忽略。 */
 export interface QuestionSearchRequest {
   query: string
