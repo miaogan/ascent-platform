@@ -71,7 +71,8 @@ export function useAsync<T>(
 
     const onFailure = (error: unknown): void => {
       if (!active || controller.signal.aborted || isAbortLike(error)) return
-      setState({ status: 'error', data: null, error: toApiError(error) })
+      // 保留最近一次成功值：重载失败时页面不应闪空（见文件头 data 约定）。
+      setState((prev) => ({ status: 'error', data: prev.data, error: toApiError(error) }))
     }
 
     try {

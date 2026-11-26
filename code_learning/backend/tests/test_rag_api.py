@@ -1,5 +1,7 @@
 """r100 RAG 端点测试（TestClient + FakeAI）：status / rebuild / ingest / search / answer + 证据中心。"""
 
+import threading
+
 import pytest
 
 from app.core import repository
@@ -97,6 +99,33 @@ def test_answer_citations_whitelisted(rag_ready, patch_ai):
     cited = payload["citations"][0]
     assert cited["chunk_id"].startswith(("question:", "tutorial:"))
     assert payload["citations"][0]["kind"] in ("question", "tutorial")
+
+
+def test_rag_retrieval_runs_off_event_loop(rag_ready, patch_ai, monkeypatch: pytest.MonkeyPatch):
+    """r153：rag_answer 的同步检索腿必须卸载到线程池，不在事件循环线程执行。
+
+    patch `retrieve_for_answer` 记录执行线程 id；TestClient 的事件循环跑在独立线程，
+    若路由直接用同步调用，检索腿会与事件循环同线程。断言它运行在另一个线程即可
+    钉死 `asyncio.to_thread` 修复（rerank 同步 httpx 不再阻塞整个 worker）。
+    """
+    from app.routers import rag as rag_router
+
+    retrieve_threads: list[int] = []
+
+    def fake_retrieve(query, *, mode="hybrid", top_k=5):
+        retrieve_threads.append(threading.get_ident())
+        return {"items": [], "mode": mode, "engine": "test", "notice": None}
+
+    monkeypatch.setattr(rag_router, "retrieve_for_answer", fake_retrieve)
+    patch_ai(lambda model_cls, user: {"answer": "测试答案", "citations": []})
+
+    response = rag_ready.post("/api/rag/answer", json={"query": "任意", "mode": "keyword"})
+    assert response.status_code == 200
+    assert retrieve_threads, "检索腿应被调用一次"
+    # to_thread 在线程池执行，线程 id 必然不同于发起请求的 TestClient 线程。
+    assert retrieve_threads[0] != threading.get_ident(), (
+        "同步检索应卸载到线程池，不在调用方线程执行"
+    )
 
 
 def test_answer_without_hits(rag_ready):

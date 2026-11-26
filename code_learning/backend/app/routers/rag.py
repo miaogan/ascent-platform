@@ -7,6 +7,8 @@
   未配置自带 Key 且内置 Key 缺失时按既有 `AI_KEY_REQUIRED` 503 降级，不新增错误码。
 """
 
+import asyncio
+
 from fastapi import APIRouter, Depends
 
 from app.core import repository
@@ -78,7 +80,12 @@ async def rag_answer(payload: RagAnswerRequest, user: CurrentUser) -> RagAnswerR
     checked = guardrails.guard_input(payload.query, surface="rag.answer")
     if checked.blocked:
         raise AppError(GUARDRAIL_BLOCKED, checked.notice, status=422)
-    retrieved = retrieve_for_answer(checked.text, mode=payload.mode, top_k=payload.top_k)
+    # 检索腿是同步实现（rerank 走同步 httpx、向量库/DB 也是同步 IO）。放在 async
+    # 路由里直接调用会占住事件循环——rerank 超时期间整个 worker 无法处理任何请求。
+    # 与 nl2sql 同一口径：同步重活卸载到线程池，避免阻塞。
+    retrieved = await asyncio.to_thread(
+        retrieve_for_answer, checked.text, mode=payload.mode, top_k=payload.top_k
+    )
     chunks = list(retrieved["items"])
     if not chunks:
         return RagAnswerResponse(

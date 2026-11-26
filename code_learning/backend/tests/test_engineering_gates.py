@@ -1421,4 +1421,80 @@ def test_r100_deploy_checkout_must_not_inherit_umask_077() -> None:
     assert "rb_ok" in script, "回滚后必须复核 /health，不能无条件打印「回滚完成」"
 
 
+# --- r153 全量契约镜像门禁 ---------------------------------------------------
+# 旧门禁只逐一登记约 10 个字段（filtered_count / Report 四字段等），新增字段若不
+# 在清单里就漏检。这里改为全量：AST 解析 schemas.py 的**所有** Pydantic 模型，
+# 正则解析 types.ts 的**所有** export interface，同名模型的字段名集合必须相等。
+# 当前状态 152 个同名模型字段零差异，因此本门禁全绿；它真正防的是未来单边改字段。
 
+
+def _py_model_fields() -> dict[str, set[str]]:
+    """后端模型 → 字段名集合（递归合并基类字段；忽略 BaseModel）。"""
+    tree = ast.parse((APP_DIR / "schemas.py").read_text(encoding="utf-8"))
+    raw: dict[str, tuple[str, set[str]]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        bases = [ast.unparse(base) for base in node.bases]
+        fields = {
+            stmt.target.id
+            for stmt in node.body
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+        }
+        raw[node.name] = (bases[0] if bases else "", fields)
+
+    def resolve(name: str, seen: frozenset[str]) -> set[str]:
+        if name in seen or name not in raw:
+            return set()
+        base, own = raw[name]
+        return resolve(base, seen | {name}) | own
+
+    return {name: resolve(name, frozenset()) for name in raw}
+
+
+def _ts_interface_fields() -> dict[str, set[str]]:
+    """前端 interface → 字段名集合（递归合并 extends 的父接口字段）。"""
+    source = (FRONTEND / "src" / "api" / "types.ts").read_text(encoding="utf-8")
+    raw: dict[str, tuple[list[str], set[str]]] = {}
+    for match in re.finditer(
+        r"^export interface (\w+)(?: extends ([^{]+))?\s*\{([^}]*)\}", source, re.M
+    ):
+        name, extends, body = match.group(1), match.group(2), match.group(3)
+        parents = [p.strip() for p in (extends or "").split(",") if p.strip()]
+        fields = set(re.findall(r"^\s*(\w+)\??\s*:", body, re.M))
+        raw[name] = (parents, fields)
+
+    def resolve(name: str, seen: frozenset[str]) -> set[str]:
+        if name in seen or name not in raw:
+            return set()
+        parents, own = raw[name]
+        result = set(own)
+        for parent in parents:
+            result |= resolve(parent, seen | {name})
+        return result
+
+    return {name: resolve(name, frozenset()) for name in raw}
+
+
+def test_full_contract_mirror() -> None:
+    """r153：所有同名前后端契约模型的字段名集合必须逐字相等（全量，非抽样）。"""
+    py_fields = _py_model_fields()
+    ts_fields = _ts_interface_fields()
+
+    common = set(py_fields) & set(ts_fields)
+    assert len(common) >= 100, (
+        f"同名契约模型过少（{len(common)}），可能是解析失效或某一侧文件被改动，门禁失去意义"
+    )
+
+    mismatches: list[str] = []
+    for name in sorted(common):
+        only_backend = py_fields[name] - ts_fields[name]
+        only_frontend = ts_fields[name] - py_fields[name]
+        if only_backend or only_frontend:
+            mismatches.append(
+                f"{name}: 仅后端 {sorted(only_backend)} / 仅前端 {sorted(only_frontend)}"
+            )
+    assert not mismatches, (
+        "前后端契约字段不同步（改字段必须同时改 schemas.py 与 types.ts）：\n"
+        + "\n".join(mismatches)
+    )

@@ -495,9 +495,9 @@ export const api = {
   learnProgress: (signal?: AbortSignal): Promise<LearnProgress> =>
     request<LearnProgress>('/api/learn/progress', { signal }),
 
-  /** 保存阅读进度（整份覆盖），返回落库后的状态。 */
-  saveLearnProgress: (payload: LearnProgress): Promise<LearnProgress> =>
-    request<LearnProgress>('/api/learn/progress', jsonInit('PUT', payload)),
+  /** 保存阅读进度（整份覆盖），返回落库后的状态。signal 用于切账号时取消在途写入。 */
+  saveLearnProgress: (payload: LearnProgress, signal?: AbortSignal): Promise<LearnProgress> =>
+    request<LearnProgress>('/api/learn/progress', jsonInit('PUT', payload, signal)),
 
   /** 7 天计划打卡状态：`updated_at` 为空串表示这份报告还没同步过。 */
   planState: (reportId: string, signal?: AbortSignal): Promise<PlanState> =>

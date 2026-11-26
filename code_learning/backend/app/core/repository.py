@@ -1431,6 +1431,36 @@ def record_ai_usage(user_id: str, day: str) -> None:
         )
 
 
+def consume_ai_usage_quota(user_id: str, day: str, limit: int) -> bool:
+    """原子地检查并消费一次内置 Key 配额，返回是否消费成功。
+
+    旧实现是「`count_ai_usage` 读 → 判断 → `record_ai_usage` 写」两次独立事务，
+    中间会释放 `_WRITER_LOCK`，并发请求可能同时读到 `used < limit` 后各自写入，
+    从而突破每日上限。本函数把三步放进**同一个** `connection()` 事务：整个
+    check+insert 期间持有进程级写锁，读到的计数对本次写入有效。
+
+    `limit <= 0` 表示不限量，直接记录返回 True。返回 False 表示已达上限，
+    由调用方（user_ai）转成 429 中文提示——数据层不掺业务错误与文案。
+
+    口径边界：项目为单 worker 单进程部署，`_WRITER_LOCK` 是进程级锁，对本进程内
+    并发有效；若未来多进程共用同一库，需改用数据库层原子计数（本函数签名不变）。
+    """
+    with connection() as conn:
+        if limit > 0:
+            row = conn.execute(
+                "SELECT COUNT(*) AS total FROM ai_usage WHERE user_id = ? AND day = ?",
+                (user_id, day),
+            ).fetchone()
+            used = 0 if row is None else int(row["total"])
+            if used >= limit:
+                return False
+        conn.execute(
+            "INSERT INTO ai_usage (id, user_id, day, created_at) VALUES (?, ?, ?, ?)",
+            (uuid.uuid4().hex, user_id, day, _now()),
+        )
+    return True
+
+
 # --- 存量数据归属迁移（r23 收口） -------------------------------------------
 
 _USER_DATA_TABLES = (

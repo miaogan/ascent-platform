@@ -12,6 +12,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { API_BASE, ApiError, api } from '../../api/client'
 import type { TaifuCitation, TaifuFocus, TaifuMemoryItem } from '../../api/types'
 import { onTaifuAsk } from '../../lib/taifuBridge'
+import { pageLabel } from '../../lib/taifuPageLabel'
 import {
   CLEAR_LABELS,
   FORGET_LABELS,
@@ -46,25 +47,6 @@ const NUDGE_STEP_FAST = 24
 /** 二次确认的自动撤销时间：一直「武装」着，用户过一会儿再点一下就把对话清了。 */
 const DISARM_MS = 4000
 
-const PAGE_LABEL: Record<string, string> = {
-  '/': '投卷',
-  '/profile': '立传',
-  '/interview': '召对',
-  '/exam': '科考',
-  '/report': '医案',
-  '/history': '战绩',
-  '/eval': '评鉴',
-  '/polish': '修文',
-  '/versions': '校勘',
-  '/archive': '卷宗',
-  '/practice': '演武',
-  '/pioneer': '先锋',
-  '/guozijian': '国子监',
-  '/search': '检索',
-  '/learn': '学堂',
-  '/settings': '典制',
-}
-
 interface DragState {
   pointerId: number
   startX: number
@@ -73,11 +55,6 @@ interface DragState {
 }
 
 type ThreadStatus = 'idle' | 'loading' | 'ready' | 'error'
-
-function pageLabelOf(pathname: string): string {
-  if (pathname.startsWith('/learn/')) return '学堂'
-  return PAGE_LABEL[pathname] ?? '当前页面'
-}
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : '请求失败，请稍后重试'
@@ -777,7 +754,7 @@ export function TaifuLauncher({ userId }: TaifuLauncherProps) {
 
           <div className="sc-taifu-context">
             <span className="sc-taifu-contextdot" aria-hidden="true" />
-            当前：{pageLabelOf(location.pathname)}
+            当前：{pageLabel(location.pathname)}
           </div>
 
           {/* r82：焦点必须可见、可取消 —— 否则用户不知道这一问带的是哪一条，也撤不掉。 */}

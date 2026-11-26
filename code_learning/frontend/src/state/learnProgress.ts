@@ -81,7 +81,17 @@ const listeners = new Set<() => void>()
 let syncUserId: string | null = null
 /** 防抖句柄：滚动会高频触发已读，整份 PUT 只按最后一次状态发一次。 */
 let pushTimer: ReturnType<typeof setTimeout> | null = null
+/** 在途 PUT 的取消句柄：切账号时 abort，避免旧账号的写入落到新账号名下。 */
+let pushController: AbortController | null = null
 const PUSH_DELAY_MS = 800
+
+/** 取消在途写入（切账号 / hydrate 重排前调用）。 */
+function cancelInFlightPush(): void {
+  if (pushController !== null) {
+    pushController.abort()
+    pushController = null
+  }
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -118,11 +128,22 @@ function schedulePush(): void {
 
 async function pushProgress(): Promise<void> {
   if (syncUserId === null) return
+  // 快照发起时的状态：切账号由 bindLearnProgressToUser 取消在途 controller，
+  // 保证这份 payload 不会被当作新账号的进度落库（PUT 走登录 cookie）。
+  const payload = learnProgressToWire(current)
+  // 同一账号已有在途写入时先取消：整份覆盖语义下只需最后一次，避免乱序到达。
+  cancelInFlightPush()
+  const controller = new AbortController()
+  pushController = controller
   try {
-    await api.saveLearnProgress(learnProgressToWire(current))
-    notifyActivityChanged()
+    await api.saveLearnProgress(payload, controller.signal)
+    if (pushController === controller) {
+      pushController = null
+      notifyActivityChanged()
+    }
   } catch {
-    /* 离线 / 服务端 5xx：本地照常用，下一次改动会再推一次（不弹框、不重试风暴） */
+    /* 取消 / 离线 / 服务端 5xx：本地照常用，下一次改动会再推一次（不弹框、不重试风暴） */
+    if (pushController === controller) pushController = null
   }
 }
 
@@ -146,6 +167,8 @@ async function hydrate(userId: string): Promise<void> {
     clearTimeout(pushTimer)
     pushTimer = null
   }
+  // hydrate 重排前取消在途写入：否则旧 payload 可能与本次要推的合并结果乱序到达。
+  cancelInFlightPush()
   void pushProgress()
 }
 
@@ -153,6 +176,8 @@ async function hydrate(userId: string): Promise<void> {
 export function bindLearnProgressToUser(userId: string | null): void {
   const nextKey = keyFor(userId)
   syncUserId = userId
+  // 先取消在途 PUT：它带着旧账号的进度、走登录 cookie，切账号后才落地会串号。
+  cancelInFlightPush()
   if (pushTimer !== null) {
     clearTimeout(pushTimer)
     pushTimer = null

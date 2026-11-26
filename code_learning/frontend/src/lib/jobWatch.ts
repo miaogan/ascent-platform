@@ -46,7 +46,13 @@ export function watchJob(
 
   void (async () => {
     try {
-      await options.fetchOnce()
+      const doneInitially = await options.fetchOnce()
+      // 首查即终态（任务在监听挂上前就结束了）：不必再开 SSE 流，直接收工。
+      // 旧实现丢弃返回值，导致已结束的任务仍白白挂一条流直到超时。
+      if (doneInitially) {
+        stop()
+        return
+      }
       await streamSse(
         API_BASE,
         `/api/jobs/${kind}/${encodeURIComponent(jobId)}/stream`,

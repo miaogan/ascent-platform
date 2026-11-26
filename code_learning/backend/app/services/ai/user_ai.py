@@ -251,17 +251,18 @@ def quota_of(user: dict[str, Any]) -> tuple[int, int]:
 
 
 def consume_shared_quota(user: dict[str, Any]) -> None:
-    """内置 Key 的每日配额：计数按 UTC 自然日，本版不做原子并发控制（单用户低并发）。"""
+    """内置 Key 的每日配额：计数按 UTC 自然日，check+写在同一事务内原子完成。
+
+    旧实现先 `count` 再 `record`，两次独立事务之间会释放写锁，并发请求可同时
+    读到未满而双双放行；改由 `consume_ai_usage_quota` 在单事务内完成检查与落库。
+    """
     limit = max(0, get_settings().shared_ai_daily_limit)
-    day = _today()
-    used = repository.count_ai_usage(str(user["id"]), day)
-    if limit and used >= limit:
+    if not repository.consume_ai_usage_quota(str(user["id"]), _today(), limit):
         raise AppError(
             AI_QUOTA_EXCEEDED,
             f"今日内置 AI 调用次数已用完（{limit} 次），请明天再试或填写自己的 API Key",
             status=429,
         )
-    repository.record_ai_usage(str(user["id"]), day)
 
 
 def client_for(user: dict[str, Any], level: Level) -> AIClient:
