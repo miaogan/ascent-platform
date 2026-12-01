@@ -1781,6 +1781,13 @@ def _replay_pending(operations: Sequence[dict[str, Any]]) -> dict[str, int]:
                 (operation["op_id"], time.time()),
             )
             replayed += 1
+        # 回放的是 SQLite 侧分配的显式 id，没有经过 `next_id()`；游标必须跟着前进，
+        # 否则接回 PG 后的第一次分配就会撞上刚回放的主键（见 `_ID_ALLOCATION_SEED_SQL`）。
+        for table, column in _ID_ALLOCATION_TABLES:
+            _execute_raw(
+                raw, "postgresql",
+                _ID_ALLOCATION_SEED_SQL.format(table=table, column=column), (table,),
+            )
     with _SQLITE_LOCK, closing(_open_sqlite()) as raw:
         raw.execute("DELETE FROM _offline_operations")
         # close() 不会提交事务；必须让日志删除与 PG 回执一起真正持久化。
@@ -2145,6 +2152,23 @@ def _ensure_bigint_columns(conn: Connection) -> None:
             conn.execute(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE BIGINT")
 
 
+#: `next_id()` 的全部消费方：共享 ID 游标 kind → 业务表 / 主键列。
+_ID_ALLOCATION_TABLES: tuple[tuple[str, str], ...] = (
+    ("radar_snapshots", "id"), ("radar_assessments", "id"), ("radar_runs", "run_id"),
+    ("radar_watchlist", "id"),
+)
+#: 把 PG 侧游标对齐到 `MAX(pk)+1`，只进不退：`GREATEST` 保证幂等，不会把正常的游标回拨。
+#: 离线副本回放写入的是 SQLite 侧已分配的显式 id，不经过 `next_id()`；只播种一次的
+#: `DO NOTHING` 会让 PG 游标永久落后，之后每次分配都撞主键（r158 事故：
+#: `radar_runs` 游标停在 9、表里已有 11 行，调度器每分钟重试一次、每次都失败）。
+_ID_ALLOCATION_SEED_SQL = (
+    "INSERT INTO _id_allocations (kind, next_id) "
+    "SELECT ?, COALESCE(MAX({column}), 0) + 1 FROM {table} "
+    "ON CONFLICT(kind) DO UPDATE SET "
+    "next_id = GREATEST(_id_allocations.next_id, excluded.next_id)"
+)
+
+
 def _init_pg_schema() -> None:
     """建库并补齐结构（幂等）：新库全建，老库只补缺的列与索引。
 
@@ -2194,18 +2218,12 @@ def _init_pg_schema() -> None:
         conn.executescript(SYNC_SCHEMA)               # 29. SQLite 副本 / 离线重放回执
         conn.executescript(R146_SCHEMA)               # 30. 先锋学习清单（r146）
         conn.executescript(NL2SQL_SCHEMA)             # 31. nl2sql 审计（r152）
-        # 28. ID 游标按现有最大 id 播种。`INSERT … SELECT … ON CONFLICT` 是 PG 形态，
-        #     SQLite 语法上不接受 —— 所以这里天然不能进副本镜像日志，
+        # 28. ID 游标按现有最大 id 播种，每次启动都校正。`INSERT … SELECT … ON CONFLICT`
+        #     是 PG 形态，SQLite 语法上不接受 —— 所以这里天然不能进副本镜像日志，
         #     由 `init_db()` 的 `suppress_mirror()` 保证（副本侧靠 `_sync_id_allocations()` 对齐）。
-        for table, column in (
-            ("radar_snapshots", "id"), ("radar_assessments", "id"), ("radar_runs", "run_id"),
-            ("radar_watchlist", "id"),
-        ):
+        for table, column in _ID_ALLOCATION_TABLES:
             conn.execute(
-                "INSERT INTO _id_allocations (kind, next_id) "
-                f"SELECT ?, COALESCE(MAX({column}), 0) + 1 FROM {table} "
-                "ON CONFLICT(kind) DO NOTHING",
-                (table,),
+                _ID_ALLOCATION_SEED_SQL.format(table=table, column=column), (table,)
             )
 
 
