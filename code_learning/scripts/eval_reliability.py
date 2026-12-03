@@ -10,7 +10,7 @@
 不连任何模型、不用任何 Key。结论只能用于回归检测与策略说明，不能写成生产 QPS。
 
 用法：
-    python -X utf8 scripts/eval_reliability.py            # 生成 docs/eval/RELIABILITY-REPORT.md
+    python -X utf8 scripts/eval_reliability.py            # 生成 docs/eval/reliability-report.md
     python -X utf8 scripts/eval_reliability.py --check    # 只读门禁，不写文件
     python -X utf8 scripts/eval_reliability.py --json     # 机器可读输出
 """
@@ -29,7 +29,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "backend" / "app" / "services" / "ai" / "reliability.py"
-REPORT = ROOT / "docs" / "eval" / "RELIABILITY-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "reliability-report.md"
 
 CALLS = 200
 BURST_START = 60
@@ -246,7 +246,7 @@ def render(m: dict[str, Any]) -> str:
         "## 4. 解读限制（写简历前必读）",
         "",
         "- 上游是**模拟函数**，不是真实模型；百分比不能写成「线上可用性从 X 提升到 Y」。",
-        "- 虚拟延迟不是实测 p95，不能与 `docs/eval/PERF-REPORT.md` 的真实基准混用。",
+        "- 虚拟延迟不是实测 p95，不能与 `docs/eval/performance-report.md` 的真实基准混用。",
         "- 故障率与突发窗口是人为设定，换一组参数结论会变；用途是**验证策略实现没回归**。",
         "- 真要写进简历的在线指标，需 `AI_LIVE=1` 打真实模型并留存 prompt/model 版本与轨迹。",
         "",

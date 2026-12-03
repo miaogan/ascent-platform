@@ -1,4 +1,4 @@
-"""把一个方向的题库导出为「可直接刷」的 Markdown（仿 docs/AI工程面试题集.md 格式）。
+"""把一个方向的题库导出为「可直接刷」的 Markdown（仿 docs/ai-engineering-interview-questions.md 格式）。
 
 用法：
     python scripts/export_direction_md.py "中间件与运维"

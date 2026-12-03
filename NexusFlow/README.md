@@ -148,7 +148,7 @@ flowchart TB
 │   └── prometheus/                # 指标抓取配置
 ├── docs/architecture.md           # 架构设计文档（V4.0）
 ├── docs/deployment.md             # Kubernetes 生产部署指南
-├── docs/schema_enterprise_v1_1_to_1_5.sql  # 企业版增量 DDL
+├── docs/schema-enterprise-v1-1-to-1-5.sql  # 企业版增量 DDL
 └── Makefile
 ```
 
@@ -377,7 +377,7 @@ PENDING → FETCHED → PARSING → PARSED → CHUNKED → EMBEDDED → INDEXED 
 
 内置角色不可修改删除；自定义角色可自由组合权限点。
 
-**知识库级权限**：除全局角色外，`kb_permissions` 按知识库授予 `kb:admin` / `kb:editor` / `kb:viewer`。显式用户绑定优先于角色绑定，租户 `admin` 兜底，`default` 知识库对成员默认 viewer；无绑定且非 default 的知识库对该用户不可见。viewer 只能检索与查看，editor 可上传、删除与重建索引，admin 才能改名、删除知识库和授权。表结构见 `docs/schema_enterprise_v1_1_to_1_5.sql`。
+**知识库级权限**：除全局角色外，`kb_permissions` 按知识库授予 `kb:admin` / `kb:editor` / `kb:viewer`。显式用户绑定优先于角色绑定，租户 `admin` 兜底，`default` 知识库对成员默认 viewer；无绑定且非 default 的知识库对该用户不可见。viewer 只能检索与查看，editor 可上传、删除与重建索引，admin 才能改名、删除知识库和授权。表结构见 `docs/schema-enterprise-v1-1-to-1-5.sql`。
 
 **HTTP 端点**（Gateway 暴露）：
 

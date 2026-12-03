@@ -29,7 +29,7 @@ from app.services.report import rules
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
-NOTICE_PATH = REPO_ROOT / "docs" / "question-bank-staging" / "NOTICE-fe-interview.md"
+NOTICE_PATH = REPO_ROOT / "docs" / "question-bank-staging" / "notice-fe-interview.md"
 
 #: r14 基线（由 r13 就地迁移，语义不变）：合并后**前 260 行**的序列化
 #: 必须是这个长度（动过任何一行存量数据，这条就会红——「存量逐字节不变」的机器化）。

@@ -7,7 +7,7 @@
 - `backoff_delay()` 只在 `retry_unavailable=True` 的重试分支生效，前台交互调用不翻倍等待。
 - `CircuitBreaker` 是可注入状态机，**默认只观测不短路**（`AIClient` 显式注入后才 `allow()`），
   避免把全局状态偷偷塞进 646 条既有测试的调用链。故障注入验证见
-  `scripts/eval_reliability.py` / `docs/eval/RELIABILITY-REPORT.md`。
+  `scripts/eval_reliability.py` / `docs/eval/reliability-report.md`。
 - `idempotency_key()` / `compare_shadow()` 是纯函数：前者给后台任务去重，后者只输出差异
   **键名**与一致率，绝不回传模型正文（简历片段属于敏感数据）。
 

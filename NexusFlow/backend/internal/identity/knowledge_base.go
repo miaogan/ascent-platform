@@ -31,7 +31,7 @@ const (
 )
 
 // Knowledge-base scoped roles. They are stored verbatim in kb_permissions
-// (see docs/schema_enterprise_v1_1_to_1_5.sql).
+// (see docs/schema-enterprise-v1-1-to-1-5.sql).
 const (
 	KBRoleAdmin  = "kb:admin"
 	KBRoleEditor = "kb:editor"

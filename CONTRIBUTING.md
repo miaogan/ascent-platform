@@ -11,6 +11,17 @@
 - Preserve the security model: the auth service alone signs JWTs; verifiers receive
   public keys only; Redis-backed revocation failures remain fail-closed.
 
+## Naming and paths
+
+Read [Naming conventions](docs/naming.md) before adding or moving directories,
+documentation, resources, scripts, or source files. Content and deployment paths use
+lowercase `kebab-case`; Go, Python, and TypeScript source files follow their language
+and framework conventions. Product roots, API routes, database names, environment
+variables, Compose resources, generated files, and existing public commands are
+compatibility contracts and must not be renamed as cosmetic cleanup.
+
+Run `python ./scripts/check-naming.py` after changing tracked paths.
+
 ## Development
 
 Create a focused branch and keep unrelated worktree changes out of the commit.
@@ -20,6 +31,7 @@ Typical checks:
 ```powershell
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
+python ./scripts/check-naming.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
 cd code_learning/backend
@@ -65,9 +77,10 @@ Before publishing a release:
 
 1. Run `scripts/check-public.py`.
 2. Run `scripts/check-docs.py`.
-3. Render every documented Compose command.
-4. Verify a fresh checkout can follow the README.
-5. Record component commits and image digests.
-6. Verify the third-party notices and data provenance.
-7. Confirm the release statement does not turn local benchmarks into production
+3. Run `scripts/check-naming.py`.
+4. Render every documented Compose command.
+5. Verify a fresh checkout can follow the README.
+6. Record component commits and image digests.
+7. Verify the third-party notices and data provenance.
+8. Confirm the release statement does not turn local benchmarks into production
    guarantees.

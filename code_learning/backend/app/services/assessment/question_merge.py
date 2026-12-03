@@ -67,9 +67,9 @@ SOURCES: tuple[str, ...] = (
 
 #: 来源 → 素材文件名（`docs/question-bank-staging/` 下的可复现输入，必须随仓库提交）。
 STAGING_FILES: dict[str, str] = {
-    "tiji": "01-题集20.json",
-    "local100": "02-本地100题.json",
-    "iq380": "03-七方向379题.json",
+    "tiji": "01-question-set-20.json",
+    "local100": "02-local-100-questions.json",
+    "iq380": "03-seven-directions-379-questions.json",
     "fe-interview": "04-fe-interview20.json",
     "ai-eng": "05-ai-engineering78.json",
     "mw": "06-middleware.json",

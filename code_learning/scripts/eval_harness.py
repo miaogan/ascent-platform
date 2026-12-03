@@ -8,7 +8,7 @@
 - 本地耗时是「解析 + 校验 + 比对」的微秒数，**不是**模型延迟，报告里单独标注。
 
 用法：
-    python -X utf8 scripts/eval_harness.py                     # 生成 docs/eval/REPORT.md
+    python -X utf8 scripts/eval_harness.py                     # 生成 docs/eval/offline-evaluation-report.md
     python -X utf8 scripts/eval_harness.py --write-baseline    # 固化基线（提交进仓库）
     python -X utf8 scripts/eval_harness.py --check             # CI 门禁：跌破基线 ±2pp 即退出 1
 """
@@ -28,7 +28,7 @@ from pydantic import BaseModel, ValidationError
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "docs" / "eval" / "golden-v1.json"
 BASELINE = ROOT / "docs" / "eval" / "baseline-v1.json"
-REPORT = ROOT / "docs" / "eval" / "REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "offline-evaluation-report.md"
 
 #: 门禁波动带：±2 个百分点，避免快照抖动把 CI 变红（r48「持续集成门禁波动带」同题）。
 TOLERANCE = 0.02

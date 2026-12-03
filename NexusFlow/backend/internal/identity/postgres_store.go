@@ -69,7 +69,7 @@ var identitySchema = []string{
 	)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS identity_knowledge_bases_tenant_name_idx
 		ON identity_knowledge_bases (tenant_id, lower(name))`,
-	// Enterprise schema (docs/schema_enterprise_v1_1_to_1_5.sql). The legacy
+	// Enterprise schema (docs/schema-enterprise-v1-1-to-1-5.sql). The legacy
 	// identity_knowledge_bases table above is kept read-compatible and migrated
 	// once; new code only reads and writes knowledge_bases.
 	`CREATE TABLE IF NOT EXISTS knowledge_bases (

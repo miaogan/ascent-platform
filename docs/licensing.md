@@ -16,7 +16,7 @@ original learner application also retains its MIT license at
 - Use: 20 AI-rewritten objective questions based on upstream HTML/CSS/JavaScript
   topics.
 - Full upstream license and adaptation statement:
-  `code_learning/docs/question-bank-staging/NOTICE-fe-interview.md`.
+  `code_learning/docs/question-bank-staging/notice-fe-interview.md`.
 
 ### Alibaba Cloud ACP learning quizzes
 
@@ -24,8 +24,8 @@ original learner application also retains its MIT license at
 - License: Apache License 2.0
 - Use: 32 transcribed objective questions from the official open tutorial after
   removing presentation markup.
-- Provenance: `code_learning/docs/question-bank-staging/PROVENANCE.md`.
-- License text: [Apache-2.0](../THIRD_PARTY_LICENSES/Apache-2.0.txt).
+- Provenance: `code_learning/docs/question-bank-staging/provenance.md`.
+- License text: [Apache-2.0](../third-party-licenses/Apache-2.0.txt).
 
 Other question-bank entries are recorded as self-authored/AI-generated and manually
 reviewed in the provenance file. The Markdown and JSON files remain the source of

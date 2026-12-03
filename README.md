@@ -278,4 +278,5 @@ First-party code is available under the MIT License. Third-party components reta
 their own licenses; see [NOTICE](NOTICE) and [Licensing](docs/licensing.md).
 
 Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
-Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md), including the
+[naming conventions](docs/naming.md) for new files and safe path migrations.

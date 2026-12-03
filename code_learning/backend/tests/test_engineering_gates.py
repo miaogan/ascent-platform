@@ -1269,7 +1269,8 @@ def test_r11_touched_paths_resolve() -> None:
 # 3. `source` 是**导入期**元数据，不得进 HTTP 契约 —— 前端不该看到它，契约也不该为它改版。
 # ---------------------------------------------------------------------------
 
-#: r12 改动面（仓库根相对）：6 个代码/数据文件 + 2 件任务夹产物（许可 NOTICE、导入报表）。
+#: r12 公开改动面（仓库根相对）：6 个代码/数据文件 + 许可 NOTICE。
+#: 合并报表位于被公开导出排除的 docs/teamflow/，不能作为本仓文件存在性门禁。
 R12_TOUCHED = (
     "backend/app/services/assessment/question_merge.py",
     "backend/app/core/repository.py",
@@ -1277,8 +1278,7 @@ R12_TOUCHED = (
     "backend/tests/test_r12_question_merge.py",
     "backend/tests/test_question_bank_quality.py",
     "backend/tests/test_engineering_gates.py",
-    "docs/question-bank-staging/NOTICE-fe-interview.md",
-    "docs/teamflow/20261102-r12-question-bank-merge/QUESTION-BANK-MERGE-REPORT.md",
+    "docs/question-bank-staging/notice-fe-interview.md",
 )
 
 #: 离线合并工具本身（不是运行时模块：门禁 2 的依据）。

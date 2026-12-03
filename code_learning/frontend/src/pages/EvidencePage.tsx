@@ -266,11 +266,11 @@ export default function EvidencePage() {
             <span>模型调用质量看板在「评鉴」页</span>
             <span>
               RAG 三态检索评测：scripts/eval_rag.py（--check 进 CI 门禁，报告见
-              docs/eval/RAG-RETRIEVAL-REPORT.md）
+              docs/eval/rag-retrieval-report.md）
             </span>
             <span>
               RAG 生成评审：scripts/eval_rag_judge.py（DRY-RUN 进 CI，--live 需 AI_LIVE=1，
-              报告见 docs/eval/RAG-JUDGE-REPORT.md）
+              报告见 docs/eval/rag-judge-report.md）
             </span>
           </p>
         </>

@@ -7,7 +7,7 @@
   确定性复跑；**不证明模型质量**。
 - `--live`（`AI_LIVE=1`，不进 CI、消耗配额）：真实模型两跳——先按材料生成带引用的
   答案（`generate_answer`），再用 `judge_answer` 评审忠实度与相关性；
-  产出 `docs/eval/RAG-JUDGE-REPORT.md` 并如实标注 LIVE。
+  产出 `docs/eval/rag-judge-report.md` 并如实标注 LIVE。
 
 指标：faithfulness / relevance（0-10，模型按 JSON 契约 `RagJudgeDraft` 输出）。
 """
@@ -29,7 +29,7 @@ if str(ROOT / "backend") not in sys.path:
 LOGGER = logging.getLogger("eval_rag_judge")
 
 GOLD = ROOT / "docs" / "eval" / "question-retrieval-gold.json"
-REPORT = ROOT / "docs" / "eval" / "RAG-JUDGE-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "rag-judge-report.md"
 
 #: 评审样本量：金标前 N 组（live 模式每例两次模型调用，控制配额）。
 # r106：真 Key 已就位（每次调用 ~1s），全量金标 20 案例成本可忽略；

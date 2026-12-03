@@ -34,7 +34,7 @@ from app.services.eval import live as live_core
 
 GOLDEN = ROOT / "docs" / "eval" / "golden-v1.json"
 BASELINE = ROOT / "docs" / "eval" / "baseline-v1.json"
-REPORT = ROOT / "docs" / "eval" / "LIVE-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "live-report.md"
 TRACE_DIR = ROOT / "docs" / "eval" / "traces"
 
 CHECK_MIN_SCHEMA = 0.90
@@ -381,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     if probe_error:
         print(f"运行时探测异常：{probe_error}")
     print(f"轨迹：{trace_rel}")
-    print("报告：docs/eval/LIVE-REPORT.md")
+    print("报告：docs/eval/live-report.md")
     return 0
 
 

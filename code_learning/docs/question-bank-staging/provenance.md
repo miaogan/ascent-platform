@@ -1,15 +1,15 @@
 # 素材来源与生成留痕（自建三源）
 
 本文件是 `docs/question-bank-staging/` 下三份**自建素材**的来源凭证，关闭 r12 验收 P3-D-6。
-第四份 `04-fe-interview20.json` 是第三方 MIT 素材，许可凭证在 `NOTICE-fe-interview.md`，不在本文件范围。
+第四份 `04-fe-interview20.json` 是第三方 MIT 素材，许可凭证在 `notice-fe-interview.md`，不在本文件范围。
 
 ## 1 结论（一表看完）
 
 | 文件 | `source` | 种子 id 前缀 | 条数 | 来源性质 | 上游 / LICENSE |
 | --- | --- | --- | --- | --- | --- |
-| `01-题集20.json` | `tiji` | `tiji-` | 20 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
-| `02-本地100题.json` | `local100` | `l100-` | 100 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
-| `03-七方向379题.json` | `iq380` | `iq380-` | 379 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
+| `01-question-set-20.json` | `tiji` | `tiji-` | 20 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
+| `02-local-100-questions.json` | `local100` | `l100-` | 100 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
+| `03-seven-directions-379-questions.json` | `iq380` | `iq380-` | 379 | 自建：AI 生成 + 人工抽检 | 无上游，无第三方 LICENSE |
 
 - 合计 **499 道**（与 r12 合并报表「新增 519 = 499 自建 + 20 fe-interview」一致）。
 - 三份文件内**没有任何 URL 字段**，`source_title` / `source_file` / `source_set` 均为整理期的**内部分组标记**，
@@ -26,7 +26,7 @@
 
 ## 3 每份素材的结构（按文件实测）
 
-### 3.1 `01-题集20.json`（`tiji`，20 道）
+### 3.1 `01-question-set-20.json`（`tiji`，20 道）
 
 - 字段：`n` / `language` / `direction` / `kind` / `difficulty` / `essentiality` / `stem` / `options` / `answer` / `explanation`
 - 题型：single 12 / multiple 4 / judge 4
@@ -34,7 +34,7 @@
 - 语言：js 5 / ts 2 / css 1 / html 1 / vue3 2 / react 1 / python 2 / java 1 / go 1 / 通用 4
 - `n` 是源内原序号（1 起），与种子 id `tiji-%03d` 一一对应（`n=1` → `tiji-001`）。
 
-### 3.2 `02-本地100题.json`（`local100`，100 道）
+### 3.2 `02-local-100-questions.json`（`local100`，100 道）
 
 - 字段：`uid` / `source_set` / `source_title` / `source_difficulty` 等 staging 专有键（**不进种子**）
 - 题型：single 75 / judge 25
@@ -45,7 +45,7 @@
   **不是上游仓库名或第三方题集名**。
 - `uid` 形如 `1-1`（组号-序号），仅供整理期定位；种子 id 由源内原序生成（`l100-%03d`），与 `uid` 不直接对应。
 
-### 3.3 `03-七方向379题.json`（`iq380`，379 道）
+### 3.3 `03-seven-directions-379-questions.json`（`iq380`，379 道）
 
 - 字段：`uid` / `source_file` / `source_title` 等 staging 专有键（**不进种子**）
 - 题型：single 288 / judge 91
@@ -69,7 +69,7 @@
 ## 5 与 fe-interview 的边界
 
 `04-fe-interview20.json`（20 道）是唯一第三方素材（上游 `haizlin/fe-interview`，MIT），
-上游 URL、LICENSE 全文与 AI 改写说明在 `NOTICE-fe-interview.md`；
+上游 URL、LICENSE 全文与 AI 改写说明在 `notice-fe-interview.md`；
 `backend/tests/test_r12_question_merge.py::test_license_notice_present_when_third_party_source_in_seed`
 把它钉成机器门槛。本文件只覆盖 01/02/03 三份自建素材，不与 NOTICE 重复叙述。
 
@@ -200,7 +200,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `19-multimodal-models.json` | `multimodal` | `mm-` | 40 | 自建：AI 原创生成 + 逐条复核 | 无第三方题目来源，无第三方 LICENSE |
 
-- 面向「多模态大模型工程」的系统性考点，与同期学习笔记 `docs/多模态模型工程笔记.md` 同源：
+- 面向「多模态大模型工程」的系统性考点，与同期学习笔记 `docs/multimodal-model-engineering-notes.md` 同源：
   按 **训练 / 微调 / 部署 / 调用** 四块各 10 道。训练块含对比学习 N×N 矩阵与温度系数、
   模态对齐两阶段、ViT patch 数量、AnyRes 分块、2D 位置、分布式负载；微调块含 LoRA / QLoRA /
   DoRA、冻结视觉塔、连接器-only、灾难性遗忘、rank 与 alpha、幻觉评测；部署块含 prefill/decode、
@@ -226,7 +226,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `20-retrieval-vectors.json` | `retrieval` | `ret-` | 40 | 自建：AI 原创生成 + 逐条复核 | 无第三方题目来源，无第三方 LICENSE |
 
-- 面向「检索向量化与混合检索」的系统性考点，与同期学习笔记 `docs/检索向量化与混合检索笔记.md` 同源：
+- 面向「检索向量化与混合检索」的系统性考点，与同期学习笔记 `docs/retrieval-vectorization-and-hybrid-search-notes.md` 同源：
   按 **稠密向量 / 稀疏向量 / RRF 与融合 / 索引与工程 / 重排与评测** 五块组织——稠密块含对比学习
   in-batch 负样本与大 batch、hard negatives、归一化与 cosine/内积等价、指令前缀、换模型代价清单、
   Matryoshka 截断、ColBERT late interaction、稠密检索的精确词面盲区；稀疏块含 BM25 三参数

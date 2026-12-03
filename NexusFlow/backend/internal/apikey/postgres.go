@@ -13,7 +13,7 @@ import (
 )
 
 // PostgresStore persists API keys in the shared Postgres database. The DDL
-// mirrors api_keys in docs/schema_enterprise_v1_1_to_1_5.sql.
+// mirrors api_keys in docs/schema-enterprise-v1-1-to-1-5.sql.
 type PostgresStore struct {
 	db *sql.DB
 }

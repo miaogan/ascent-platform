@@ -7,7 +7,7 @@
  * 人工标注跑三个指标 + recall@5 的 Wilson 95% 区间。
  *
  * 运行（仓库根目录）：node scripts/eval_retrieval.mjs   → 退出码 0
- * 同时：① 把指标摘要打印到 stdout；② 生成 docs/eval/RETRIEVAL-REPORT.md。
+ * 同时：① 把指标摘要打印到 stdout；② 生成 docs/eval/retrieval-report.md。
  * 报告里的所有数字均来自本次 searchTutorials 的实测结果，非手写。
  */
 import fs from 'node:fs'
@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const FRONTEND = path.join(ROOT, 'frontend')
 const GOLD = path.join(ROOT, 'docs', 'eval', 'retrieval-gold.json')
-const REPORT = path.join(ROOT, 'docs', 'eval', 'RETRIEVAL-REPORT.md')
+const REPORT = path.join(ROOT, 'docs', 'eval', 'retrieval-report.md')
 
 // CI 门禁阈值：写成顶层常量，便于随评估口径调整。
 // --check 为只读模式：只算指标 + 打印，绝不写任何文件（用于 CI）。
@@ -139,7 +139,7 @@ function buildStdout(R, S, checkMode = false) {
     L.push('  ' + d.id + ' | ' + d.query + ' | ' + d.hitChapters + ' | ' + (d.hit ? '命中' : '未命中'))
   }
   L.push(bar)
-  L.push(checkMode ? ' --check 只读模式：未写入任何文件' : ' 报告生成: docs/eval/RETRIEVAL-REPORT.md')
+  L.push(checkMode ? ' --check 只读模式：未写入任何文件' : ' 报告生成: docs/eval/retrieval-report.md')
   return L.join('\n')
 }
 

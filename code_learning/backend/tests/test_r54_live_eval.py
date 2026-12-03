@@ -11,7 +11,7 @@ from app.services.eval import live
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "eval_live.py"
-REPORT = ROOT / "docs" / "eval" / "LIVE-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "live-report.md"
 
 
 def _config() -> live.RunConfig:

@@ -13,7 +13,7 @@ import (
 )
 
 // PostgresStore persists subscriptions and delivery logs in the shared
-// Postgres database. DDL mirrors docs/schema_enterprise_v1_1_to_1_5.sql.
+// Postgres database. DDL mirrors docs/schema-enterprise-v1-1-to-1-5.sql.
 type PostgresStore struct {
 	db *sql.DB
 }

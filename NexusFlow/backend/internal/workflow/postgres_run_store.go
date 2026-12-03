@@ -107,7 +107,7 @@ type PostgresRunStore struct {
 }
 
 // NewPostgresRunStore opens the database, verifies connectivity and applies the
-// idempotent schema from docs/schema_enterprise_v1_1_to_1_5.sql.
+// idempotent schema from docs/schema-enterprise-v1-1-to-1-5.sql.
 func NewPostgresRunStore(ctx context.Context, dsn string) (*PostgresRunStore, error) {
 	if dsn == "" {
 		return nil, errors.New("workflow: postgres DSN is empty")

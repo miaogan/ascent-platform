@@ -13,6 +13,8 @@ paired release manifest under `docs/release.md`.
   the combined repository release model, with archival tags for fresh-clone checks.
 - Kept agent instructions, runtime state, local configuration, caches, and Git mirror
   backups outside the public tree.
+- Added enforced repository naming rules and renamed safe documentation, evidence,
+  license, and offline-fixture paths while preserving runtime contracts.
 
 ## [0.1.0] - 2026-12-03
 

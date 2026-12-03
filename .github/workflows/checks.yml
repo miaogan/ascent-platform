@@ -21,3 +21,5 @@ jobs:
         run: python scripts/check-public.py
       - name: Check canonical documentation links
         run: python scripts/check-docs.py
+      - name: Check repository path naming
+        run: python scripts/check-naming.py

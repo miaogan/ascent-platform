@@ -13,6 +13,7 @@ around the questions needed to run, review, and release Ascent:
 | Public-tree audit and security posture | [Security audit](security.md) |
 | Paired release manifest and rollback | [Release](release.md) |
 | Third-party and content licensing | [Licensing](licensing.md) |
+| Repository path and file naming | [Naming conventions](naming.md) |
 
 Historical internal task folders are not part of the public repository. The
 canonical architecture, evidence, release boundary, and rollback rules are maintained

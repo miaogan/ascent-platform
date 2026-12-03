@@ -1,7 +1,7 @@
 """性能基准（独立产物）：零网络、零 FastAPI，三个场景全部跑在临时 SQLite 库上。
 
 用法：
-    python -X utf8 scripts/benchmark.py            # 全部场景 + 生成 docs/eval/PERF-REPORT.md
+    python -X utf8 scripts/benchmark.py            # 全部场景 + 生成 docs/eval/performance-report.md
     python -X utf8 scripts/benchmark.py --quick    # 缩小规模
     python -X utf8 scripts/benchmark.py --json     # stdout 打印机器可读 JSON
     python -X utf8 scripts/benchmark.py --check    # 只读：打印指标、不写报告、退出 0
@@ -29,7 +29,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED_PATH = ROOT / "backend" / "app" / "seed" / "questions.json"
-REPORT_PATH = ROOT / "docs" / "eval" / "PERF-REPORT.md"
+REPORT_PATH = ROOT / "docs" / "eval" / "performance-report.md"
 
 BUSY_TIMEOUT_MS = 3000
 THREADS = 8

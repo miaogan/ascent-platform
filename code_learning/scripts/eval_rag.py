@@ -21,7 +21,7 @@
     python -X utf8 scripts/eval_rag.py --check    # CI 门禁（不写任何文件）
     AI_LIVE=1 python -X utf8 scripts/eval_rag.py --live
         # 真模型对比：先跑离线哈希基线，再把索引整体换成 AI_EMBED_MODEL 指向的真实
-        # embedding 端点重跑一遍，产出「语义腿 80% → ?%」的量化对比（RAG-LIVE-REPORT.md）。
+        # embedding 端点重跑一遍，产出「语义腿 80% → ?%」的量化对比（rag-live-report.md）。
         # 会消耗真实网络调用，不进 CI。
 """
 
@@ -47,9 +47,9 @@ from app.core.db import close_pool
 from app.services.retrieval.hybrid import search_chunks
 
 GOLD = ROOT / "docs" / "eval" / "question-retrieval-gold.json"
-REPORT = ROOT / "docs" / "eval" / "RAG-RETRIEVAL-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "rag-retrieval-report.md"
 #: 真模型对比报告单独一份：不覆盖离线基线（两条轨道的口径与可复现性都不同）。
-LIVE_REPORT = ROOT / "docs" / "eval" / "RAG-LIVE-REPORT.md"
+LIVE_REPORT = ROOT / "docs" / "eval" / "rag-live-report.md"
 #: r105 教程轨金标（kinds=tutorial）：390 条教程 chunk 此前没有召回门禁覆盖。
 TUTORIAL_GOLD = ROOT / "docs" / "eval" / "tutorial-retrieval-gold.json"
 
@@ -355,7 +355,7 @@ def gate(m):
     return failures
 
 
-def build_stdout(m, check_mode, report_hint="docs/eval/RAG-RETRIEVAL-REPORT.md",
+def build_stdout(m, check_mode, report_hint="docs/eval/rag-retrieval-report.md",
                  track="题目轨（ref_id = 题目 id）"):
     bar = "-" * 64
     gold_name = m.get("gold_name") or "docs/eval/question-retrieval-gold.json"
@@ -511,7 +511,7 @@ def main(argv=None):
         print("=== 第一段：离线基座（零网络，CI 对照面）===")
         print(build_stdout(offline, check_mode=False, report_hint="本段不单独出报告"))
         print("=== 第二段：真模型 " + live["embedder"] + " ===")
-        print(build_stdout(live, check_mode=False, report_hint="docs/eval/RAG-LIVE-REPORT.md"))
+        print(build_stdout(live, check_mode=False, report_hint="docs/eval/rag-live-report.md"))
         for row in compare_rows(offline, live):
             print(
                 " Δ {:<9}: recall {:+5.1f}pp  MRR {:+.4f}  hit@1 {:+5.1f}pp".format(

@@ -296,15 +296,15 @@ CI 双 job 跑在 [GitHub Actions](https://github.com/miaogan/code_learning/acti
 评测与检索证据（零网络、可复跑）：
 
 ```bash
-python -X utf8 scripts/eval_harness.py --check              # 30 例金标集回归门禁（只读，不写 REPORT.md）
+python -X utf8 scripts/eval_harness.py --check              # 30 例金标集回归门禁（只读，不写 offline-evaluation-report.md）
 node scripts/eval_retrieval.mjs --check                     # 教程侧 BM25 召回门禁（只读）
 python -X utf8 scripts/eval_question_retrieval.py --check   # 题目侧 PG 检索召回门禁（只读，需 PG）
 python -X utf8 scripts/eval_rag.py --check                 # RAG 三态检索门禁（关键词/语义/RRF 融合，只读，需 PG）
 python -X utf8 scripts/eval_rag_judge.py --check           # RAG 生成评审 DRY-RUN 门禁（LLM-as-judge 管线，只读，需 PG）
-# 真模型对比（不进 CI，需 AI_LIVE=1 与 AI_EMBED_BASE_URL/AI_EMBED_MODEL，产出 RAG-LIVE-REPORT.md）
+# 真模型对比（不进 CI，需 AI_LIVE=1 与 AI_EMBED_BASE_URL/AI_EMBED_MODEL，产出 rag-live-report.md）
 AI_LIVE=1 python -X utf8 scripts/eval_rag.py --live
-python -X utf8 scripts/eval_reliability.py                  # 故障注入 → RELIABILITY-REPORT.md
-python -X utf8 scripts/benchmark.py                         # 并发写锁 / 导入 / 检索 → PERF-REPORT.md（r98 前口径，见下）
+python -X utf8 scripts/eval_reliability.py                  # 故障注入 → reliability-report.md
+python -X utf8 scripts/benchmark.py                         # 并发写锁 / 导入 / 检索 → performance-report.md（r98 前口径，见下）
 python -X utf8 scripts/seed_eval_demo.py --dry-run          # /eval 看板合成演示数据（不写库）
 python -X utf8 scripts/eval_live.py --check                 # 在线评测脚手架 dry-run 门禁（零网络 / 零 Key）
 ```
@@ -313,7 +313,7 @@ python -X utf8 scripts/eval_live.py --check                 # 在线评测脚手
 >
 > **在线质量评测轨道**：`scripts/eval_live.py` 默认 dry-run，只有 `--check` 进 CI。真跑需
 > `AI_LIVE=1 python -X utf8 scripts/eval_live.py --live`（消耗第三方配额、不进 CI），
-> 产出 `docs/eval/traces/` 脱敏轨迹与 `docs/eval/LIVE-REPORT.md`。版本锁定 prompt/model/rubric，
+> 产出 `docs/eval/traces/` 脱敏轨迹与 `docs/eval/live-report.md`。版本锁定 prompt/model/rubric，
 > 轨迹只存元数据与 sha256，绝不写简历正文 / Key / 提示词全文。**当前报告标注 DRY-RUN、真实模型未实跑**，
 > 不能当成模型质量指标写进简历。
 
@@ -379,6 +379,6 @@ LLM-as-judge 忠实度 / 相关性评分）；**没有**多 Agent 编排（太�
 
 本项目代码与文档以 **MIT** 发布，全文见 [LICENSE](./LICENSE)。
 
-- **第三方题库素材**：`backend/app/seed/questions.json` 中 `source = "fe-interview"` 的 20 道题改写自 [haizlin/fe-interview](https://github.com/haizlin/fe-interview)（MIT），上游链接、改写说明与许可全文见 [NOTICE-fe-interview.md](./docs/question-bank-staging/NOTICE-fe-interview.md)；其余素材为自建，来源留痕见 [PROVENANCE.md](./docs/question-bank-staging/PROVENANCE.md)。
+- **第三方题库素材**：`backend/app/seed/questions.json` 中 `source = "fe-interview"` 的 20 道题改写自 [haizlin/fe-interview](https://github.com/haizlin/fe-interview)（MIT），上游链接、改写说明与许可全文见 [notice-fe-interview.md](./docs/question-bank-staging/notice-fe-interview.md)；其余素材为自建，来源留痕见 [provenance.md](./docs/question-bank-staging/provenance.md)。
 - **依赖许可**：后端依赖闭包内仅 `certifi` 为 MPL-2.0（文件级弱 copyleft，未修改其源码即不产生源码开放义务），其余为 MIT / BSD / Apache-2.0 / PSF；前端生产依赖闭包全部 MIT。**没有** GPL / AGPL / SSPL / EUPL 依赖，也无 vendored 第三方源码、字体或图标打包。
 - **镜像与系统包**：容器基础镜像（`python:3.13-slim` / `nginx:alpine`）自带系统包按各自许可证随镜像分发，本项目未修改这些包。

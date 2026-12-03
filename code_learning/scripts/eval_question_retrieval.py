@@ -44,7 +44,7 @@ from app.core.config import get_settings
 from app.core.db import close_pool, init_db
 
 GOLD = ROOT / "docs" / "eval" / "question-retrieval-gold.json"
-REPORT = ROOT / "docs" / "eval" / "QUESTION-RETRIEVAL-REPORT.md"
+REPORT = ROOT / "docs" / "eval" / "question-retrieval-report.md"
 
 #: --check 门禁阈值与统计常量（顶层常量，便于调整）。
 CHECK_RECALL_MIN = 0.70
@@ -250,7 +250,7 @@ def build_stdout(m, check_mode):
     if check_mode:
         lines.append(" --check 只读模式：未写入任何文件")
     else:
-        lines.append(" 报告生成: docs/eval/QUESTION-RETRIEVAL-REPORT.md")
+        lines.append(" 报告生成: docs/eval/question-retrieval-report.md")
     return "\n".join(lines)
 
 

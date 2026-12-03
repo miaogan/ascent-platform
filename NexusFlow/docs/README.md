@@ -11,7 +11,7 @@
 | 运维/SRE | [部署指南](./deployment.md) | Kubernetes 部署、HPA、存储、沙箱后端、功能开关与回滚 |
 | 安全/合规 | [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
 | 架构评审 | [系统架构](./architecture.md) | 服务边界、数据流、检索与 Agent 调度设计 |
-| 数据/平台 | [数据模型](./schema_enterprise_v1_1_to_1_5.sql) | 企业版表结构（身份、知识库、审批、审计等） |
+| 数据/平台 | [数据模型](./schema-enterprise-v1-1-to-1-5.sql) | 企业版表结构（身份、知识库、审批、审计等） |
 | 质量验证 | [全流程验证证据](./e2e-evidence.md) | 一次真实运行的 ID、召回数量、引用与工作流结果 |
 | 项目展示 | [项目海报（HTML）](./poster.html) / [PNG](./poster.png) | 一页式项目介绍，可直接投屏或导出图片 |
 
