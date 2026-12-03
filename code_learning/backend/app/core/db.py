@@ -116,6 +116,13 @@ _recovery_depth: contextvars.ContextVar[int] = contextvars.ContextVar(
 _mirror_suppressed: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "db_mirror_suppressed", default=False
 )
+#: Cross-replica PostgreSQL bootstrap lock. The flag makes nested calls in the
+#: same thread/context a no-op instead of trying to lock through a second SQL
+#: session (which would deadlock waiting on itself).
+_init_lock_held: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "db_init_lock_held", default=False
+)
+_PG_INIT_LOCK_KEY = 0x4552495333  # "ERIS3"
 
 
 class _Transaction:
@@ -1419,6 +1426,29 @@ def recovery() -> Iterator[None]:
 
 
 @contextmanager
+def initialization_lock() -> Iterator[None]:
+    """Serialize PostgreSQL schema and seed initialization across replicas.
+
+    ``CREATE ... IF NOT EXISTS`` is idempotent but not isolated: two clean
+    replicas can still race on PostgreSQL's system catalogs. A session-level
+    advisory lock held across the complete bootstrap (DDL and business seeds)
+    makes concurrent starts deterministic. Nested use in the same process is
+    safe and does not acquire a second connection.
+    """
+    if _init_lock_held.get():
+        yield
+        return
+    with _raw_pg() as raw:
+        raw.execute("SET LOCAL lock_timeout = '60s'")
+        raw.execute("SELECT pg_advisory_xact_lock(%s)", (_PG_INIT_LOCK_KEY,))
+        token = _init_lock_held.set(True)
+        try:
+            yield
+        finally:
+            _init_lock_held.reset(token)
+
+
+@contextmanager
 def connection(*, force_pg: bool = False) -> Iterator[Connection]:
     """当前唯一写库的事务。SQLite 写操作和 replay log 原子提交。
 
@@ -2347,7 +2377,7 @@ def init_db() -> None:
     结构维护整段关掉镜像（`suppress_mirror()`）：副本靠 `sync_sqlite_from_pg()` 整体
     对齐，这些 DDL / 存量收敛语句逐条镜像只会失败并把 `/health` 打成降级。
     """
-    with recovery(), suppress_mirror():
+    with recovery(), suppress_mirror(), initialization_lock():
         _init_pg_schema()
 
 

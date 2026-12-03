@@ -7,6 +7,7 @@
 import asyncio
 import ipaddress
 import logging
+import socket
 import threading
 import time
 from collections.abc import AsyncIterator
@@ -78,6 +79,8 @@ from app.services.retrieval import indexer as rag_indexer
 from app.services.retrieval.vector_backends import resolve_vector_store
 
 APP_VERSION = "0.4.0"
+REPLICA_ID_HEADER = "X-Replica-Id"
+_REPLICA_ID = (socket.gethostname() or "unknown").strip() or "unknown"
 
 logger = logging.getLogger("app.http")
 db_logger = logging.getLogger("app.db")
@@ -535,8 +538,9 @@ def _initialize_pg_database() -> None:
     与启动决策分离：`db.bootstrap()` 负责「选哪个库」，这里只负责「PG 已选定后补齐结构」。
     两者分开，恢复循环重试时不会重新走一遍探测与降级判定。
     """
-    init_db()
-    _seed_business_data(rag_strict=True)
+    with db.initialization_lock():
+        init_db()
+        _seed_business_data(rag_strict=True)
 
 
 def _seed_business_data(*, rag_strict: bool) -> None:
@@ -771,6 +775,7 @@ def create_app() -> FastAPI:
         finally:
             reset_request_id(token)
         response.headers[REQUEST_ID_HEADER] = request_id
+        response.headers[REPLICA_ID_HEADER] = _REPLICA_ID
         return response
 
     @app.middleware("http")
