@@ -766,7 +766,7 @@ message FeedbackEvent {
 
 鉴权中心已落地为两个独立微服务：**Auth Service** 负责注册、登录、令牌刷新与校验，**User Service** 负责租户隔离的用户 CRUD 与角色/权限点管理（契约见 `proto/vectorization/v1/identity.proto`，实现位于 `backend/internal/identity`）。
 
-令牌为 HS256 JWT，claims 携带 `tenant_id`、`user_id`、`roles`、`permissions`、`token_type`；access token 默认 15 分钟、refresh token 默认 168 小时，`token_type` 阻止 refresh 令牌被当作 access 令牌使用。登录时由角色展开权限点写入令牌，实现"权限随令牌下发"。
+令牌为生产 RS256 JWT，claims 携带 `tenant_id`、`user_id`、`roles`、`permissions`、`token_type`；access token 默认 15 分钟、refresh token 默认 168 小时，`token_type` 阻止 refresh 令牌被当作 access 令牌使用。Auth Service 独占私钥，Gateway / User Service 只加载公钥集并通过 JWKS 发布公钥；登录时由角色展开权限点写入令牌，实现"权限随令牌下发"。
 
 网关层解析 JWT 提取 tenant_id 与权限点，注入下游请求上下文（gRPC metadata `x-tenant-id` / `x-user-id` / `x-roles` / `x-permissions`）随任务全程透传；路由级 `RequirePermission` 中间件据此零回调判定鉴权，并基于 tenant_id 实施 API 限流与配额，形成"一次鉴权、全链携带"的闭环。
 
@@ -869,7 +869,7 @@ LightRAG 支持两种检索模式：Local 模式聚焦实体邻域的局部细�
 | --- | --- | --- |
 | 前端交互 | React + TypeScript + Tailwind + React Flow | 可视化工作流画布，生成 DAG DSL |
 | 网关与调度 | Go + Gin + RabbitMQ/Asynq + Kafka | 高并发网关、多租户鉴权、生产者/消费者削峰 |
-| 认证与权限 | Go + JWT(HS256) + bcrypt + RBAC | 独立 Auth / User 服务，权限随令牌下发，路由级判定 |
+| 认证与权限 | Go + JWT(RS256) + bcrypt + RBAC | Auth Service 独占签名私钥；业务服务公钥验签，权限随令牌下发，路由级判定 |
 | AI 计算与加工 | Python + FastAPI + LlamaIndex | 切块、多路索引、检索与 Rerank、NL2SQL、记忆读写 |
 | 文档解析 | MinerU 4.x（V1 Tasks API） | 复杂版面/图表还原为结构化 Markdown |
 | 检索增强 | Milvus/Qdrant + LightRAG + BGE-Reranker | 向量+稀疏+图谱三路召回、RRF+重排 |

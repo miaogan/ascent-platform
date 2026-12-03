@@ -17,6 +17,7 @@ web/dist/
 .env
 .env.local
 *.local
+deploy/secrets/
 /tmp/
 .DS_Store
 

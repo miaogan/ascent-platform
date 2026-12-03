@@ -7,9 +7,10 @@ x-app-env: &app-env
   REDIS_ADDR: redis:6379
   QUEUE_DRIVER: rabbitmq
   QUEUE_URL: amqp://guest:guest@rabbitmq:5672/
-  # JWT_SECRET must be injected by the deployment platform; there is no usable
-  # development default in production (the app refuses to start without it).
-  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set to a strong random value}
+  # Production verifies RS256 tokens from a public-only key set. Only
+  # auth-service receives JWT_PRIVATE_KEY_FILE.
+  JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
+  JWT_ACTIVE_KID: ${JWT_ACTIVE_KID:?JWT_ACTIVE_KID must be set}
   ALLOW_ANONYMOUS: "false"
   # Identity is owned by the console (code_learning); no self-service signup.
   ALLOW_SELF_REGISTER: "false"
@@ -175,6 +176,8 @@ services:
     volumes:
       - objects:/data/objects
       - ./guardrail/policy.json:/etc/nexusflow/guardrail/policy.json:ro
+    secrets:
+      - jwt_public_keys
     networks:
       default:
         # Stable DNS name used by code_learning's server-side fusion client.
@@ -228,6 +231,7 @@ services:
     environment:
       <<: *app-env
       AUTH_GRPC_ADDR: ":9096"
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_signing_key.pem
       # Users/roles are shared with user-service through PostgreSQL; the
       # identity schema and seed admin are created idempotently on start.
       IDENTITY_DRIVER: postgres
@@ -240,6 +244,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    secrets:
+      - jwt_public_keys
+      - jwt_signing_key
 
   user-service:
     build:
@@ -899,6 +906,12 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+
+secrets:
+  jwt_public_keys:
+    file: ${JWT_PUBLIC_KEYS_HOST_FILE:-./secrets/jwt_public_keys.json}
+  jwt_signing_key:
+    file: ${JWT_SIGNING_KEY_HOST_FILE:-./secrets/jwt_signing_key.pem}
 
 volumes:
   redis-data:

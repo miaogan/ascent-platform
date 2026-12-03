@@ -30,6 +30,8 @@ data:
   OPENSANDBOX_PYTHON_IMAGE: "python:3.12"
   OPENSANDBOX_NODE_IMAGE: "node:18"
   METRICS_ADDR: ":9100"
+  JWT_PUBLIC_KEYS_FILE: "/etc/nexusflow/jwt/jwt_public_keys.json"
+  JWT_ACTIVE_KID: "replace-with-generated-kid"
   INGESTION_TARGET: "ingestion:9095"
   # Connector management/sync API served by ingestion and proxied by gateway.
   INGESTION_HTTP_ADDR: ":9098"
@@ -133,7 +135,6 @@ metadata:
   namespace: nexusflow
 type: Opaque
 stringData:
-  JWT_SECRET: "change-me-in-production"
   # Matches the password embedded in the Postgres DSNs below; LightRAG's PG
   # storages read POSTGRES_* from the environment.
   POSTGRES_PASSWORD: "change-me"
@@ -157,6 +158,29 @@ stringData:
   LLAMAINDEX_EMBEDDING_API_KEY: ""
   RAG_LLM_BASE_URL: ""
   RAG_LLM_API_KEY: ""
+---
+# Public verification keys are safe to mount into the gateway and auth-service.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jwt-public-keys
+  namespace: nexusflow
+type: Opaque
+stringData:
+  jwt_public_keys.json: |
+    {"keys":[]}
+---
+# Pull-only for auth-service. Do not add this Secret to envFrom or any business
+# workload; only the auth-service volume below may reference it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jwt-signing-key
+  namespace: nexusflow
+type: Opaque
+stringData:
+  jwt_signing_key.pem: |
+    replace-with-generated-private-key
 ---
 # Shared object storage. Gateway writes uploads, ingestion deletes them and the
 # processing worker streams them back for parsing, so all three pods need the
@@ -231,6 +255,9 @@ spec:
           volumeMounts:
             - name: object-store
               mountPath: /data/objects
+            - name: jwt-public-keys
+              mountPath: /etc/nexusflow/jwt
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /healthz
@@ -248,6 +275,9 @@ spec:
         - name: object-store
           persistentVolumeClaim:
             claimName: object-store
+        - name: jwt-public-keys
+          secret:
+            secretName: jwt-public-keys
 ---
 apiVersion: v1
 kind: Service
@@ -294,6 +324,12 @@ spec:
           env:
             - name: AUTH_GRPC_ADDR
               value: ":9096"
+            - name: JWT_PRIVATE_KEY_FILE
+              value: /etc/nexusflow/jwt/jwt_signing_key.pem
+          volumeMounts:
+            - name: jwt-keys
+              mountPath: /etc/nexusflow/jwt
+              readOnly: true
           readinessProbe:
             tcpSocket:
               port: 9096
@@ -306,6 +342,14 @@ spec:
             limits:
               cpu: 300m
               memory: 192Mi
+      volumes:
+        - name: jwt-keys
+          projected:
+            sources:
+              - secret:
+                  name: jwt-public-keys
+              - secret:
+                  name: jwt-signing-key
 ---
 apiVersion: v1
 kind: Service

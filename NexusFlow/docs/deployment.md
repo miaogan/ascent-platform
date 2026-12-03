@@ -29,7 +29,7 @@
    - `AGENT_HUB_ROLE=all`、`AGENT_HUB_MODE=local`：单容器内置 intent / summary / memory；拆分时同镜像用 `ROLE=intent|summary|memory` 启动 worker，并把主入口切到 `AGENT_HUB_MODE=remote|hybrid`。
    - `MEMORY_DRIVER=qdrant`、`MEMORY_DATABASE_URL`、`MEMORY_QDRANT_URL`、`MEMORY_QDRANT_COLLECTION`：记忆正文写 Postgres，向量写 Qdrant；历史 pgvector 数据用 `python -m nexusflow_agents.agents.memory.backfill` 回填。
    - `QUOTA_MAX_STORAGE_BYTES` / `QUOTA_MAX_FILES` / `QUOTA_MAX_QUERIES`：租户配额，`0` 表示不限。
-2. 修改 Secret `app-secret`：`JWT_SECRET`、`OPENSANDBOX_TOKEN`、`LLAMAINDEX_EMBEDDING_API_KEY`、`RAG_LLM_BASE_URL`、`RAG_LLM_API_KEY`。生产环境建议改用 SealedSecret / ExternalSecret 管理。
+2. 修改 Secret `app-secret`：`OPENSANDBOX_TOKEN`、`LLAMAINDEX_EMBEDDING_API_KEY`、`RAG_LLM_BASE_URL`、`RAG_LLM_API_KEY`。RS256 公钥放入 `jwt-public-keys` Secret 并挂载给 Gateway/Auth Service；私钥只放入 `jwt-signing-key` Secret 并只挂载给 Auth Service。生产环境建议改用 SealedSecret / ExternalSecret 管理。
 
 ## 3. 存储
 
@@ -110,7 +110,7 @@ kubectl -n nexusflow describe hpa processing-worker
 启动：
 
 ```bash
-JWT_SECRET=... docker compose --profile extras up -d \
+JWT_ACTIVE_KID=... docker compose --profile extras up -d \
   prometheus grafana grafana-db-init loki alloy alertmanager \
   tempo otel-collector postgres-exporter redis-exporter
 ```
