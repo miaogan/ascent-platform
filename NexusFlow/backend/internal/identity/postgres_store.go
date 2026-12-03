@@ -24,7 +24,7 @@ type PostgresStore struct {
 var _ Store = (*PostgresStore)(nil)
 
 const userColumns = `id, tenant_id, username, email, password_hash,
-	roles, departments, status, created_at, updated_at`
+	roles, departments, status, pwd_version, must_change_password, created_at, updated_at`
 
 // identitySchemaLockKey serializes DDL across the auth-service and user-service
 // when they start against the same database.
@@ -40,10 +40,16 @@ var identitySchema = []string{
 		roles JSONB NOT NULL DEFAULT '[]'::jsonb,
 		departments JSONB NOT NULL DEFAULT '[]'::jsonb,
 		status TEXT NOT NULL DEFAULT 'active',
+		pwd_version INTEGER NOT NULL DEFAULT 1,
+		must_change_password BOOLEAN NOT NULL DEFAULT false,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 		PRIMARY KEY (tenant_id, id)
 	)`,
+	`ALTER TABLE identity_users
+		ADD COLUMN IF NOT EXISTS pwd_version INTEGER NOT NULL DEFAULT 1`,
+	`ALTER TABLE identity_users
+		ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS identity_users_tenant_username_idx
 		ON identity_users (tenant_id, lower(username))`,
 	`CREATE TABLE IF NOT EXISTS identity_roles (
@@ -164,6 +170,9 @@ func (s *PostgresStore) Seed(opts SeedOptions) error {
 	if _, err := s.CreateKnowledgeBase(ctx, defaultKnowledgeBase(tenantOr(opts.TenantID))); err != nil && !errors.Is(err, ErrKnowledgeBaseExists) {
 		return err
 	}
+	if err := EnsureSystemKnowledgeBases(ctx, s, opts.TenantID); err != nil {
+		return err
+	}
 	return s.seedAdmin(ctx, opts)
 }
 
@@ -203,8 +212,9 @@ func (s *PostgresStore) seedAdmin(ctx context.Context, opts SeedOptions) error {
 	_, err = s.db.ExecContext(
 		ctx,
 		`INSERT INTO identity_users
-		 (id, tenant_id, username, email, password_hash, roles, departments, status, created_at, updated_at)
-		 VALUES ($1, $2, $3, '', $4, $5, $6, $7, $8, $8)
+		 (id, tenant_id, username, email, password_hash, roles, departments, status,
+		  pwd_version, must_change_password, created_at, updated_at)
+		 VALUES ($1, $2, $3, '', $4, $5, $6, $7, 1, FALSE, $8, $8)
 		 ON CONFLICT DO NOTHING`,
 		uuid.NewString(), tenant, strings.TrimSpace(opts.AdminUsername),
 		hash, roles, departments, StatusActive, now,
@@ -252,6 +262,9 @@ func (s *PostgresStore) CreateUser(ctx context.Context, u User) (User, error) {
 	if u.Departments == nil {
 		u.Departments = []string{}
 	}
+	if u.PwdVersion <= 0 {
+		u.PwdVersion = 1
+	}
 	now := time.Now()
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = now
@@ -269,10 +282,12 @@ func (s *PostgresStore) CreateUser(ctx context.Context, u User) (User, error) {
 	_, err = s.db.ExecContext(
 		ctx,
 		`INSERT INTO identity_users
-		 (id, tenant_id, username, email, password_hash, roles, departments, status, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		 (id, tenant_id, username, email, password_hash, roles, departments, status,
+		  pwd_version, must_change_password, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		u.ID, u.TenantID, u.Username, u.Email, u.PasswordHash,
-		roles, departments, u.Status, u.CreatedAt, u.UpdatedAt,
+		roles, departments, u.Status, u.PwdVersion, u.MustChangePassword,
+		u.CreatedAt, u.UpdatedAt,
 	)
 	if isUniqueViolation(err) {
 		return User{}, ErrUserExists
@@ -368,14 +383,24 @@ func (s *PostgresStore) UpdateUser(ctx context.Context, u User) (User, error) {
 	if !ok {
 		return User{}, ErrUserNotFound
 	}
-	existing.Email = u.Email
+	// 空 Email 表示「本次不修改」：管理员重置密码 / 停用等局部 PATCH 不会把邮箱抹掉，
+	// 否则 JWT 的 email claim 会一直为空，code_learning 侧无法按邮箱复用本地档案。
+	if u.Email != "" {
+		existing.Email = u.Email
+	}
 	if len(u.Roles) > 0 {
 		existing.Roles = append([]string(nil), u.Roles...)
 	}
 	if u.Departments != nil {
 		existing.Departments = append([]string(nil), u.Departments...)
 	}
+	if u.PwdVersion > 0 {
+		existing.PwdVersion = u.PwdVersion
+	}
 	if u.Status != "" {
+		if existing.Status != u.Status {
+			existing.PwdVersion++
+		}
 		existing.Status = u.Status
 	}
 	if u.PasswordHash != "" {
@@ -395,14 +420,45 @@ func (s *PostgresStore) UpdateUser(ctx context.Context, u User) (User, error) {
 		ctx,
 		`UPDATE identity_users
 		 SET email = $1, roles = $2, departments = $3, status = $4,
-		     password_hash = $5, updated_at = $6
-		 WHERE tenant_id = $7 AND id = $8`,
+		     pwd_version = $5, must_change_password = $6,
+		     password_hash = $7, updated_at = $8
+		 WHERE tenant_id = $9 AND id = $10`,
 		existing.Email, roles, departments, existing.Status,
+		existing.PwdVersion, existing.MustChangePassword,
 		existing.PasswordHash, existing.UpdatedAt, tenant, existing.ID,
 	); err != nil {
 		return User{}, err
 	}
 	return copyUser(existing), nil
+}
+
+func (s *PostgresStore) UpdatePassword(
+	ctx context.Context, tenantID, id, passwordHash string, mustChange bool,
+) (User, error) {
+	res, err := s.db.ExecContext(
+		ctx,
+		`UPDATE identity_users
+		 SET password_hash = $1,
+		     pwd_version = pwd_version + 1,
+		     must_change_password = $2,
+		     updated_at = $3
+		 WHERE tenant_id = $4 AND id = $5`,
+		passwordHash, mustChange, time.Now(), tenantOr(tenantID), id,
+	)
+	if err != nil {
+		return User{}, err
+	}
+	if affected, err := res.RowsAffected(); err == nil && affected == 0 {
+		return User{}, ErrUserNotFound
+	}
+	u, ok, err := s.GetUser(ctx, tenantID, id)
+	if err != nil {
+		return User{}, err
+	}
+	if !ok {
+		return User{}, ErrUserNotFound
+	}
+	return u, nil
 }
 
 func (s *PostgresStore) DeleteUser(ctx context.Context, tenantID, id string) error {
@@ -518,7 +574,8 @@ func scanUser(scanner rowScanner) (User, error) {
 	)
 	if err := scanner.Scan(
 		&u.ID, &u.TenantID, &u.Username, &u.Email, &u.PasswordHash,
-		&roles, &departments, &u.Status, &u.CreatedAt, &u.UpdatedAt,
+		&roles, &departments, &u.Status, &u.PwdVersion, &u.MustChangePassword,
+		&u.CreatedAt, &u.UpdatedAt,
 	); err != nil {
 		return User{}, err
 	}

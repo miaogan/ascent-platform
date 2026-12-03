@@ -17,7 +17,7 @@ import (
 
 // user-service owns tenant-scoped user CRUD plus role and permission management.
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("user-service")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

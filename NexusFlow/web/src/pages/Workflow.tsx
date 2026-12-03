@@ -31,6 +31,8 @@ import Inspector from "../components/Inspector";
 import Palette from "../components/Palette";
 import WorkflowCanvas from "../components/WorkflowCanvas";
 import { Button, PageHeader, Spinner, Tag } from "../components/ui";
+import { Modal } from "../components/ui/Modal";
+import { Toast } from "../components/ui/Toast";
 import type {
   Dag,
   PaletteItem,
@@ -348,7 +350,6 @@ export default function Workflow() {
 
   const flash = (message: string) => {
     setNotice(message);
-    window.setTimeout(() => setNotice(null), 2400);
   };
 
   const openRunDetail = useCallback(async (runID: string) => {
@@ -985,9 +986,7 @@ export default function Workflow() {
           </div>
         )}
         {notice && (
-          <div className="pointer-events-auto flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-ink-900/95 px-3 py-2 text-xs text-emerald-200 shadow-xl shadow-black/40 backdrop-blur">
-            <span className="min-w-0 flex-1 break-words">{notice}</span>
-          </div>
+          <Toast message={notice} durationMs={2400} onClose={() => setNotice(null)} />
         )}
       </div>
 
@@ -1227,33 +1226,33 @@ export default function Workflow() {
       </div>
 
       {showCreate && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => !saving && setShowCreate(false)}
+        <Modal
+          open
+          onClose={() => setShowCreate(false)}
+          title={createMode === "template" ? "新建工作流" : "保存为新的工作流"}
+          description={
+            createMode === "template"
+              ? "选择一个模板作为起点，创建后仍可自由增删节点。"
+              : "把当前画布保存为一条可复用的工作流草稿。"
+          }
+          maxWidthClassName="max-w-2xl"
+          panelClassName="max-h-[86vh]"
+          closeDisabled={saving}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={saving}>
+                取消
+              </Button>
+              <Button onClick={() => void submitCreate()} disabled={saving || !draftName.trim()}>
+                {saving
+                  ? "创建中…"
+                  : createMode === "template"
+                    ? `使用「${currentTemplate.name}」创建`
+                    : "保存"}
+              </Button>
+            </>
+          }
         >
-          <div
-            className="panel flex max-h-[86vh] w-full max-w-2xl flex-col p-5"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="panel-title">
-                  {createMode === "template" ? "新建工作流" : "保存为新的工作流"}
-                </h3>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  {createMode === "template"
-                    ? "选择一个模板作为起点，创建后仍可自由增删节点。"
-                    : "把当前画布保存为一条可复用的工作流草稿。"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="rounded px-2 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200"
-              >
-                关闭
-              </button>
-            </div>
 
             {createMode === "template" && (
               <div className="mb-4 grid gap-2 overflow-y-auto sm:grid-cols-2">
@@ -1295,69 +1294,45 @@ export default function Workflow() {
               />
             </div>
 
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={saving}>
-                取消
-              </Button>
-              <Button onClick={() => void submitCreate()} disabled={saving || !draftName.trim()}>
-                {saving ? "创建中…" : createMode === "template" ? `使用「${currentTemplate.name}」创建` : "保存"}
-              </Button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {renameTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => !publishing && setRenameTarget(null)}
-        >
-          <div className="panel w-full max-w-md p-5" onClick={(event) => event.stopPropagation()}>
-            <h3 className="panel-title">重命名工作流</h3>
-            <p className="mt-1 text-[10px] text-slate-500">
-              已发布的工作流需先转为草稿才能重命名。
-            </p>
-            <input
-              value={renameName}
-              onChange={(event) => setRenameName(event.target.value)}
-              className="mt-3 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-xs text-slate-200 outline-none focus:border-accent/40"
-            />
-            <div className="mt-4 flex justify-end gap-2">
+        <Modal
+          open
+          onClose={() => setRenameTarget(null)}
+          title="重命名工作流"
+          description="已发布的工作流需先转为草稿才能重命名。"
+          maxWidthClassName="max-w-md"
+          closeDisabled={publishing}
+          footer={
+            <>
               <Button variant="ghost" onClick={() => setRenameTarget(null)} disabled={publishing}>
                 取消
               </Button>
               <Button onClick={() => void submitRename()} disabled={publishing || !renameName.trim()}>
                 {publishing ? "保存中…" : "保存"}
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <input
+            value={renameName}
+            onChange={(event) => setRenameName(event.target.value)}
+            className="w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-xs text-slate-200 outline-none focus:border-accent/40"
+          />
+        </Modal>
       )}
 
       {versionsTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setVersionsTarget(null)}
+        <Modal
+          open
+          onClose={() => setVersionsTarget(null)}
+          title={`历史版本 · ${versionsTarget.name}`}
+          description="回滚会以该版本内容生成草稿，已发布版本不会被删除。"
+          maxWidthClassName="max-w-lg"
+          panelClassName="max-h-[80vh]"
         >
-          <div
-            className="panel flex max-h-[80vh] w-full max-w-lg flex-col p-5"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h3 className="panel-title">历史版本 · {versionsTarget.name}</h3>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  回滚会以该版本内容生成草稿，已发布版本不会被删除。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVersionsTarget(null)}
-                className="rounded px-2 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200"
-              >
-                关闭
-              </button>
-            </div>
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               {versionsLoading ? (
                 <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
@@ -1392,8 +1367,7 @@ export default function Workflow() {
                 ))
               )}
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

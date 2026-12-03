@@ -135,6 +135,7 @@ export interface MeInfo {
   username?: string;
   email?: string;
   status?: string;
+  permissions?: string[];
 }
 
 // ---------- Observability / tracing ----------
@@ -463,10 +464,34 @@ export interface UsageQuota {
   max_queries: number;
 }
 
+export interface CapabilityUsageRow {
+  capability: string;
+  calls: number;
+  errors: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  avg_latency_ms: number;
+}
+
+export interface CapabilityUsageSummary {
+  days: number;
+  calls: number;
+  errors: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  avg_latency_ms: number;
+  p95_latency_ms: number;
+  by_capability: CapabilityUsageRow[];
+}
+
 export interface UsageResponse {
   usage: TenantUsage;
   quota: UsageQuota;
   remaining: UsageQuota;
+  /** 平台能力调用聚合（llm/chat/search/...）；未配置能力存储时为空。 */
+  capability?: CapabilityUsageSummary;
 }
 
 export interface JwtClaims {

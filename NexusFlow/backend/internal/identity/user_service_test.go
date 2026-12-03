@@ -69,8 +69,8 @@ func TestRoleManagement(t *testing.T) {
 	ctx := context.Background()
 
 	roles, err := svc.ListRoles(ctx, &pb.ListRolesRequest{})
-	if err != nil || len(roles.Roles) != 3 {
-		t.Fatalf("list roles = %d err=%v, want 3", len(roles.GetRoles()), err)
+	if err != nil || len(roles.Roles) != 4 {
+		t.Fatalf("list roles = %d err=%v, want 4", len(roles.GetRoles()), err)
 	}
 
 	created, err := svc.UpsertRole(ctx, &pb.UpsertRoleRequest{

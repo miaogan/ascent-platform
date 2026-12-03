@@ -10,6 +10,8 @@ import {
 import type { LayoutContext } from "../components/Layout";
 import type { Connector, ConnectorConfig, ConnectorSyncResult, ConnectorType } from "../types";
 import { Button, Card, EmptyState, PageHeader, Spinner, Tag } from "../components/ui";
+import { ConfirmButton } from "../components/ui/ConfirmButton";
+import { Toast } from "../components/ui/Toast";
 
 const inputClass =
   "w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-xs text-slate-200 outline-none focus:border-accent/40";
@@ -186,7 +188,6 @@ export default function Connectors() {
 
   const flash = (message: string) => {
     setNotice(message);
-    window.setTimeout(() => setNotice(null), 2600);
   };
 
   const reload = useCallback(async () => {
@@ -253,7 +254,6 @@ export default function Connectors() {
   };
 
   const remove = async (connector: Connector) => {
-    if (!window.confirm(`确定删除连接器「${connector.name}」？已同步的文件与任务会保留。`)) return;
     setBusy(true);
     setError(null);
     try {
@@ -307,7 +307,9 @@ export default function Connectors() {
         </div>
       )}
       {error && <div className="panel mb-4 p-3 text-xs text-rose-300">{error}</div>}
-      {notice && <div className="panel mb-4 p-3 text-xs text-emerald-300">{notice}</div>}
+      {notice && (
+        <Toast message={notice} durationMs={2600} onClose={() => setNotice(null)} />
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr,420px]">
         <Card title={`连接器 · ${connectors.length}`}>
@@ -342,14 +344,13 @@ export default function Connectors() {
                           >
                             {syncBusy === connector.id ? "同步中…" : "立即同步"}
                           </Button>
-                          <Button
-                            variant="danger"
+                          <ConfirmButton
+                            label="删除"
+                            confirmLabel="确认删除"
                             className="px-2 py-1 text-[10px]"
                             disabled={busy}
-                            onClick={() => void remove(connector)}
-                          >
-                            删除
-                          </Button>
+                            onConfirm={() => void remove(connector)}
+                          />
                         </>
                       )}
                     </div>

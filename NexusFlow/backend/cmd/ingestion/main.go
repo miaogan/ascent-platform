@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("ingestion")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

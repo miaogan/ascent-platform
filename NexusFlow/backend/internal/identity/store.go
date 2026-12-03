@@ -21,6 +21,9 @@ type Store interface {
 	GetUserByUsername(ctx context.Context, tenantID, username string) (User, bool, error)
 	ListUsers(ctx context.Context, tenantID, query string, limit, offset int) ([]User, int, error)
 	UpdateUser(ctx context.Context, u User) (User, error)
+	// UpdatePassword rotates the password hash, bumps pwd_version and sets the
+	// must-change flag in one step, so callers cannot forget either half.
+	UpdatePassword(ctx context.Context, tenantID, id, passwordHash string, mustChange bool) (User, error)
 	DeleteUser(ctx context.Context, tenantID, id string) error
 
 	ListRoles(ctx context.Context) ([]Role, error)
@@ -90,6 +93,7 @@ func (m *MemoryStore) Seed(opts SeedOptions) error {
 	}
 	tenant := tenantOr(opts.TenantID)
 	m.seedDefaultKnowledgeBaseLocked(tenant)
+	m.seedSystemKnowledgeBasesLocked(tenant)
 	if opts.AdminUsername == "" || opts.AdminPassword == "" {
 		return nil
 	}
@@ -110,6 +114,7 @@ func (m *MemoryStore) Seed(opts SeedOptions) error {
 		Roles:        []string{RoleAdmin},
 		Departments:  []string{},
 		Status:       StatusActive,
+		PwdVersion:   1,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
@@ -139,6 +144,9 @@ func (m *MemoryStore) CreateUser(_ context.Context, u User) (User, error) {
 	}
 	if len(u.Roles) == 0 {
 		u.Roles = []string{RoleViewer}
+	}
+	if u.PwdVersion <= 0 {
+		u.PwdVersion = 1
 	}
 	now := time.Now()
 	if u.CreatedAt.IsZero() {
@@ -218,14 +226,25 @@ func (m *MemoryStore) UpdateUser(_ context.Context, u User) (User, error) {
 	if !ok {
 		return User{}, ErrUserNotFound
 	}
-	existing.Email = u.Email
+	// 空 Email 表示「本次不修改」：与 Postgres / Redis 存储的局部更新口径一致。
+	if u.Email != "" {
+		existing.Email = u.Email
+	}
 	if len(u.Roles) > 0 {
 		existing.Roles = append([]string(nil), u.Roles...)
 	}
 	if u.Departments != nil {
 		existing.Departments = append([]string(nil), u.Departments...)
 	}
+	if u.PwdVersion > 0 {
+		existing.PwdVersion = u.PwdVersion
+	}
 	if u.Status != "" {
+		// Enabling / disabling is a sensitive lifecycle change: bump the
+		// password generation so tokens minted before the change stop working.
+		if existing.Status != u.Status {
+			existing.PwdVersion++
+		}
 		existing.Status = u.Status
 	}
 	if u.PasswordHash != "" {
@@ -233,6 +252,23 @@ func (m *MemoryStore) UpdateUser(_ context.Context, u User) (User, error) {
 	}
 	existing.UpdatedAt = time.Now()
 	return copyUser(*existing), nil
+}
+
+func (m *MemoryStore) UpdatePassword(
+	_ context.Context, tenantID, id, passwordHash string, mustChange bool,
+) (User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	copied, ok := m.users[userKey(tenantOr(tenantID), id)]
+	if !ok {
+		return User{}, ErrUserNotFound
+	}
+	copied.PasswordHash = passwordHash
+	copied.PwdVersion++
+	copied.MustChangePassword = mustChange
+	copied.UpdatedAt = time.Now()
+	return copyUser(*copied), nil
 }
 
 func (m *MemoryStore) DeleteUser(_ context.Context, tenantID, id string) error {

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
 )
 
@@ -57,7 +58,11 @@ func (g *Gateway) createKnowledgeBase(c *gin.Context) {
 	if body.Description != nil {
 		description = *body.Description
 	}
-	ctx, _ := g.callerContext(c)
+	ctx, principal := g.callerContext(c)
+	if !tenant.HasPermission(principal, "kb:write") && !isPersonalKnowledgeBase(name, principal.UserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: requires kb:write"})
+		return
+	}
 	res, err := g.knowledgeBases.CreateKnowledgeBase(ctx, &pb.CreateKnowledgeBaseRequest{
 		Name: name, Description: description, SourceKbId: body.SourceKBID,
 	})
@@ -66,6 +71,19 @@ func (g *Gateway) createKnowledgeBase(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"knowledge_base": res.GetKnowledgeBase()})
+}
+
+// isPersonalKnowledgeBase reports whether name is exactly the caller's own
+// personal library (kb_user_<user_id>). This lets a student create their
+// resume namespace without the tenant-wide kb:write permission, while any
+// other name still requires kb:write. API keys have no user identity, so they
+// can never use this path.
+func isPersonalKnowledgeBase(name, userID string) bool {
+	userID = strings.TrimSpace(userID)
+	if userID == "" || strings.HasPrefix(userID, "apikey:") {
+		return false
+	}
+	return strings.TrimSpace(name) == identity.PersonalKnowledgeBasePrefix+userID
 }
 
 func (g *Gateway) updateKnowledgeBase(c *gin.Context) {

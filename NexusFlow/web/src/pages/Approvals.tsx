@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import type { ToolApproval, WorkflowRunState } from "../types";
 import { Button, Card, EmptyState, PageHeader, Spinner, Tag } from "../components/ui";
+import { Toast } from "../components/ui/Toast";
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -73,7 +74,6 @@ export default function Approvals() {
 
   const flash = (msg: string) => {
     setNotice(msg);
-    window.setTimeout(() => setNotice(null), 2500);
   };
 
   const loadApprovals = useCallback(async (status: string) => {
@@ -210,7 +210,9 @@ export default function Approvals() {
       />
 
       {error && <div className="panel mb-4 p-3 text-xs text-rose-300">{error}</div>}
-      {notice && <div className="panel mb-4 p-3 text-xs text-emerald-300">{notice}</div>}
+      {notice && (
+        <Toast message={notice} durationMs={2500} onClose={() => setNotice(null)} />
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input

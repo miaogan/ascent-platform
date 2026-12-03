@@ -70,7 +70,7 @@ func (r *RedisStore) Seed(opts SeedOptions) error {
 	u := User{
 		ID: uuid.NewString(), TenantID: tenant, Username: opts.AdminUsername,
 		PasswordHash: hash, Roles: []string{RoleAdmin}, Departments: []string{},
-		Status: StatusActive, CreatedAt: now, UpdatedAt: now,
+		Status: StatusActive, PwdVersion: 1, CreatedAt: now, UpdatedAt: now,
 	}
 	_, err = r.CreateUser(ctx, u)
 	return err
@@ -97,6 +97,9 @@ func (r *RedisStore) CreateUser(ctx context.Context, u User) (User, error) {
 	}
 	if len(u.Roles) == 0 {
 		u.Roles = []string{RoleViewer}
+	}
+	if u.PwdVersion <= 0 {
+		u.PwdVersion = 1
 	}
 	now := time.Now()
 	if u.CreatedAt.IsZero() {
@@ -191,14 +194,23 @@ func (r *RedisStore) UpdateUser(ctx context.Context, u User) (User, error) {
 	if !ok {
 		return User{}, ErrUserNotFound
 	}
-	existing.Email = u.Email
+	// 与 PostgresStore 一致：空 Email 表示「本次不修改」，局部更新不清空邮箱。
+	if u.Email != "" {
+		existing.Email = u.Email
+	}
 	if len(u.Roles) > 0 {
 		existing.Roles = append([]string(nil), u.Roles...)
 	}
 	if u.Departments != nil {
 		existing.Departments = append([]string(nil), u.Departments...)
 	}
+	if u.PwdVersion > 0 {
+		existing.PwdVersion = u.PwdVersion
+	}
 	if u.Status != "" {
+		if existing.Status != u.Status {
+			existing.PwdVersion++
+		}
 		existing.Status = u.Status
 	}
 	if u.PasswordHash != "" {
@@ -211,6 +223,32 @@ func (r *RedisStore) UpdateUser(ctx context.Context, u User) (User, error) {
 		return User{}, err
 	}
 	if err := r.rdb.Set(ctx, r.userKey(existing.TenantID, existing.ID), payload, 0).Err(); err != nil {
+		return User{}, err
+	}
+	return existing, nil
+}
+
+func (r *RedisStore) UpdatePassword(
+	ctx context.Context, tenantID, id, passwordHash string, mustChange bool,
+) (User, error) {
+	tenant := tenantOr(tenantID)
+	existing, ok, err := r.GetUser(ctx, tenant, id)
+	if err != nil {
+		return User{}, err
+	}
+	if !ok {
+		return User{}, ErrUserNotFound
+	}
+	existing.PasswordHash = passwordHash
+	existing.PwdVersion++
+	existing.MustChangePassword = mustChange
+	existing.UpdatedAt = time.Now()
+
+	payload, err := json.Marshal(existing)
+	if err != nil {
+		return User{}, err
+	}
+	if err := r.rdb.Set(ctx, r.userKey(tenant, existing.ID), payload, 0).Err(); err != nil {
 		return User{}, err
 	}
 	return existing, nil

@@ -1,0 +1,11 @@
+# 默认只维护告警状态，不主动发送通知。
+# 接入通知时，在 receivers.default 下追加 webhook_configs / email_configs 即可。
+route:
+  receiver: default
+  group_by: ["alertname"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: default

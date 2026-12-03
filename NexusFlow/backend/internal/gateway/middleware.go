@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"golang.org/x/time/rate"
@@ -28,14 +31,74 @@ func Trace() gin.HandlerFunc {
 	}
 }
 
-// Auth validates the bearer credential and injects the tenant principal into
-// the context. A token starting with the API-key prefix is resolved against the
-// key store; everything else is verified as a JWT. A nil key store or blacklist
-// disables that check.
-func Auth(secret string, allowAnonymous bool, blacklist revocation.Blacklist, keys apikey.Store) gin.HandlerFunc {
+// Metrics records request count and latency using the route pattern, keeping
+// label cardinality bounded (no raw IDs or user ids).
+func Metrics() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		header := c.GetHeader("Authorization")
-		if header == "" {
+		started := time.Now()
+		c.Next()
+		route := c.FullPath()
+		if route == "" {
+			route = "unmatched"
+		}
+		metrics.HTTPRequests.WithLabelValues(
+			route, c.Request.Method, strconv.Itoa(c.Writer.Status()),
+		).Inc()
+		metrics.HTTPRequestDuration.WithLabelValues(
+			route, c.Request.Method,
+		).Observe(time.Since(started).Seconds())
+	}
+}
+
+// AccessCookieName carries the access token when the console is embedded in
+// the code_learning shell (same-origin iframe). Browsers attach it
+// automatically; JavaScript can never read it.
+const AccessCookieName = "nf_at"
+
+// TokenValidator re-checks a locally parsed access token against the auth
+// service (revocation + password generation). Returning false rejects the
+// request with 401.
+type TokenValidator func(ctx context.Context, accessToken string) bool
+
+// passwordChangeAllowed is the only surface a forced-change user may reach.
+func passwordChangeAllowed(method, path string) bool {
+	switch {
+	case method == http.MethodPost && path == "/v1/auth/change-password":
+		return true
+	case method == http.MethodPost && path == "/v1/auth/logout":
+		return true
+	case method == http.MethodGet && path == "/v1/me":
+		return true
+	}
+	return false
+}
+
+// Auth validates the bearer credential (or nf_at cookie) and injects the tenant
+// principal into the context. A token starting with the API-key prefix is
+// resolved against the key store; everything else is verified as a JWT. A nil
+// key store, blacklist or validator disables that check.
+func Auth(
+	secret string, allowAnonymous bool, blacklist revocation.Blacklist,
+	keys apikey.Store, validate TokenValidator,
+) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw := bearerToken(c.GetHeader("Authorization"))
+		fromCookie := false
+		if raw == "" {
+			if cookie, err := c.Cookie(AccessCookieName); err == nil {
+				raw = cookie
+				fromCookie = true
+			}
+		}
+		// Cookie credentials are ambient: unsafe methods must come from the
+		// same origin, otherwise a third-party page could forge admin writes.
+		if fromCookie && unsafeMethod(c.Request.Method) && !sameOriginRequest(c) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error": "cross-site cookie request rejected",
+			})
+			return
+		}
+		if raw == "" {
 			if !allowAnonymous {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
 				return
@@ -53,7 +116,6 @@ func Auth(secret string, allowAnonymous bool, blacklist revocation.Blacklist, ke
 			return
 		}
 
-		raw := bearerToken(header)
 		if keys != nil && apikey.LooksLike(raw) {
 			key, err := keys.FindByHash(c.Request.Context(), apikey.Hash(raw))
 			if err != nil {
@@ -86,8 +148,40 @@ func Auth(secret string, allowAnonymous bool, blacklist revocation.Blacklist, ke
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			return
 		}
-		if revocation.Check(c.Request.Context(), blacklist, info.ID) {
+		revoked, revokeErr := revocation.CheckDetailed(
+			c.Request.Context(), blacklist, info.ID,
+		)
+		if revokeErr != nil {
+			// Reads get a bounded grace path through their remaining access-token
+			// TTL. Writes and administrators fail closed while revocation cannot
+			// be verified.
+			if unsafeMethod(c.Request.Method) ||
+				tenant.HasPermission(info.Principal, "*") {
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+					"error": "token revocation service unavailable",
+				})
+				return
+			}
+			c.Header("X-Auth-Degraded", "revocation-unavailable")
+		}
+		if revoked {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token revoked"})
+			return
+		}
+		if info.MustChangePassword &&
+			!passwordChangeAllowed(c.Request.Method, c.Request.URL.Path) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "PASSWORD_CHANGE_REQUIRED",
+				"message": "请先修改初始密码",
+			})
+			return
+		}
+		// Double insurance against a password change / admin reset: the claim
+		// generation must still match the stored pwd_version.
+		if validate != nil && !validate(c.Request.Context(), raw) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"error": "PASSWORD_CHANGED",
+			})
 			return
 		}
 		c.Request = c.Request.WithContext(tenant.With(c.Request.Context(), info.Principal))
@@ -129,6 +223,33 @@ func RequireAnyPermission(perms ...string) gin.HandlerFunc {
 			"error": "forbidden: requires one of " + strings.Join(perms, ", "),
 		})
 	}
+}
+
+// unsafeMethod reports whether the method can change server state.
+func unsafeMethod(method string) bool {
+	switch method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+// sameOriginRequest applies the CSRF check for cookie-authenticated writes.
+// Browsers always send Origin on cross-site POST; Sec-Fetch-Site is the
+// fallback when Origin is absent. Non-browser clients (curl, tests) send
+// neither and remain allowed, since they must supply the cookie explicitly.
+func sameOriginRequest(c *gin.Context) bool {
+	if origin := strings.TrimSpace(c.GetHeader("Origin")); origin != "" {
+		parsed, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+		return strings.EqualFold(parsed.Host, c.Request.Host)
+	}
+	if site := strings.ToLower(strings.TrimSpace(c.GetHeader("Sec-Fetch-Site"))); site != "" {
+		return site == "same-origin"
+	}
+	return true
 }
 
 // APIKeyRateLimit enforces the per-key requests-per-minute budget recorded on

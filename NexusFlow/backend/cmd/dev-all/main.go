@@ -56,7 +56,7 @@ NexusFlow 采用 Go 负责编排调度、Python LlamaIndex 负责语义切块与
 // dev-all runs every service in a single process with an in-memory broker,
 // which makes the whole pipeline demoable with `go run ./cmd/dev-all`.
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("dev-all")
 
 	tracer := tracing.NewFromEnv(logger)
@@ -183,6 +183,10 @@ func main() {
 	}
 	blacklist, err := revocation.New(cfg.TokenBlacklistDriver, cfg.RedisAddr)
 	if err != nil {
+		if cfg.IsProd() {
+			logger.Error("token blacklist backend unavailable", "error", err)
+			os.Exit(1)
+		}
 		logger.Warn("token blacklist backend unavailable, falling back to memory", "error", err)
 	}
 	defer blacklist.Close()

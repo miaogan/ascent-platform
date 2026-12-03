@@ -15,13 +15,14 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/config"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/httpserver"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/log"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
 	"github.com/nexusflow/nexusflow/backend/internal/workflow"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
 )
 
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("workflow-engine")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -85,6 +86,13 @@ func main() {
 		ctx, cfg.WorkflowRunStoreDriver, cfg.WorkflowRunDatabaseURL,
 	)
 	defer closeRunStore()
+
+	// Prometheus metrics on METRICS_ADDR (default :9100) alongside the HTTP API.
+	go func() {
+		if err := metrics.Serve(ctx, cfg.MetricsAddr, logger); err != nil {
+			logger.Warn("metrics server stopped", "error", err)
+		}
+	}()
 
 	srv := &http.Server{
 		Addr: cfg.WorkflowHTTPAddr,

@@ -43,6 +43,7 @@ import {
   type RunTrace,
 } from "../components/trajectory";
 import { Button, EmptyState, PageHeader, Select, Spinner } from "../components/ui";
+import { Modal } from "../components/ui/Modal";
 
 type Phase = "idle" | "intent" | "retrieve" | "generate" | "done";
 const STREAMING_ID = "__streaming__";
@@ -552,6 +553,14 @@ export default function Chat() {
       setLoading(false);
     }
   };
+
+  // Deep link from the embedding shell: /admin/engine/chat?conversation_id=...
+  useEffect(() => {
+    const target = new URLSearchParams(window.location.search).get("conversation_id");
+    if (target) void openConversation(target);
+    // Run once on mount; openConversation closes over the initial state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const newChat = () => {
     setActiveId(null);
@@ -1572,22 +1581,17 @@ export default function Chat() {
         )}
 
         {reaskFor && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setReaskFor(null)}
-            role="presentation"
+          <Modal
+            open
+            onClose={() => setReaskFor(null)}
+            title="重新回答本轮问题"
+            description="可以带着本轮之前的上下文开一个新对话重问，也可以直接覆盖当前对话。"
+            maxWidthClassName="max-w-[400px]"
+            panelClassName="rounded-2xl border-white/10 bg-ink-900 p-4"
+            hideCloseButton
+            ariaLabel="选择重新回答方式"
           >
-            <div
-              className="w-[min(92vw,400px)] rounded-2xl border border-white/10 bg-ink-900 p-4 shadow-2xl"
-              onClick={(event) => event.stopPropagation()}
-              role="dialog"
-              aria-label="选择重新回答方式"
-            >
-              <p className="text-sm font-medium text-slate-100">重新回答本轮问题</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                可以带着本轮之前的上下文开一个新对话重问，也可以直接覆盖当前对话。
-              </p>
-              <div className="mt-3 space-y-2">
+              <div className="space-y-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1624,8 +1628,7 @@ export default function Chat() {
               >
                 取消
               </button>
-            </div>
-          </div>
+          </Modal>
         )}
       </div>
     </div>

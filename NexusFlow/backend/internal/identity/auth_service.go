@@ -102,8 +102,8 @@ func (s *AuthService) Refresh(ctx context.Context, req *pb.RefreshRequest) (*pb.
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
 	}
-	if revocation.Check(ctx, s.revoked, info.ID) {
-		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	if err := requireActiveToken(ctx, s.revoked, info); err != nil {
+		return nil, err
 	}
 	p := info.Principal
 	u, ok, err := s.store.GetUser(ctx, p.TenantID, p.UserID)
@@ -116,7 +116,57 @@ func (s *AuthService) Refresh(ctx context.Context, req *pb.RefreshRequest) (*pb.
 	if !u.Active() {
 		return nil, status.Error(codes.PermissionDenied, ErrUserDisabled.Error())
 	}
+	// A password change (self-service or admin reset) bumps pwd_version, which
+	// invalidates refresh tokens minted under the previous generation.
+	if p.PwdVersion != u.PwdVersion {
+		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	}
 	return s.issue(ctx, u)
+}
+
+// ChangePassword rotates the caller's password. The presented access token is
+// revoked immediately and pwd_version is bumped so every other access/refresh
+// token issued before this point stops working.
+func (s *AuthService) ChangePassword(
+	ctx context.Context, req *pb.ChangePasswordRequest,
+) (*pb.ChangePasswordResponse, error) {
+	info, err := tenant.ParseTokenInfo(s.cfg.Secret, req.GetAccessToken(), tenant.TokenTypeAccess)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	}
+	if err := requireActiveToken(ctx, s.revoked, info); err != nil {
+		return nil, err
+	}
+	u, ok, err := s.store.GetUser(ctx, info.Principal.TenantID, info.Principal.UserID)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	}
+	if !u.Active() {
+		return nil, status.Error(codes.PermissionDenied, ErrUserDisabled.Error())
+	}
+	if info.Principal.PwdVersion != u.PwdVersion {
+		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	}
+	if !VerifyPassword(u.PasswordHash, req.GetOldPassword()) {
+		return nil, status.Error(codes.InvalidArgument, ErrOldPassword.Error())
+	}
+	if len(req.GetNewPassword()) < 8 {
+		return nil, status.Error(codes.InvalidArgument, ErrWeakPassword.Error())
+	}
+	hash, err := HashPassword(req.GetNewPassword())
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	if _, err := s.store.UpdatePassword(
+		ctx, u.TenantID, u.ID, hash, false,
+	); err != nil {
+		return nil, toStatus(err)
+	}
+	revokeToken(ctx, s.revoked, info)
+	return &pb.ChangePasswordResponse{Success: true}, nil
 }
 
 // Logout revokes the presented refresh token until its natural expiry, so a
@@ -143,6 +193,23 @@ func revokeToken(ctx context.Context, b revocation.Blacklist, info tenant.TokenI
 	}
 }
 
+// requireActiveToken fails closed when the revocation store cannot answer.
+// Password issuance and rotation are credential operations, so an unavailable
+// shared blacklist must return Unavailable instead of accepting a token that
+// may already have been revoked.
+func requireActiveToken(
+	ctx context.Context, b revocation.Blacklist, info tenant.TokenInfo,
+) error {
+	revoked, err := revocation.CheckDetailed(ctx, b, info.ID)
+	if err != nil {
+		return status.Error(codes.Unavailable, "token revocation service unavailable")
+	}
+	if revoked {
+		return status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
+	}
+	return nil
+}
+
 func (s *AuthService) Validate(ctx context.Context, req *pb.ValidateRequest) (*pb.ValidateResponse, error) {
 	info, err := tenant.ParseTokenInfo(s.cfg.Secret, req.GetAccessToken(), tenant.TokenTypeAccess)
 	if err != nil {
@@ -159,17 +226,23 @@ func (s *AuthService) Validate(ctx context.Context, req *pb.ValidateRequest) (*p
 	if !ok || !u.Active() {
 		return &pb.ValidateResponse{Valid: false}, nil
 	}
+	if info.Principal.PwdVersion != u.PwdVersion {
+		return &pb.ValidateResponse{Valid: false}, nil
+	}
 	return &pb.ValidateResponse{Valid: true, User: userToPB(u)}, nil
 }
 
 func (s *AuthService) issue(ctx context.Context, u User) (*pb.LoginResponse, error) {
 	perms := s.permissionsFor(ctx, u.Roles)
 	p := tenant.Principal{
-		TenantID:    u.TenantID,
-		UserID:      u.ID,
-		Roles:       u.Roles,
-		Departments: u.Departments,
-		Permissions: perms,
+		TenantID:           u.TenantID,
+		UserID:             u.ID,
+		Roles:              u.Roles,
+		Departments:        u.Departments,
+		Permissions:        perms,
+		PwdVersion:         u.PwdVersion,
+		MustChangePassword: u.MustChangePassword,
+		Email:              u.Email,
 	}
 	access, err := tenant.IssueToken(s.cfg.Secret, p, s.cfg.accessTTL())
 	if err != nil {
@@ -185,7 +258,8 @@ func (s *AuthService) issue(ctx context.Context, u User) (*pb.LoginResponse, err
 			RefreshToken: refresh,
 			ExpiresIn:    int64(s.cfg.accessTTL().Seconds()),
 		},
-		User: userToPB(u),
+		User:               userToPB(u),
+		MustChangePassword: u.MustChangePassword,
 	}, nil
 }
 
@@ -246,7 +320,8 @@ func toStatus(err error) error {
 		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrBuiltinRole):
 		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, ErrInvalidCreds), errors.Is(err, ErrKnowledgeBaseName):
+	case errors.Is(err, ErrInvalidCreds), errors.Is(err, ErrOldPassword),
+		errors.Is(err, ErrWeakPassword), errors.Is(err, ErrKnowledgeBaseName):
 		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, ErrKnowledgeBaseNotFound):
 		return status.Error(codes.NotFound, err.Error())

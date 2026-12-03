@@ -13,6 +13,8 @@ import {
 } from "../api/client";
 import type { WebhookDelivery, WebhookSubscription } from "../types";
 import { Button, Card, EmptyState, PageHeader, Spinner, Tag } from "../components/ui";
+import { ConfirmButton } from "../components/ui/ConfirmButton";
+import { Toast } from "../components/ui/Toast";
 
 const inputClass =
   "w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-xs text-slate-200 outline-none focus:border-accent/40";
@@ -90,7 +92,6 @@ export default function Webhooks() {
 
   const flash = (msg: string) => {
     setNotice(msg);
-    window.setTimeout(() => setNotice(null), 2500);
   };
 
   const toggleEvent = (event: string) =>
@@ -138,7 +139,6 @@ export default function Webhooks() {
   };
 
   const remove = async (hook: WebhookSubscription) => {
-    if (!window.confirm(`确认删除 Webhook「${hook.name}」？投递日志将一并删除。`)) return;
     try {
       await deleteWebhook(hook.id);
       if (selected === hook.id) {
@@ -271,7 +271,9 @@ export default function Webhooks() {
       />
 
       {error && <div className="panel mb-4 p-3 text-xs text-rose-300">{error}</div>}
-      {notice && <div className="panel mb-4 p-3 text-xs text-emerald-300">{notice}</div>}
+      {notice && (
+        <Toast message={notice} durationMs={2500} onClose={() => setNotice(null)} />
+      )}
 
       {created && (
         <div className="panel mb-4 border border-amber-400/30 p-4">
@@ -340,9 +342,12 @@ export default function Webhooks() {
                       <Button variant="subtle" onClick={() => openDeliveries(hook)} className="px-2 py-1 text-[10px]">
                         {selected === hook.id ? "收起日志" : "投递日志"}
                       </Button>
-                      <Button variant="danger" onClick={() => remove(hook)} className="px-2 py-1 text-[10px]">
-                        删除
-                      </Button>
+                      <ConfirmButton
+                        label="删除"
+                        confirmLabel="确认删除"
+                        onConfirm={() => void remove(hook)}
+                        className="px-2 py-1 text-[10px]"
+                      />
                     </div>
                   </div>
                   <code className="mt-1 block break-all text-[10px] text-slate-500">{hook.target_url}</code>

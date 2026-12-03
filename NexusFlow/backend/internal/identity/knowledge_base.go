@@ -18,6 +18,18 @@ import (
 
 const DefaultKnowledgeBaseID = "default"
 
+// System knowledge bases are created by Seed with fixed IDs so the console can
+// address them without a name lookup. Both are read-only for students.
+const (
+	SystemKnowledgeBaseTutorials = "kb_sys_tutorials"
+	SystemKnowledgeBaseQuestions = "kb_sys_questions"
+
+	// PersonalKnowledgeBasePrefix names the per-user resume library
+	// (kb_user_<user_id>). The console passes it as the KB name when creating
+	// the namespace on first upload; the numeric/uuid suffix keeps it unique.
+	PersonalKnowledgeBasePrefix = "kb_user_"
+)
+
 // Knowledge-base scoped roles. They are stored verbatim in kb_permissions
 // (see docs/schema_enterprise_v1_1_to_1_5.sql).
 const (
@@ -91,6 +103,57 @@ func defaultKnowledgeBase(tenantID string) KnowledgeBase {
 		ChunkStrategy: defaultChunkStrategy(), Status: KBStatusActive,
 		CreatedBy: "system", CreatedAt: now, UpdatedAt: now,
 	}
+}
+
+// systemKnowledgeBases returns the built-in tutorial/question libraries. They
+// use fixed IDs (not generated UUIDs) so ingestion and retrieval can target
+// them deterministically.
+func systemKnowledgeBases(tenantID string) []KnowledgeBase {
+	now := time.Now()
+	return []KnowledgeBase{
+		{
+			ID: SystemKnowledgeBaseTutorials, TenantID: tenantID, Name: "系统教程库",
+			Description: "40 章教程，学员只读", EmbeddingModel: "default",
+			ChunkStrategy: defaultChunkStrategy(), Status: KBStatusActive,
+			CreatedBy: "system", CreatedAt: now, UpdatedAt: now,
+		},
+		{
+			ID: SystemKnowledgeBaseQuestions, TenantID: tenantID, Name: "系统题库",
+			Description: "1300+ 题库，学员只读", EmbeddingModel: "default",
+			ChunkStrategy: defaultChunkStrategy(), Status: KBStatusActive,
+			CreatedBy: "system", CreatedAt: now, UpdatedAt: now,
+		},
+	}
+}
+
+// systemKnowledgeBaseBindings grants the built-in role permissions on the
+// system libraries: students read, admins manage.
+func systemKnowledgeBaseBindings() []KnowledgeBasePermission {
+	return []KnowledgeBasePermission{
+		{KBID: SystemKnowledgeBaseTutorials, SubjectType: KBPermissionSubjectRole, SubjectID: RoleStudent, Permission: KBRoleViewer},
+		{KBID: SystemKnowledgeBaseQuestions, SubjectType: KBPermissionSubjectRole, SubjectID: RoleStudent, Permission: KBRoleViewer},
+		{KBID: SystemKnowledgeBaseTutorials, SubjectType: KBPermissionSubjectRole, SubjectID: RoleAdmin, Permission: KBRoleAdmin},
+		{KBID: SystemKnowledgeBaseQuestions, SubjectType: KBPermissionSubjectRole, SubjectID: RoleAdmin, Permission: KBRoleAdmin},
+	}
+}
+
+// EnsureSystemKnowledgeBases is idempotent: it creates the tutorial/question
+// libraries when missing and re-applies the role bindings on every start.
+func EnsureSystemKnowledgeBases(ctx context.Context, store Store, tenantID string) error {
+	tenantID = tenantOr(tenantID)
+	for _, kb := range systemKnowledgeBases(tenantID) {
+		if _, err := store.CreateKnowledgeBase(ctx, kb); err != nil &&
+			!errors.Is(err, ErrKnowledgeBaseExists) {
+			return err
+		}
+	}
+	for _, binding := range systemKnowledgeBaseBindings() {
+		binding.TenantID = tenantID
+		if _, err := store.UpsertKnowledgeBasePermission(ctx, binding); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // roleRank orders the three kb roles; unknown roles rank 0 (no access).
@@ -463,14 +526,21 @@ func (s *KnowledgeBaseService) ensureDefault(ctx context.Context, tenantID strin
 	if !errors.Is(err, ErrKnowledgeBaseExists) {
 		return err
 	}
-	_, ok, err := s.store.GetKnowledgeBase(ctx, tenantID, DefaultKnowledgeBaseID)
-	if err != nil {
+	if _, ok, err := s.store.GetKnowledgeBase(ctx, tenantID, DefaultKnowledgeBaseID); err != nil {
 		return err
+	} else if ok {
+		return nil
 	}
-	if !ok {
-		return ErrKnowledgeBaseNotFound
+	// `id` 是全局主键：固定 ID 的默认库可能已被其它租户占用（多租户共用同一实例）。
+	// 此时本租户只要已有任意知识库（如系统教程 / 题库库），列表就不该整体 404。
+	items, listErr := s.store.ListKnowledgeBases(ctx, tenantID)
+	if listErr != nil {
+		return listErr
 	}
-	return nil
+	if len(items) > 0 {
+		return nil
+	}
+	return ErrKnowledgeBaseNotFound
 }
 
 func knowledgeBaseToPB(kb KnowledgeBase, role string) *pb.KnowledgeBaseInfo {
@@ -508,6 +578,31 @@ func (m *MemoryStore) seedDefaultKnowledgeBaseLocked(tenantID string) {
 	kb := defaultKnowledgeBase(tenantID)
 	m.kbs[key] = &kb
 	m.kbNames[kbNameKey(tenantID, kb.Name)] = kb.ID
+}
+
+// seedSystemKnowledgeBasesLocked mirrors EnsureSystemKnowledgeBases for the
+// in-memory store; callers already hold m.mu.
+func (m *MemoryStore) seedSystemKnowledgeBasesLocked(tenantID string) {
+	for _, kb := range systemKnowledgeBases(tenantID) {
+		key := userKey(tenantID, kb.ID)
+		if _, ok := m.kbs[key]; ok {
+			continue
+		}
+		copied := kb
+		m.kbs[key] = &copied
+		m.kbNames[kbNameKey(tenantID, kb.Name)] = kb.ID
+	}
+	for _, binding := range systemKnowledgeBaseBindings() {
+		binding.TenantID = tenantID
+		key := permissionKey(tenantID, binding.KBID, binding.SubjectType, binding.SubjectID)
+		if _, ok := m.kbPerms[key]; ok {
+			continue
+		}
+		binding.ID = uuid.NewString()
+		binding.CreatedAt = time.Now()
+		copied := binding
+		m.kbPerms[key] = &copied
+	}
 }
 
 func (m *MemoryStore) CreateKnowledgeBase(_ context.Context, kb KnowledgeBase) (KnowledgeBase, error) {

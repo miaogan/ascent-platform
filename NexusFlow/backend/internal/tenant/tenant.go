@@ -13,6 +13,12 @@ type Principal struct {
 	// sandbox script may use; regular access tokens leave these empty.
 	KBIDs []string
 	Tools []string
+	// PwdVersion mirrors the user's pwd_version; tokens minted before a password
+	// change carry a stale value and must be rejected.
+	PwdVersion         int
+	MustChangePassword bool
+	// Email is used by downstream shells that need a stable profile key.
+	Email string
 }
 
 type ctxKey struct{}

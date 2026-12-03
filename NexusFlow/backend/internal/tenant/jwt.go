@@ -28,6 +28,11 @@ type Claims struct {
 	KBIDs     []string `json:"kb_ids,omitempty"`
 	Tools     []string `json:"tools,omitempty"`
 	TokenType string   `json:"token_type,omitempty"`
+	// Password generation and forced-change marker. Access tokens must satisfy
+	// PwdVersion == user.pwd_version; must_change_password gates the API surface.
+	PwdVersion         int    `json:"pwd_v,omitempty"`
+	MustChangePassword bool   `json:"must_change_password,omitempty"`
+	Email              string `json:"email,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -82,9 +87,12 @@ func ParseTokenInfo(secret, raw, expected string) (TokenInfo, error) {
 			UserID:      claims.UserID,
 			Roles:       claims.Roles,
 			Departments: claims.Departments,
-			Permissions: claims.Permissions,
-			KBIDs:       claims.KBIDs,
-			Tools:       claims.Tools,
+			Permissions:        claims.Permissions,
+			KBIDs:              claims.KBIDs,
+			Tools:              claims.Tools,
+			PwdVersion:         claims.PwdVersion,
+			MustChangePassword: claims.MustChangePassword,
+			Email:              claims.Email,
 		},
 		ID:   claims.ID,
 		Type: typ,
@@ -141,8 +149,11 @@ func issue(secret string, p Principal, ttl time.Duration, typ string) (string, e
 		UserID:      p.UserID,
 		Roles:       p.Roles,
 		Departments: p.Departments,
-		Permissions: p.Permissions,
-		TokenType:   typ,
+		Permissions:        p.Permissions,
+		TokenType:          typ,
+		PwdVersion:         p.PwdVersion,
+		MustChangePassword: p.MustChangePassword,
+		Email:              p.Email,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        uuid.NewString(), // jti: revocation key
 			Subject:   p.UserID,

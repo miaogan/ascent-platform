@@ -23,14 +23,21 @@ type Blacklist interface {
 	Close() error
 }
 
-// Check reports whether tokenID is revoked. A nil blacklist and empty ids are
-// treated as not revoked. Store errors fail open so a Redis outage cannot lock
-// every caller out of the platform.
-func Check(ctx context.Context, b Blacklist, tokenID string) bool {
+// CheckDetailed reports whether tokenID is revoked and preserves backend
+// errors. Callers that enforce a degraded-mode policy use this form.
+func CheckDetailed(ctx context.Context, b Blacklist, tokenID string) (bool, error) {
 	if b == nil || tokenID == "" {
-		return false
+		return false, nil
 	}
-	revoked, err := b.Revoked(ctx, tokenID)
+	return b.Revoked(ctx, tokenID)
+}
+
+// Check preserves the internal identity-service default: a backend error is
+// surfaced by CheckDetailed at the gateway edge, where mutating routes fail
+// closed. These internal calls remain fail-open until that edge has decided
+// whether the request is eligible for read-only degradation.
+func Check(ctx context.Context, b Blacklist, tokenID string) bool {
+	revoked, err := CheckDetailed(ctx, b, tokenID)
 	return err == nil && revoked
 }
 

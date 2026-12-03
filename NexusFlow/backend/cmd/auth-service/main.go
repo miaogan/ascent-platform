@@ -18,7 +18,7 @@ import (
 
 // auth-service issues and validates JWTs, and handles register/login/refresh.
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("auth-service")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -32,6 +32,10 @@ func main() {
 
 	blacklist, err := revocation.New(cfg.TokenBlacklistDriver, cfg.RedisAddr)
 	if err != nil {
+		if cfg.IsProd() {
+			logger.Error("token blacklist backend unavailable", "error", err)
+			os.Exit(1)
+		}
 		logger.Warn("token blacklist backend unavailable, falling back to memory", "error", err)
 	}
 	defer blacklist.Close()

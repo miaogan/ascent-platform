@@ -16,7 +16,7 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("llm-gateway")
 
 	routes := make([]llmgateway.Route, 0, 2)

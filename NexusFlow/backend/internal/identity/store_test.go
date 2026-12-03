@@ -22,10 +22,10 @@ func TestSeedCreatesBuiltinRolesAndAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list roles: %v", err)
 	}
-	if len(roles) != 3 {
-		t.Fatalf("want 3 builtin roles, got %d", len(roles))
+	if len(roles) != 4 {
+		t.Fatalf("want 4 builtin roles, got %d", len(roles))
 	}
-	for _, name := range []string{RoleAdmin, RoleEditor, RoleViewer} {
+	for _, name := range []string{RoleAdmin, RoleEditor, RoleViewer, RoleStudent} {
 		if _, ok, _ := m.GetRole(ctx, name); !ok {
 			t.Errorf("missing builtin role %q", name)
 		}
@@ -43,6 +43,51 @@ func TestSeedCreatesBuiltinRolesAndAdmin(t *testing.T) {
 	}
 	if VerifyPassword(admin.PasswordHash, "wrong") {
 		t.Error("wrong password unexpectedly verified")
+	}
+}
+
+func TestSeedCreatesSystemKnowledgeBases(t *testing.T) {
+	m := seededStore(t)
+	ctx := context.Background()
+
+	for _, id := range []string{SystemKnowledgeBaseTutorials, SystemKnowledgeBaseQuestions} {
+		if _, ok, err := m.GetKnowledgeBase(ctx, "default", id); err != nil || !ok {
+			t.Fatalf("system knowledge base %q not seeded: ok=%v err=%v", id, ok, err)
+		}
+		perms, err := m.ListKnowledgeBasePermissions(ctx, "default", id)
+		if err != nil {
+			t.Fatalf("list permissions %q: %v", id, err)
+		}
+		got := map[string]string{}
+		for _, perm := range perms {
+			if perm.SubjectType == KBPermissionSubjectRole {
+				got[perm.SubjectID] = perm.Permission
+			}
+		}
+		if got[RoleStudent] != KBRoleViewer {
+			t.Errorf("%s: student permission = %q, want %q", id, got[RoleStudent], KBRoleViewer)
+		}
+		if got[RoleAdmin] != KBRoleAdmin {
+			t.Errorf("%s: admin permission = %q, want %q", id, got[RoleAdmin], KBRoleAdmin)
+		}
+	}
+
+	// Seeding again must stay idempotent (no duplicate KBs / permissions).
+	if err := m.Seed(SeedOptions{TenantID: "default", AdminUsername: "admin", AdminPassword: "admin123"}); err != nil {
+		t.Fatalf("re-seed: %v", err)
+	}
+	items, err := m.ListKnowledgeBases(ctx, "default")
+	if err != nil {
+		t.Fatalf("list knowledge bases: %v", err)
+	}
+	counts := map[string]int{}
+	for _, kb := range items {
+		counts[kb.ID]++
+	}
+	for _, id := range []string{SystemKnowledgeBaseTutorials, SystemKnowledgeBaseQuestions} {
+		if counts[id] != 1 {
+			t.Errorf("%s seeded %d times, want 1", id, counts[id])
+		}
 	}
 }
 
@@ -128,6 +173,18 @@ func TestUpdateUserPartial(t *testing.T) {
 	}
 	if !VerifyPassword(updated.PasswordHash, "x") {
 		t.Error("password should be unchanged when empty")
+	}
+
+	// 局部更新（只改状态 / 密码）不得清空邮箱：否则 JWT 的 email claim 会丢失。
+	partial, err := m.UpdateUser(ctx, User{TenantID: "default", ID: u.ID, Status: StatusActive})
+	if err != nil {
+		t.Fatalf("partial update: %v", err)
+	}
+	if partial.Email != "eve@new" {
+		t.Errorf("email = %q after partial update, want eve@new", partial.Email)
+	}
+	if len(partial.Roles) != 1 || partial.Roles[0] != RoleEditor {
+		t.Errorf("roles = %v after partial update, want [editor]", partial.Roles)
 	}
 }
 

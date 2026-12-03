@@ -90,6 +90,108 @@ kubectl -n nexusflow describe hpa processing-worker
 2. Prometheus 中的原始序列是否存在：`nexusflow_queue_length{service="processing-worker"}`。
 3. adapter 是否就绪：`kubectl -n monitoring logs deploy/prometheus-adapter`。
 
+## 5.1 本地可观测栈（Grafana + Prometheus + 模型用量）
+
+`deploy/docker-compose.yml` 的 `extras` profile 提供：
+
+| 服务 | 地址 | 说明 |
+| --- | --- | --- |
+| Prometheus | `127.0.0.1:9090` | 抓取全部 Go 服务、llm-gateway、agent-hub、llamaindex、local-rerank、code_learning、Postgres/Redis/RabbitMQ exporter、Qdrant/MinIO 原生指标，以及 Prometheus/Grafana/Loki/Alertmanager/Alloy 自身指标 |
+| `postgres-exporter` | `127.0.0.1:9187` | Postgres 指标（连接、事务、库大小等） |
+| `redis-exporter` | `127.0.0.1:9121` | Redis 指标（内存、客户端、命令速率等） |
+| Grafana | `127.0.0.1:3000/admin/obs/` | 默认 `admin / ${GRAFANA_ADMIN_PASSWORD:-admin}`；已开启子路径模式 |
+| Loki | `127.0.0.1:3100` | 日志存储，保留 7 天 |
+| Tempo | `127.0.0.1:3200` | 链路存储，保留 24 小时 |
+| OTel Collector | `127.0.0.1:4317/4318` | 接收应用 OTLP，转发到 Tempo；自身指标在 `:8888` |
+| Alloy | `127.0.0.1:12345` | 采集 `nexusflow-*` / `code_learning-*` 容器 stdout 推送到 Loki |
+| Alertmanager | `127.0.0.1:9093` | 接收 Prometheus 告警；默认 receiver 只维护状态、不发送通知 |
+| `grafana-db-init` | 一次性任务 | 幂等创建只读角色 `grafana_ro`，授予 `capability_calls` 的 SELECT |
+
+启动：
+
+```bash
+JWT_SECRET=... docker compose --profile extras up -d \
+  prometheus grafana grafana-db-init loki alloy alertmanager \
+  tempo otel-collector postgres-exporter redis-exporter
+```
+
+RabbitMQ 的 prometheus 插件由 `deploy/rabbitmq/enabled_plugins` 启用；已在运行的实例可执行
+`docker exec nexusflow-rabbitmq-1 rabbitmq-plugins enable rabbitmq_prometheus`（无需重启）。
+
+自动 provisioning 的三个仪表盘：
+
+- **NexusFlow 平台健康**：采集目标、队列积压、处理延迟 P95、guardrail 扫描/拦截、Go runtime、HTTP RPS/5xx、Capability 调用。
+- **NexusFlow 模型用量**：直连 PostgreSQL 查询 `observability.capability_calls`，展示调用量、错误率、token、延迟 P95、首包 P95、按能力/模型/用户汇总与 `usage_source` 覆盖率。
+- **NexusFlow 日志总览**：日志速率、按服务/级别统计、错误日志、Trace/Request 搜索。
+- **code_learning HTTP**：请求速率、按路由延迟 P95、5xx 与状态码分布。
+- **基础设施指标**：Postgres 连接/事务/库大小、Redis 内存/客户端/命令速率、RabbitMQ 队列与消息速率、Qdrant 请求/P95/collections、MinIO 容量/请求/桶用量。
+
+数据源（`deploy/grafana/provisioning/datasources/datasources.yml`）：
+
+- `Prometheus`（uid `prometheus`）
+- `NexusFlow PG`（uid `nexusflow-pg`，只读账号 `grafana_ro`，密码取 `GRAFANA_PG_PASSWORD`；只授予 `observability` schema 与旧 `public.capability_calls` 的 SELECT）
+- `Loki`（uid `loki`；`trace_id` derived field 可跳到 Tempo）
+- `Tempo`（uid `tempo`；可反查 Loki 日志）
+
+日志采集范围：`nexusflow-*`、`code_learning-*`、`mineru-api`；code_learning 已关闭 uvicorn 纯文本 access log，探活与 `/metrics` 抓取也不再写访问日志。
+
+日志字段：所有被采集容器统一带 `service` / `layer` / `level` 标签。
+
+- `service`：来自 compose service（`backend` → `code-learning`、`frontend` → `code-learning-web`、`web` → `nexusflow-web`），基础设施服务保持原名。
+- `layer`：`app` / `infra`（postgres/redis/rabbitmq/qdrant/minio）/ `observability`（grafana/prometheus/loki/alloy/alertmanager）/ `model`。
+- `level`：JSON 日志取 `level` 字段；文本日志从 `ERROR:`、`[info]`、`level=...`、Redis `*`/`#` 等格式提取，并统一为 `info` / `warn` / `error` / `debug`。
+- `trace_id` / `request_id` 保留在日志行里，用 `| json` 或 `|= "<id>"` 查询，避免高基数。code_learning 在 `OTEL_ENABLED=true` 时 JSON 日志带 `trace_id/span_id`，Loki derived field 可直接跳到 Tempo；Go 服务目前仍只有日志侧 trace 透传，尚未接入 OTel SDK。
+
+日志看板提供「服务」「级别」下拉筛选，并展示按服务/层级/级别日志量、错误日志、基础设施错误日志与 Trace 搜索。
+
+应用指标：
+
+- gateway：`nexusflow_http_requests_total`、`nexusflow_http_request_duration_seconds`、`nexusflow_capability_calls_total`、`nexusflow_capability_latency_seconds`（route 用注册模板，不带 user_id）。
+- code_learning：`/metrics` 暴露 `code_learning_http_requests_total`、`code_learning_http_request_duration_seconds`；Prometheus `code-learning` job 抓取 `backend:8000`（单机 NexusFlow 下该目标会显示 down）。
+
+告警：`deploy/prometheus/alerts.yml` 已加载 11 条规则（目标 down、队列积压、Gateway 5xx/P95、能力错误率、code_learning 5xx、PG 连接、Redis 内存、RabbitMQ 积压、MinIO 容量、Qdrant 延迟），Prometheus 已连接 `alertmanager:9093`。
+
+- 默认 `alertmanager/alertmanager.yml` 是 no-op receiver，只维护告警状态。
+- 在 `deploy/.env` 设置 `ALERT_WEBHOOK_URL`（Feishu / Slack / 钉钉等 webhook）后重建 alertmanager，入口脚本会自动生成 webhook receiver 并发送通知。
+- 邮件通知可继续在 `alertmanager/alertmanager.yml` 的 receiver 中追加 `email_configs`。
+
+当前 Prometheus 共 25 个采集目标：11 个业务/模型服务（含 code_learning 与 workflow-engine）、3 个认证/用户/本地 rerank、5 个基础设施（Postgres/Redis/RabbitMQ/Qdrant/MinIO）、7 个可观测组件自身（Prometheus/Grafana/Loki/Alertmanager/Alloy/Tempo/OTel Collector）。全部目标应为 up。
+
+MinIO 镜像可用 `MINIO_IMAGE` 覆盖（本地 `deploy/.env` 已指向可用镜像）；MinIO 的 S3 请求指标在产生流量后才会出现。
+
+访问入口：
+
+- 本机直连：`http://127.0.0.1:3000/admin/obs/`。
+- 融合部署对外：code_learning Nginx 的 `/admin/obs/` 已代理到 `grafana:3000`，复用 `/_admin_gate`（仅 `*` 权限返回 204，其余伪装 404）。
+- 生产域名通过 `GRAFANA_ROOT_URL=https://<域名>/admin/obs/` 注入；默认 `http://localhost/admin/obs/`。
+
+注意：
+
+1. Grafana 开启 `GF_SERVER_SERVE_FROM_SUB_PATH=true`，不要再按根路径 `/` 访问。
+2. `capability_calls` 由 gateway 启动时自动建表；首次启用需重建 gateway：
+   `docker compose build gateway && docker compose up -d --no-deps gateway`。
+3. code_learning 需要 `LOG_FORMAT=json`（默认值）并重建 backend，Loki 才能解析出 `service` / `level`。
+4. `deploy/.env`（已 gitignore）保存 `GRAFANA_ADMIN_PASSWORD`、`GRAFANA_PG_PASSWORD`、`GRAFANA_ROOT_URL`、`ALERT_WEBHOOK_URL`；本地已生成强密码，生产请在部署密钥管理中覆盖。
+   - Grafana 管理员：首次启动前设置 `GRAFANA_ADMIN_PASSWORD`；已初始化的实例用
+     `docker exec nexusflow-grafana-1 grafana cli admin reset-admin-password '<新密码>'` 重置。
+   - 轮换 PG 只读密码：修改 `GRAFANA_PG_PASSWORD` 后重建 `grafana-db-init` 与 `grafana`。
+
+### 告警 runbook
+
+| 告警 | 排查顺序 |
+| --- | --- |
+| `NexusFlowTargetDown` | `docker ps` 确认容器；`docker logs <service>` 看启动错误；可观测组件自身也在此规则内 |
+| `NexusFlowQueueBacklog` | 查 `nexusflow_queue_length`、`rabbitmq_queue_messages`；确认 processing-worker 与 ingestion 是否卡住 |
+| `NexusFlowHTTPErrorRate` | 看平台健康「HTTP 请求速率 / 5xx」按路由定位；对照 gateway 日志与下游 query/llm/sandbox |
+| `NexusFlowHTTPP95Latency` | 同上，重点看 query-service、llm-gateway、sandbox 延迟 |
+| `NexusFlowCapabilityErrorRate` | 查模型用量看板与 `observability.capability_calls`，按 capability / route 定位 |
+| `CodeLearningHTTPErrorRate` | 查 code_learning HTTP 看板与 backend JSON 日志，按 route 定位 |
+| `PostgresConnectionsHigh` | `pg_stat_activity` 看长连接/泄漏；核对各服务连接池上限 |
+| `RedisMemoryHigh` | `redis-cli INFO memory`；查大 key，确认 noeviction 策略下的写入失败 |
+| `RabbitMQQueueBacklog` | 查 `rabbitmq_queue_messages` 与 processing-worker 消费日志/并发 |
+| `MinIOCapacityLow` | 清理旧对象或扩容 MinIO 卷；确认生命周期策略 |
+| `QdrantHighLatency` | 查 collection 大小、HNSW 参数与 Qdrant 资源占用 |
+
 ## 6. 容量与配额
 
 `GET /v1/usage`（需 `usage:read`）返回租户存储、文件数、检索/问答次数、按知识库拆分以及配额余量；控制台概览页直接展示三张用量卡片。上传或检索超过配额时 Gateway 返回 `429` 并携带当前用量。

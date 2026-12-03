@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -14,11 +15,20 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/log"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 )
+
+type failingBlacklist struct {
+	*revocation.MemoryBlacklist
+}
+
+func (failingBlacklist) Revoked(context.Context, string) (bool, error) {
+	return false, errors.New("redis unavailable")
+}
 
 // newIdentityGateway wires a Gateway to real Auth/User gRPC services running
 // over an in-memory bufconn listener, so routing, JWT auth and RBAC are all
@@ -116,6 +126,57 @@ func TestIdentityLogoutRevokesAccessToken(t *testing.T) {
 	}
 }
 
+func TestIdentityRejectsTokenWithoutCurrentPwdVersion(t *testing.T) {
+	h := newIdentityGateway(t).Router()
+	admin := loginToken(t, h, "admin", "admin123")
+	w := call(t, h, http.MethodGet, "/v1/me", admin, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("me: %d %s", w.Code, w.Body.String())
+	}
+	var me struct {
+		UserID string `json:"user_id"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &me); err != nil || me.UserID == "" {
+		t.Fatalf("decode me: %v %s", err, w.Body.String())
+	}
+	legacy, err := tenant.IssueToken("test-secret", tenant.Principal{
+		TenantID: "default", UserID: me.UserID, Roles: []string{"admin"},
+		Permissions: []string{identity.Wildcard}, PwdVersion: 0,
+	}, 5*time.Minute)
+	if err != nil {
+		t.Fatalf("issue legacy token: %v", err)
+	}
+	if w := call(t, h, http.MethodGet, "/v1/me", legacy, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("legacy pwd token = %d, want 401: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRevocationOutageFailsClosedForWritesAndAdmins(t *testing.T) {
+	g := newIdentityGateway(t)
+	h := g.Router()
+	admin := loginToken(t, h, "admin", "admin123")
+
+	w := call(t, h, http.MethodPost, "/v1/users", admin, map[string]any{
+		"username": "stu", "password": "student123", "roles": []string{"student"},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("create student: %d %s", w.Code, w.Body.String())
+	}
+	student := loginToken(t, h, "stu", "student123")
+	g.blacklist = failingBlacklist{MemoryBlacklist: revocation.NewMemoryBlacklist()}
+	h = g.Router()
+
+	if w := call(t, h, http.MethodGet, "/v1/me", student, nil); w.Code != http.StatusOK {
+		t.Fatalf("student read during revocation outage = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	if w := call(t, h, http.MethodPost, "/v1/files", student, nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("student write during revocation outage = %d, want 503: %s", w.Code, w.Body.String())
+	}
+	if w := call(t, h, http.MethodGet, "/v1/users", admin, nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("admin read during revocation outage = %d, want 503: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestIdentityAdminLoginAndUserCRUD(t *testing.T) {
 	h := newIdentityGateway(t).Router()
 	admin := loginToken(t, h, "admin", "admin123")
@@ -152,7 +213,7 @@ func TestIdentityAdminLoginAndUserCRUD(t *testing.T) {
 		t.Errorf("user total = %d, want 2", list.Total)
 	}
 
-	// Roles endpoint returns the three built-ins.
+	// Roles endpoint returns the four built-ins.
 	w = call(t, h, http.MethodGet, "/v1/roles", admin, nil)
 	var roles struct {
 		Roles []struct {
@@ -160,9 +221,65 @@ func TestIdentityAdminLoginAndUserCRUD(t *testing.T) {
 		} `json:"roles"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &roles)
-	if len(roles.Roles) != 3 {
-		t.Errorf("roles = %d, want 3", len(roles.Roles))
+	if len(roles.Roles) != 4 {
+		t.Errorf("roles = %d, want 4", len(roles.Roles))
 	}
+}
+
+func TestForcedPasswordChangeAndChangePassword(t *testing.T) {
+	h := newIdentityGateway(t).Router()
+	admin := loginToken(t, h, "admin", "admin123")
+
+	w := call(t, h, http.MethodPost, "/v1/users", admin, map[string]any{
+		"username": "stu", "password": "temp12345", "roles": []string{"student"},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("create student: %d %s", w.Code, w.Body.String())
+	}
+	var created struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &created)
+	if created.User.ID == "" {
+		t.Fatalf("create student response missing id: %s", w.Body.String())
+	}
+
+	// Admin reset issues a temporary password and forces a change.
+	w = call(t, h, http.MethodPatch, "/v1/users/"+created.User.ID, admin, map[string]any{
+		"password": "temp12345",
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin reset: %d %s", w.Code, w.Body.String())
+	}
+
+	stu := loginToken(t, h, "stu", "temp12345")
+	if w := call(t, h, http.MethodGet, "/v1/me", stu, nil); w.Code != http.StatusOK {
+		t.Fatalf("me while must-change: %d %s", w.Code, w.Body.String())
+	}
+	w = call(t, h, http.MethodPost, "/v1/files", stu, nil)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("business route while must-change = %d, want 403: %s", w.Code, w.Body.String())
+	}
+	var blocked struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &blocked)
+	if blocked.Error != "PASSWORD_CHANGE_REQUIRED" {
+		t.Errorf("error = %q, want PASSWORD_CHANGE_REQUIRED", blocked.Error)
+	}
+
+	w = call(t, h, http.MethodPost, "/v1/auth/change-password", stu, map[string]string{
+		"old_password": "temp12345", "new_password": "fresh12345",
+	})
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("change password: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, h, http.MethodGet, "/v1/me", stu, nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("old token after change = %d, want 401", w.Code)
+	}
+	loginToken(t, h, "stu", "fresh12345")
 }
 
 func TestKnowledgeBaseCRUDAndPermissions(t *testing.T) {
@@ -179,8 +296,17 @@ func TestKnowledgeBaseCRUDAndPermissions(t *testing.T) {
 			Name string `json:"name"`
 		} `json:"knowledge_bases"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list.Items) != 1 || list.Items[0].ID != identity.DefaultKnowledgeBaseID {
-		t.Fatalf("default list=%+v err=%v", list, err)
+	unmarshalErr := json.Unmarshal(w.Body.Bytes(), &list)
+	ids := map[string]bool{}
+	for _, item := range list.Items {
+		ids[item.ID] = true
+	}
+	// Admin sees the default KB plus the two seeded system libraries.
+	if unmarshalErr != nil || len(list.Items) != 3 ||
+		!ids[identity.DefaultKnowledgeBaseID] ||
+		!ids[identity.SystemKnowledgeBaseTutorials] ||
+		!ids[identity.SystemKnowledgeBaseQuestions] {
+		t.Fatalf("default list=%+v err=%v", list, unmarshalErr)
 	}
 
 	w = call(t, h, http.MethodPost, "/v1/knowledge-bases", admin, map[string]string{"name": "项目资料", "description": "旧"})
@@ -218,6 +344,97 @@ func TestKnowledgeBaseCRUDAndPermissions(t *testing.T) {
 	}
 	if w := call(t, h, http.MethodDelete, "/v1/knowledge-bases/"+created.KB.ID, admin, nil); w.Code != http.StatusOK {
 		t.Errorf("delete custom = %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestStudentCreatesOnlyPersonalKnowledgeBase(t *testing.T) {
+	h := newIdentityGateway(t).Router()
+	admin := loginToken(t, h, "admin", "admin123")
+	if w := call(t, h, http.MethodPost, "/v1/users", admin, map[string]any{
+		"username": "resu", "password": "resu12345", "roles": []string{"student"},
+	}); w.Code != http.StatusOK {
+		t.Fatalf("create student: %d %s", w.Code, w.Body.String())
+	}
+	stu := loginToken(t, h, "resu", "resu12345")
+
+	w := call(t, h, http.MethodGet, "/v1/me", stu, nil)
+	var me struct {
+		UserID string `json:"user_id"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &me); err != nil || me.UserID == "" {
+		t.Fatalf("me: %d %s", w.Code, w.Body.String())
+	}
+
+	// Arbitrary namespaces still require kb:write, which students do not hold.
+	if w := call(t, h, http.MethodPost, "/v1/knowledge-bases", stu, map[string]string{
+		"name": "任意命名空间",
+	}); w.Code != http.StatusForbidden {
+		t.Fatalf("student arbitrary KB = %d, want 403: %s", w.Code, w.Body.String())
+	}
+	// The caller's own personal library is allowed and makes them kb admin.
+	w = call(t, h, http.MethodPost, "/v1/knowledge-bases", stu, map[string]string{
+		"name": identity.PersonalKnowledgeBasePrefix + me.UserID,
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("student personal KB = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var created struct {
+		KB struct {
+			ID   string `json:"id"`
+			Role string `json:"role"`
+		} `json:"knowledge_base"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.KB.ID == "" {
+		t.Fatalf("personal KB response: %s", w.Body.String())
+	}
+	if created.KB.Role != identity.KBRoleAdmin {
+		t.Errorf("creator role = %q, want %q", created.KB.Role, identity.KBRoleAdmin)
+	}
+}
+
+func TestMeExposesPermissionsForCookieConsole(t *testing.T) {
+	h := newIdentityGateway(t).Router()
+	admin := loginToken(t, h, "admin", "admin123")
+	w := call(t, h, http.MethodGet, "/v1/me", admin, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("me: %d %s", w.Code, w.Body.String())
+	}
+	var me struct {
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &me); err != nil {
+		t.Fatalf("decode me: %v", err)
+	}
+	found := false
+	for _, perm := range me.Permissions {
+		if perm == "*" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("admin permissions = %v, want wildcard for embedded console", me.Permissions)
+	}
+}
+
+func TestCookieAuthRejectsCrossSiteWrites(t *testing.T) {
+	h := newIdentityGateway(t).Router()
+	token := loginToken(t, h, "admin", "admin123")
+	do := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/logout", nil)
+		req.AddCookie(&http.Cookie{Name: AccessCookieName, Value: token})
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	if w := do("https://evil.example"); w.Code != http.StatusForbidden {
+		t.Fatalf("cross-site cookie POST = %d, want 403: %s", w.Code, w.Body.String())
+	}
+	// httptest.NewRequest uses example.com as Host.
+	if w := do("http://example.com"); w.Code != http.StatusOK {
+		t.Fatalf("same-origin cookie POST = %d, want 200: %s", w.Code, w.Body.String())
 	}
 }
 

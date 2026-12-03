@@ -1,5 +1,9 @@
 FROM golang:1.26-alpine AS builder
 WORKDIR /src
+# 默认走国内镜像：本机网络到 proxy.golang.org 可能被拒（connection refused）。
+# 海外环境可用 --build-arg GOPROXY=https://proxy.golang.org,direct 覆盖。
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .

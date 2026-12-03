@@ -38,7 +38,7 @@ NexusFlow 采用 Go 负责编排调度、Python LlamaIndex 负责切块与索引
 `
 
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("processing-worker")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

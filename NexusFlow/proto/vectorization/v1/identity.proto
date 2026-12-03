@@ -11,6 +11,8 @@ service AuthService {
   rpc Refresh(RefreshRequest) returns (LoginResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc Validate(ValidateRequest) returns (ValidateResponse);
+  // 自助改密：校验旧密码 → 递增 pwd_version → 当前 access/refresh 立即失效。
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 }
 
 // ========== 用户与 RBAC 服务：用户 CRUD + 角色/权限管理 ==========
@@ -201,6 +203,18 @@ message LoginRequest {
 message LoginResponse {
   TokenPair tokens = 1;
   UserInfo user = 2;
+  // 为 true 时客户端必须先改密；网关只放行改密 / 登出 / /v1/me。
+  bool must_change_password = 3;
+}
+
+message ChangePasswordRequest {
+  string access_token = 1;
+  string old_password = 2;
+  string new_password = 3;
+}
+
+message ChangePasswordResponse {
+  bool success = 1;
 }
 
 message RefreshRequest {

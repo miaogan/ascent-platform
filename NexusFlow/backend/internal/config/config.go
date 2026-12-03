@@ -1,12 +1,22 @@
 package config
 
 import (
+	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// devJWTSecret is the documented development-only signing key. Production must
+// inject a real JWT_SECRET; Validate rejects this value when APP_ENV=prod.
+const devJWTSecret = "nexusflow-dev-secret"
+
+// devSeedAdminPassword is deliberately development-only. Production compose
+// injects SEED_ADMIN_PASSWORD explicitly and Validate rejects this fallback.
+const devSeedAdminPassword = "admin123"
 
 // Config is the process-level configuration shared by every service.
 // Each binary only reads the fields it needs, which keeps deployment simple.
@@ -111,6 +121,10 @@ type Config struct {
 	WebhookAllowedHosts []string
 	// GatewayURL is used by workers to publish events back to the gateway.
 	GatewayURL string
+	// LLMGatewayURL enables raw OpenAI passthrough (function calling). Empty
+	// disables the tools path; /v1/chat/completions then only serves RAG chat.
+	LLMGatewayURL   string
+	LLMGatewayToken string
 
 	ObjectStoreDir  string
 	ObjectStoreBase string
@@ -203,6 +217,11 @@ type Config struct {
 	LLMBreakerCooldown  time.Duration
 	LLMUpstreamTimeout  time.Duration
 
+	// Capability usage: platform-level call records (LLM/chat/search/ingest/...).
+	CapabilityDriver        string
+	CapabilityDatabaseURL   string
+	CapabilityRetentionDays int
+
 	// Guardrail: local rule engine at the LLM boundary.
 	GuardrailMode            string
 	GuardrailPolicyFile      string
@@ -287,6 +306,8 @@ func Load() Config {
 		APIKeyDatabaseURL: env("API_KEY_DATABASE_URL", ""),
 
 		GatewayURL:           env("GATEWAY_URL", "http://127.0.0.1:8080"),
+		LLMGatewayURL:        env("LLM_GATEWAY_URL", "http://llm-gateway:8082"),
+		LLMGatewayToken:      env("LLM_GATEWAY_TOKEN", ""),
 		WebhookDriver:        env("WEBHOOK_DRIVER", "memory"),
 		WebhookDatabaseURL:   env("WEBHOOK_DATABASE_URL", ""),
 		WebhookEncryptionKey: webhookKey,
@@ -300,17 +321,17 @@ func Load() Config {
 		ObjectStoreBase:         env("OBJECT_STORE_BASE", "http://127.0.0.1:9000/nexusflow"),
 		ObjectStoreAllowedHosts: objectStoreHosts(env("OBJECT_STORE_ALLOWED_HOSTS", ""), env("OBJECT_STORE_BASE", "http://127.0.0.1:9000/nexusflow")),
 
-		JWTSecret:      env("JWT_SECRET", "nexusflow-dev-secret"),
-		AllowAnonymous: envBool("ALLOW_ANONYMOUS", true),
+		JWTSecret:      env("JWT_SECRET", devJWTSecret),
+		AllowAnonymous: envBool("ALLOW_ANONYMOUS", false),
 
-		TokenBlacklistDriver: env("TOKEN_BLACKLIST_DRIVER", "memory"),
+		TokenBlacklistDriver: env("TOKEN_BLACKLIST_DRIVER", "redis"),
 
 		AccessTokenTTL:    envDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
 		RefreshTokenTTL:   envDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
-		AllowSelfRegister: envBool("ALLOW_SELF_REGISTER", true),
+		AllowSelfRegister: envBool("ALLOW_SELF_REGISTER", false),
 		SeedTenantID:      env("SEED_TENANT_ID", "default"),
 		SeedAdminUsername: env("SEED_ADMIN_USERNAME", "admin"),
-		SeedAdminPassword: env("SEED_ADMIN_PASSWORD", "admin123"),
+		SeedAdminPassword: env("SEED_ADMIN_PASSWORD", devSeedAdminPassword),
 
 		SandboxBackend:         env("SANDBOX_BACKEND", "local"),
 		SandboxAllowLocal:      envBool("SANDBOX_ALLOW_LOCAL", false),
@@ -353,6 +374,9 @@ func Load() Config {
 		WorkflowLLMTimeout:       envDuration("WORKFLOW_LLM_TIMEOUT", 60*time.Second),
 
 		MeteringDriver:          env("METERING_DRIVER", "memory"),
+		CapabilityDriver:        env("CAPABILITY_DRIVER", "memory"),
+		CapabilityDatabaseURL:   env("CAPABILITY_DATABASE_URL", ""),
+		CapabilityRetentionDays: envInt("CAPABILITY_RETENTION_DAYS", 90),
 		QuotaMaxStorageBytes:    envInt64("QUOTA_MAX_STORAGE_BYTES", 10<<30),
 		QuotaMaxFiles:           envInt64("QUOTA_MAX_FILES", 5000),
 		QuotaMaxQueriesPerMonth: envInt64("QUOTA_MAX_QUERIES", 100000),
@@ -381,6 +405,81 @@ func Load() Config {
 		GuardrailMaxInputChars:   envInt("GUARDRAIL_MAX_INPUT_CHARS", 32768),
 		GuardrailMaxSegmentChars: envInt("GUARDRAIL_MAX_SEGMENT_CHARS", 512),
 	}
+}
+
+// IsProd reports whether the process must run with production safeguards.
+// APP_ENV accepts both "prod" and "production", case-insensitively.
+func (c Config) IsProd() bool {
+	switch strings.ToLower(strings.TrimSpace(c.Env)) {
+	case "prod", "production":
+		return true
+	}
+	return false
+}
+
+// Validate rejects production configurations that remove a security boundary.
+// Development keeps the permissive demo defaults, so local runs are unaffected.
+func (c Config) Validate() error {
+	if !c.IsProd() {
+		return nil
+	}
+	var problems []string
+	if secret := strings.TrimSpace(c.JWTSecret); secret == "" || secret == devJWTSecret {
+		problems = append(problems,
+			"JWT_SECRET must be set explicitly in production (the built-in development secret is not allowed)")
+	}
+	if c.AllowAnonymous {
+		problems = append(problems,
+			"ALLOW_ANONYMOUS must be false in production (anonymous callers receive search:use/kb:read)")
+	}
+	if c.AllowSelfRegister {
+		problems = append(problems,
+			"ALLOW_SELF_REGISTER must be false in production (identity is owned by the console)")
+	}
+	if password := strings.TrimSpace(c.SeedAdminPassword); password == "" ||
+		password == devSeedAdminPassword ||
+		strings.HasPrefix(strings.ToUpper(password), "CHANGE_ME") {
+		problems = append(problems,
+			"SEED_ADMIN_PASSWORD must be set to a non-default value in production")
+	}
+	if strings.EqualFold(strings.TrimSpace(c.TokenBlacklistDriver), "redis") && isLoopbackAddr(c.RedisAddr) {
+		problems = append(problems,
+			"REDIS_ADDR must point at a shared Redis when TOKEN_BLACKLIST_DRIVER=redis "+
+				"(loopback cannot share revocations across replicas)")
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s", strings.Join(problems, "; "))
+}
+
+// MustLoad loads configuration and exits before any listener starts when the
+// production safeguards are not met. Every binary uses it so a misconfigured
+// deployment fails fast instead of serving with weakened defaults.
+func MustLoad() Config {
+	cfg := Load()
+	if err := cfg.Validate(); err != nil {
+		fmt.Fprintf(os.Stderr, "nexusflow: invalid configuration: %v\n", err)
+		os.Exit(1)
+	}
+	return cfg
+}
+
+// isLoopbackAddr reports whether host:port points at this machine.
+func isLoopbackAddr(addr string) bool {
+	host := strings.TrimSpace(addr)
+	if host == "" {
+		return true
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(strings.ToLower(host), "[]")
+	switch host {
+	case "", "localhost", "127.0.0.1", "::1", "0.0.0.0":
+		return true
+	}
+	return false
 }
 
 func env(key, def string) string {

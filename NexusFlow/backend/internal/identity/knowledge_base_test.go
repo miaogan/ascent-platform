@@ -82,8 +82,9 @@ func TestKnowledgeBaseMemoryStoreLifecycle(t *testing.T) {
 		t.Fatalf("update: kb=%+v err=%v", updated, err)
 	}
 	items, err := store.ListKnowledgeBases(ctx, "default")
-	if err != nil || len(items) != 2 {
-		t.Fatalf("list: len=%d err=%v, want 2", len(items), err)
+	// default + two system libraries (tutorials/questions) + the created one.
+	if err != nil || len(items) != 4 {
+		t.Fatalf("list: len=%d err=%v, want 4", len(items), err)
 	}
 	if err := store.DeleteKnowledgeBase(ctx, "default", DefaultKnowledgeBaseID); !errors.Is(err, ErrDefaultKnowledgeBase) {
 		t.Fatalf("delete default err=%v", err)

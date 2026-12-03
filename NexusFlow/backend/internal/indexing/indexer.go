@@ -36,6 +36,29 @@ type parsedEvent struct {
 	Markdown string `json:"markdown"`
 }
 
+// retrievalMetadataKeys are user-supplied metadata fields that must survive
+// parsing and reach chunk metadata, so console evidence cards can deep-link
+// back to a tutorial section or a question in the bank.
+var retrievalMetadataKeys = []string{
+	"source_type", "chapter_id", "section_id", "question_id", "direction", "provenance",
+}
+
+// chunkMetadata builds the metadata attached to every chunk of a task. Only
+// retrieval-relevant keys are forwarded so internal bookkeeping (object keys,
+// presigned URLs, hashes) never leaks into search results.
+func chunkMetadata(task state.Task) map[string]string {
+	meta := map[string]string{"tenant_id": task.TenantID, "task_id": task.ID}
+	if task.Metadata == nil {
+		return meta
+	}
+	for _, key := range append([]string{"file_name", "kb_id"}, retrievalMetadataKeys...) {
+		if value, ok := task.Metadata[key]; ok && value != "" {
+			meta[key] = value
+		}
+	}
+	return meta
+}
+
 // Indexer turns parsed markdown into searchable chunks and advances the task
 // state machine through CHUNKED → EMBEDDED → INDEXED → COMPLETED.
 type Indexer struct {
@@ -120,19 +143,7 @@ func (idx *Indexer) IndexTask(ctx context.Context, taskID, markdown string) (int
 		return 0, nil // not our stage yet (still parsing / already failed)
 	}
 
-	meta := map[string]string{
-		"tenant_id": task.TenantID,
-		"task_id":   task.ID,
-	}
-	if task.Metadata != nil {
-		// Only retrieval-relevant keys are forwarded to the index so internal
-		// bookkeeping does not leak into chunk metadata.
-		for _, key := range []string{"file_name", "kb_id"} {
-			if value, ok := task.Metadata[key]; ok && value != "" {
-				meta[key] = value
-			}
-		}
-	}
+	meta := chunkMetadata(task)
 
 	n := 0
 	if task.State == state.Parsed || task.State == state.Reindexing {
@@ -150,6 +161,18 @@ func (idx *Indexer) IndexTask(ctx context.Context, taskID, markdown string) (int
 				"stage":     "index",
 				"error":     err.Error(),
 			})
+			// The unified task.completed contract also reports failures, so the
+			// console shell observes one event family for both outcomes.
+			idx.emit(task, webhook.EventTaskCompleted, map[string]any{
+				"task_id":      task.ID,
+				"doc_id":       task.ID,
+				"kb_id":        task.Metadata["kb_id"],
+				"file_name":    task.Metadata["file_name"],
+				"status":       "failed",
+				"metadata":     task.Metadata,
+				"error":        err.Error(),
+				"completed_at": time.Now().UTC().Format(time.RFC3339),
+			})
 			return 0, fmt.Errorf("index markdown: %w", err)
 		}
 	}
@@ -165,9 +188,13 @@ func (idx *Indexer) IndexTask(ctx context.Context, taskID, markdown string) (int
 	idx.logger.Info("index completed", "task_id", task.ID, "chunks", n)
 	payload := map[string]any{
 		"task_id":   task.ID,
+		"doc_id":    task.ID,
 		"kb_id":     task.Metadata["kb_id"],
 		"file_name": task.Metadata["file_name"],
+		"status":    "succeeded",
+		"metadata":  task.Metadata,
 		"chunks":    n,
+		"completed_at": time.Now().UTC().Format(time.RFC3339),
 	}
 	idx.emit(task, webhook.EventIndexCompleted, payload)
 	idx.emit(task, webhook.EventTaskCompleted, payload)

@@ -13,6 +13,9 @@ import {
 } from "../api/client";
 import type { AuthUser, PermissionInfo, RoleInfo } from "../types";
 import { Button, Card, EmptyState, PageHeader, Pager, Spinner, Tag } from "../components/ui";
+import { ConfirmButton } from "../components/ui/ConfirmButton";
+import { Modal } from "../components/ui/Modal";
+import { Toast } from "../components/ui/Toast";
 
 const PAGE_SIZE = 20;
 
@@ -75,7 +78,6 @@ export default function Users() {
 
   const flash = (msg: string) => {
     setNotice(msg);
-    window.setTimeout(() => setNotice(null), 2500);
   };
 
   // ----- create user form -----
@@ -109,7 +111,6 @@ export default function Users() {
   };
 
   const removeUser = async (u: AuthUser) => {
-    if (!window.confirm(`确认删除用户 ${u.username}？`)) return;
     try {
       await deleteUser(u.id);
       flash("用户已删除");
@@ -178,7 +179,6 @@ export default function Users() {
   };
 
   const removeRole = async (r: RoleInfo) => {
-    if (!window.confirm(`确认删除角色 ${r.name}？`)) return;
     try {
       await deleteRole(r.name);
       flash("角色已删除");
@@ -223,7 +223,9 @@ export default function Users() {
       </div>
 
       {error && <div className="panel mb-4 p-3 text-xs text-rose-300">{error}</div>}
-      {notice && <div className="panel mb-4 p-3 text-xs text-emerald-300">{notice}</div>}
+      {notice && (
+        <Toast message={notice} durationMs={2500} onClose={() => setNotice(null)} />
+      )}
 
       {tab === "users" && (
         <div className="grid gap-4 lg:grid-cols-[1fr,320px]">
@@ -276,9 +278,12 @@ export default function Users() {
                       </Button>
                     )}
                     {canDelete && me?.id !== u.id && (
-                      <Button variant="danger" onClick={() => removeUser(u)} className="px-2 py-1 text-[10px]">
-                        删除
-                      </Button>
+                      <ConfirmButton
+                        label="删除"
+                        confirmLabel="确认删除"
+                        onConfirm={() => void removeUser(u)}
+                        className="px-2 py-1 text-[10px]"
+                      />
                     )}
                   </li>
                 ))}
@@ -380,13 +385,12 @@ export default function Users() {
                         >
                           编辑
                         </Button>
-                        <Button
-                          variant="danger"
-                          onClick={() => removeRole(r)}
+                        <ConfirmButton
+                          label="删除"
+                          confirmLabel="确认删除"
+                          onConfirm={() => void removeRole(r)}
                           className="px-2 py-1 text-[10px]"
-                        >
-                          删除
-                        </Button>
+                        />
                       </div>
                     )}
                   </div>
@@ -458,22 +462,21 @@ export default function Users() {
         </div>
       )}
       {editing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setEditing(null)}
+        <Modal
+          open
+          onClose={() => setEditing(null)}
+          title={`编辑用户 · ${editing.username}`}
+          maxWidthClassName="max-w-lg"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setEditing(null)}>
+                取消
+              </Button>
+              <Button onClick={() => void submitEditUser()}>保存</Button>
+            </>
+          }
         >
-          <div className="panel w-full max-w-lg p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="panel-title">编辑用户 · {editing.username}</h3>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="rounded px-2 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200"
-              >
-                关闭
-              </button>
-            </div>
-            <div className="space-y-3">
+          <div className="space-y-3">
               <label className="block">
                 <span className="mb-1 block text-[10px] text-slate-500">邮箱</span>
                 <input
@@ -534,15 +537,8 @@ export default function Users() {
                   />
                 </label>
               </div>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEditing(null)}>
-                取消
-              </Button>
-              <Button onClick={() => void submitEditUser()}>保存</Button>
-            </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

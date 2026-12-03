@@ -189,3 +189,33 @@ func TestIndexer_EmitsCompletionEvents(t *testing.T) {
 		t.Fatalf("payload = %+v", events.events[0].Payload)
 	}
 }
+
+func TestChunkMetadataForwardsBusinessKeys(t *testing.T) {
+	task := state.Task{
+		ID: "task-1", TenantID: "tenant-1",
+		Metadata: map[string]string{
+			"file_name": "chapter.md", "kb_id": "kb_sys_tutorials",
+			"source_type": "tutorial", "chapter_id": "ch-1", "section_id": "sec-2",
+			"question_id": "q-3", "direction": "backend", "provenance": "self",
+			// Internal bookkeeping must never reach chunk metadata.
+			"object_key": "tenant-1/secret.md", "file_url": "http://minio/secret",
+			"content_hash": "abc",
+		},
+	}
+	meta := chunkMetadata(task)
+	for key, want := range map[string]string{
+		"tenant_id": "tenant-1", "task_id": "task-1", "file_name": "chapter.md",
+		"kb_id": "kb_sys_tutorials", "source_type": "tutorial", "chapter_id": "ch-1",
+		"section_id": "sec-2", "question_id": "q-3", "direction": "backend",
+		"provenance": "self",
+	} {
+		if meta[key] != want {
+			t.Errorf("meta[%q] = %q, want %q", key, meta[key], want)
+		}
+	}
+	for _, key := range []string{"object_key", "file_url", "content_hash"} {
+		if _, ok := meta[key]; ok {
+			t.Errorf("internal key %q leaked into chunk metadata", key)
+		}
+	}
+}

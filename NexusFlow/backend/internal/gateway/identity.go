@@ -31,6 +31,11 @@ type refreshReq struct {
 	RefreshToken string `json:"refresh_token" binding:"required"`
 }
 
+type changePasswordReq struct {
+	OldPassword string `json:"old_password" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required"`
+}
+
 func (g *Gateway) login(c *gin.Context) {
 	if !g.requireAuth(c) {
 		return
@@ -48,6 +53,41 @@ func (g *Gateway) login(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, loginBody(res))
+}
+
+// changePassword proxies a self-service password change. The caller's access
+// token must be presented both as the Bearer credential and, for the auth
+// service, in the request body so the exact jti can be revoked.
+func (g *Gateway) changePassword(c *gin.Context) {
+	if !g.requireAuth(c) {
+		return
+	}
+	var body changePasswordReq
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	raw := bearerToken(c.GetHeader("Authorization"))
+	if raw == "" {
+		if cookie, err := c.Cookie(AccessCookieName); err == nil {
+			raw = cookie
+		}
+	}
+	if raw == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
+		return
+	}
+	ctx, _ := g.callerContext(c)
+	if _, err := g.auth.ChangePassword(ctx, &pb.ChangePasswordRequest{
+		AccessToken: raw, OldPassword: body.OldPassword, NewPassword: body.NewPassword,
+	}); err != nil {
+		writeIdentityError(c, err)
+		return
+	}
+	// The auth service already revoked the jti; enforce it at the edge too so
+	// the in-memory blacklist of this process rejects it immediately.
+	g.revokeAccessToken(c)
+	c.Status(http.StatusNoContent)
 }
 
 func (g *Gateway) register(c *gin.Context) {
@@ -109,11 +149,16 @@ func (g *Gateway) revokeAccessToken(c *gin.Context) {
 	if g.blacklist == nil {
 		return
 	}
-	header := c.GetHeader("Authorization")
-	if header == "" {
+	raw := bearerToken(c.GetHeader("Authorization"))
+	if raw == "" {
+		if cookie, err := c.Cookie(AccessCookieName); err == nil {
+			raw = cookie
+		}
+	}
+	if raw == "" {
 		return
 	}
-	info, err := tenant.ParseTokenInfo(g.secret, bearerToken(header), tenant.TokenTypeAccess)
+	info, err := tenant.ParseTokenInfo(g.secret, raw, tenant.TokenTypeAccess)
 	if err != nil || info.ID == "" {
 		return
 	}
@@ -135,6 +180,9 @@ func loginBody(res *pb.LoginResponse) gin.H {
 	}
 	if res.GetUser() != nil {
 		h["user"] = res.User
+	}
+	if res.GetMustChangePassword() {
+		h["must_change_password"] = true
 	}
 	return h
 }
@@ -343,6 +391,8 @@ func writeIdentityError(c *gin.Context, err error) {
 		code = http.StatusBadRequest
 	case codes.FailedPrecondition:
 		code = http.StatusUnprocessableEntity
+	case codes.Unavailable:
+		code = http.StatusServiceUnavailable
 	}
 	c.JSON(code, gin.H{"error": st.Message()})
 }

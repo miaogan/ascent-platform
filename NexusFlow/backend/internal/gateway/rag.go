@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 )
@@ -114,6 +115,7 @@ type chatReq struct {
 }
 
 func (g *Gateway) chat(c *gin.Context) {
+	started := time.Now()
 	if !g.requireRAG(c) {
 		return
 	}
@@ -128,14 +130,29 @@ func (g *Gateway) chat(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if status := g.proxyRAG(c, http.MethodPost, "/v1/chat", body); status >= 200 && status < 300 {
+	status := g.proxyRAG(c, http.MethodPost, "/v1/chat", body)
+	if status >= 200 && status < 300 {
 		g.recordQuery(c)
 	}
+	call := capability.Call{
+		Capability: capability.CapabilityChat,
+		Route:      "rag",
+		HTTPStatus: status,
+		LatencyMS:  time.Since(started).Milliseconds(),
+	}
+	if status >= 200 && status < 300 {
+		call.Status = "success"
+	} else {
+		call.Status = "error"
+		call.ErrorCode = "upstream_error"
+	}
+	g.recordCapability(c, call)
 }
 
 // chatStream relays the RAG agent's SSE stream without buffering it, so the
 // console can render retrieve → generate → answer progressively.
 func (g *Gateway) chatStream(c *gin.Context) {
+	started := time.Now()
 	if !g.requireRAG(c) {
 		return
 	}
@@ -165,6 +182,11 @@ func (g *Gateway) chatStream(c *gin.Context) {
 			ct = "application/json"
 		}
 		c.Data(resp.StatusCode, ct, payload)
+		g.recordCapability(c, capability.Call{
+			Capability: capability.CapabilityChat, Route: "rag",
+			Status: "error", HTTPStatus: resp.StatusCode, ErrorCode: "upstream_error",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
 		return
 	}
 
@@ -174,6 +196,7 @@ func (g *Gateway) chatStream(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
 	g.recordQuery(c)
+	firstTokenMS := time.Since(started).Milliseconds()
 
 	flusher, _ := c.Writer.(http.Flusher)
 	buf := make([]byte, 4096)
@@ -188,6 +211,14 @@ func (g *Gateway) chatStream(c *gin.Context) {
 			}
 		}
 		if readErr != nil {
+			g.recordCapability(c, capability.Call{
+				Capability:   capability.CapabilityChat,
+				Route:        "rag",
+				Status:       "success",
+				HTTPStatus:   http.StatusOK,
+				LatencyMS:    time.Since(started).Milliseconds(),
+				FirstTokenMS: firstTokenMS,
+			})
 			return
 		}
 	}

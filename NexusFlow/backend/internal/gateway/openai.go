@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
 )
 
@@ -22,10 +23,14 @@ const (
 )
 
 // openAIMessage accepts either a plain string or a content-part array, which
-// covers the text-only subset used by OpenAI-compatible clients.
+// covers the text-only subset used by OpenAI-compatible clients. Tool messages
+// additionally carry tool_call_id / tool_calls; they are preserved verbatim by
+// the raw passthrough path.
 type openAIMessage struct {
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
+	Role       string          `json:"role"`
+	Content    json.RawMessage `json:"content"`
+	ToolCalls  json.RawMessage `json:"tool_calls"`
+	ToolCallID string          `json:"tool_call_id"`
 }
 
 type openAIChatRequest struct {
@@ -40,6 +45,26 @@ type openAIChatRequest struct {
 	Temperature         *float64            `json:"temperature"`
 	MaxTokens           *int                `json:"max_tokens"`
 	MaxCompletionTokens *int                `json:"max_completion_tokens"`
+	Tools               json.RawMessage     `json:"tools"`
+	ToolChoice          json.RawMessage     `json:"tool_choice"`
+}
+
+// usesTools reports whether the caller relies on the raw OpenAI function-calling
+// contract. Those requests bypass the RAG agent (which only handles plain chat)
+// and are forwarded verbatim to the llm-gateway.
+func (r openAIChatRequest) usesTools() bool {
+	if len(r.Tools) > 0 && string(r.Tools) != "null" {
+		return true
+	}
+	for _, message := range r.Messages {
+		if message.Role == "tool" || message.ToolCallID != "" {
+			return true
+		}
+		if len(message.ToolCalls) > 0 && string(message.ToolCalls) != "null" {
+			return true
+		}
+	}
+	return false
 }
 
 type openAIStreamOption struct {
@@ -85,11 +110,47 @@ type openAIUpstreamResponse struct {
 // openAIChat is the OpenAI-compatible facade over the RAG agent. It accepts
 // either an API key or a console JWT and relays citations on the response.
 func (g *Gateway) openAIChat(c *gin.Context) {
-	if !g.requireRAG(c) {
+	req, raw, ok := g.readOpenAIBody(c)
+	if !ok {
 		return
 	}
-	req, ok := g.readOpenAIBody(c)
-	if !ok {
+	started := time.Now()
+	// Function-calling requests are forwarded verbatim: the RAG agent facade only
+	// speaks plain chat, while the llm-gateway preserves the full OpenAI contract.
+	// `X-NexusFlow-Route: llm` forces the same path for clients that need the raw
+	// model contract even when the current turn carries no tools (e.g. the final
+	// answer round after tool results).
+	if req.usesTools() || strings.EqualFold(strings.TrimSpace(c.GetHeader("X-NexusFlow-Route")), "llm") {
+		if g.llm == nil {
+			writeOpenAIError(c, http.StatusServiceUnavailable, "tool calling is not configured", "service_unavailable")
+			return
+		}
+		if !g.allowQuery(c) {
+			return
+		}
+		g.recordQuery(c)
+		result := g.llm.forward(c.Writer, c.Request, raw, req.Stream)
+		status := "success"
+		if result.Status >= 400 || result.ErrorCode != "" {
+			status = "error"
+		}
+		g.recordCapability(c, capability.Call{
+			Capability:       capability.CapabilityLLM,
+			Model:            req.Model,
+			Route:            "llm",
+			Status:           status,
+			HTTPStatus:       result.Status,
+			ErrorCode:        result.ErrorCode,
+			LatencyMS:        time.Since(started).Milliseconds(),
+			FirstTokenMS:     result.FirstTokenMS,
+			PromptTokens:     result.PromptTokens,
+			CompletionTokens: result.CompletionTokens,
+			TotalTokens:      result.TotalTokens,
+			UsageSource:      result.UsageSource,
+		})
+		return
+	}
+	if !g.requireRAG(c) {
 		return
 	}
 	message, history, systemPrompt, ok := openAIHistory(req.Messages)
@@ -163,25 +224,25 @@ func (g *Gateway) openAIChat(c *gin.Context) {
 	}
 
 	if req.Stream {
-		g.openAIStream(c, req, body)
+		g.openAIStream(c, req, body, started)
 		return
 	}
-	g.openAIComplete(c, req, promptTokens(message, history, systemPrompt), body)
+	g.openAIComplete(c, req, promptTokens(message, history, systemPrompt), body, started)
 }
 
-func (g *Gateway) readOpenAIBody(c *gin.Context) (openAIChatRequest, bool) {
+func (g *Gateway) readOpenAIBody(c *gin.Context) (openAIChatRequest, []byte, bool) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxChatBodyBytes)
 	raw, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		writeOpenAIError(c, http.StatusBadRequest, "read body: "+err.Error(), "invalid_request_error")
-		return openAIChatRequest{}, false
+		return openAIChatRequest{}, nil, false
 	}
 	var req openAIChatRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		writeOpenAIError(c, http.StatusBadRequest, "invalid json: "+err.Error(), "invalid_request_error")
-		return openAIChatRequest{}, false
+		return openAIChatRequest{}, nil, false
 	}
-	return req, true
+	return req, raw, true
 }
 
 // openAIHistory picks the last user message, flattens prior user/assistant
@@ -273,11 +334,13 @@ func (g *Gateway) openAIComplete(
 	req openAIChatRequest,
 	promptTokenCount int,
 	body []byte,
+	started time.Time,
 ) {
 	resp, err := g.rag.do(c, http.MethodPost, "/v1/chat", body)
 	if err != nil {
 		g.logger.Error("rag agent request failed", "path", "/v1/chat", "error", err)
 		writeOpenAIError(c, http.StatusBadGateway, "rag agent unavailable", "upstream_error")
+		g.recordChatCapability(c, started, openAIModel(req), "error", http.StatusBadGateway, "upstream_error", 0, nil, capability.UsageSourceMissing)
 		return
 	}
 	defer resp.Body.Close()
@@ -285,6 +348,7 @@ func (g *Gateway) openAIComplete(
 	payload, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if resp.StatusCode != http.StatusOK {
 		writeOpenAIError(c, http.StatusBadGateway, upstreamErrorMessage(payload), "upstream_error")
+		g.recordChatCapability(c, started, openAIModel(req), "error", http.StatusBadGateway, "upstream_error", 0, nil, capability.UsageSourceMissing)
 		return
 	}
 	var out openAIUpstreamResponse
@@ -301,12 +365,22 @@ func (g *Gateway) openAIComplete(
 		CompletionTokens: approxTokens(out.Answer),
 	}
 	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+	// Only real upstream usage is persisted; the estimate above still backs the
+	// OpenAI-compatible response for hubs that do not report usage.
+	var recorded *openAIUsage
 	if out.Usage != nil && (out.Usage.PromptTokens > 0 || out.Usage.CompletionTokens > 0) {
-		usage = *out.Usage
-		if usage.TotalTokens == 0 {
-			usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+		real := *out.Usage
+		if real.TotalTokens == 0 {
+			real.TotalTokens = real.PromptTokens + real.CompletionTokens
 		}
+		usage = real
+		recorded = &real
 	}
+	source := capability.UsageSourceMissing
+	if recorded != nil {
+		source = capability.UsageSourceResponse
+	}
+	g.recordChatCapability(c, started, openAIModel(req), "success", http.StatusOK, "", 0, recorded, source)
 
 	c.JSON(http.StatusOK, gin.H{
 		"id":      "chatcmpl-" + uuid.NewString(),
@@ -333,11 +407,13 @@ func (g *Gateway) openAIStream(
 	c *gin.Context,
 	req openAIChatRequest,
 	body []byte,
+	started time.Time,
 ) {
 	resp, err := g.rag.do(c, http.MethodPost, "/v1/chat/stream", body)
 	if err != nil {
 		g.logger.Error("rag agent stream failed", "error", err)
 		writeOpenAIError(c, http.StatusBadGateway, "rag agent unavailable", "upstream_error")
+		g.recordChatCapability(c, started, openAIModel(req), "error", http.StatusBadGateway, "upstream_error", 0, nil, capability.UsageSourceMissing)
 		return
 	}
 	defer resp.Body.Close()
@@ -345,6 +421,7 @@ func (g *Gateway) openAIStream(
 	if resp.StatusCode != http.StatusOK {
 		payload, _ := io.ReadAll(io.LimitReader(resp.Body, maxChatBodyBytes))
 		writeOpenAIError(c, http.StatusBadGateway, upstreamErrorMessage(payload), "upstream_error")
+		g.recordChatCapability(c, started, openAIModel(req), "error", http.StatusBadGateway, "upstream_error", 0, nil, capability.UsageSourceMissing)
 		return
 	}
 
@@ -362,6 +439,7 @@ func (g *Gateway) openAIStream(
 	citations := []map[string]any{}
 	var usage *openAIUsage
 	sentContent := false
+	var firstTokenMS int64
 
 	writeChunk := func(delta gin.H, finish string) bool {
 		chunk := gin.H{
@@ -429,6 +507,9 @@ func (g *Gateway) openAIStream(
 			if event.Content == "" {
 				continue
 			}
+			if firstTokenMS == 0 {
+				firstTokenMS = time.Since(started).Milliseconds()
+			}
 			sentContent = true
 			if !writeChunk(gin.H{"content": event.Content}, "") {
 				return
@@ -457,6 +538,7 @@ func (g *Gateway) openAIStream(
 				flusher.Flush()
 			}
 			_, _ = io.WriteString(c.Writer, "data: [DONE]\n\n")
+			g.recordChatCapability(c, started, model, "error", http.StatusOK, "upstream_error", firstTokenMS, usage, capability.UsageSourceStream)
 			return
 		}
 	}
@@ -484,7 +566,42 @@ func (g *Gateway) openAIStream(
 	if flusher != nil {
 		flusher.Flush()
 	}
+	source := capability.UsageSourceMissing
+	if usage != nil {
+		source = capability.UsageSourceStream
+	}
+	g.recordChatCapability(c, started, model, "success", http.StatusOK, "", firstTokenMS, usage, source)
 	_, _ = io.WriteString(c.Writer, "data: [DONE]\n\n")
+}
+
+// recordChatCapability stores a RAG-backed chat turn (OpenAI facade).
+func (g *Gateway) recordChatCapability(
+	c *gin.Context,
+	started time.Time,
+	model, status string,
+	httpStatus int,
+	errorCode string,
+	firstTokenMS int64,
+	usage *openAIUsage,
+	source string,
+) {
+	call := capability.Call{
+		Capability:   capability.CapabilityChat,
+		Model:        model,
+		Route:        "rag",
+		Status:       status,
+		HTTPStatus:   httpStatus,
+		ErrorCode:    errorCode,
+		LatencyMS:    time.Since(started).Milliseconds(),
+		FirstTokenMS: firstTokenMS,
+		UsageSource:  source,
+	}
+	if usage != nil {
+		call.PromptTokens = usage.PromptTokens
+		call.CompletionTokens = usage.CompletionTokens
+		call.TotalTokens = usage.TotalTokens
+	}
+	g.recordCapability(c, call)
 }
 
 func openAIModel(req openAIChatRequest) string {

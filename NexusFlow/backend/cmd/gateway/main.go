@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/config"
 	"github.com/nexusflow/nexusflow/backend/internal/connector"
 	"github.com/nexusflow/nexusflow/backend/internal/feedback"
@@ -28,7 +29,7 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg := config.MustLoad()
 	logger := log.New("gateway")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -114,8 +115,21 @@ func main() {
 		meterStore = metering.NewMemoryStore()
 	}
 
+	capabilityStore, err := capability.NewStore(
+		cfg.CapabilityDriver, cfg.CapabilityDatabaseURL, cfg.CapabilityRetentionDays,
+	)
+	if err != nil {
+		logger.Warn("capability store unavailable, falling back to memory", "error", err)
+		capabilityStore = capability.NewMemoryStore(cfg.CapabilityRetentionDays)
+	}
+	defer capabilityStore.Close()
+
 	blacklist, err := revocation.New(cfg.TokenBlacklistDriver, cfg.RedisAddr)
 	if err != nil {
+		if cfg.IsProd() {
+			logger.Error("token blacklist backend unavailable", "error", err)
+			os.Exit(1)
+		}
 		logger.Warn("token blacklist backend unavailable, falling back to memory", "error", err)
 	}
 	defer blacklist.Close()
@@ -174,6 +188,7 @@ func main() {
 		),
 		gateway.WithKnowledgeBases(pb.NewKnowledgeBaseServiceClient(userConn)),
 		gateway.WithRAGAgent(cfg.RAGAgentURL, cfg.AgentHubToken),
+		gateway.WithLLMGateway(cfg.LLMGatewayURL, cfg.LLMGatewayToken),
 		gateway.WithWorkflow(cfg.WorkflowTarget, cfg.WorkflowServiceToken),
 		gateway.WithConnectors(cfg.ConnectorTarget),
 		gateway.WithFeedbackStore(feedbackStore),
@@ -189,6 +204,7 @@ func main() {
 		gateway.WithGuardrail(guardStore),
 		gateway.WithGuardrailPolicy(guardPolicy),
 		gateway.WithSearchCache(searchCache),
+		gateway.WithCapabilityStore(capabilityStore),
 	)
 
 	srv := &http.Server{

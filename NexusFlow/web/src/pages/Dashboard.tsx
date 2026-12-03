@@ -150,6 +150,11 @@ export default function Dashboard() {
     [kbs],
   );
   const perKB = usage?.usage.knowledge_bases ?? [];
+  const capability = usage?.capability ?? null;
+  const capabilityErrorRate =
+    capability && capability.calls > 0
+      ? ((capability.errors / capability.calls) * 100).toFixed(1)
+      : "0.0";
   const degraded = Object.entries(capabilities?.components ?? {}).filter(
     ([, item]) => item.degraded,
   );
@@ -267,6 +272,31 @@ export default function Dashboard() {
             used={String(usage.usage.query_count)}
             quota={formatQuota(usage.quota.max_queries)}
             percent={quotaPercent(usage.usage.query_count, usage.quota.max_queries)}
+          />
+        </div>
+      )}
+
+      {capability && capability.calls > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard
+            label="能力调用"
+            value={capability.calls.toLocaleString()}
+            accent="text-slate-100"
+          />
+          <StatCard
+            label="Token 总量"
+            value={capability.total_tokens.toLocaleString()}
+            accent="text-sky-300"
+          />
+          <StatCard
+            label="错误率"
+            value={`${capabilityErrorRate}%`}
+            accent={Number(capabilityErrorRate) > 5 ? "text-rose-300" : "text-emerald-300"}
+          />
+          <StatCard
+            label="P95 延迟"
+            value={`${capability.p95_latency_ms} ms`}
+            accent="text-amber-300"
           />
         </div>
       )}

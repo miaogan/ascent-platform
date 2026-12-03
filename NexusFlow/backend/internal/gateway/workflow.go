@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
@@ -86,11 +87,33 @@ func (g *Gateway) requireWorkflow(c *gin.Context) bool {
 }
 
 func (g *Gateway) workflowValidate(c *gin.Context) {
+	started := time.Now()
 	g.proxyWorkflow(c, http.MethodPost, "/v1/workflows/validate")
+	g.recordWorkflowCapability(c, "validate", started)
 }
 
 func (g *Gateway) workflowRun(c *gin.Context) {
+	started := time.Now()
 	g.proxyWorkflow(c, http.MethodPost, "/v1/workflows/run")
+	g.recordWorkflowCapability(c, "run", started)
+}
+
+// recordWorkflowCapability stores the status proxyWorkflow wrote to the client.
+func (g *Gateway) recordWorkflowCapability(c *gin.Context, route string, started time.Time) {
+	status := c.Writer.Status()
+	call := capability.Call{
+		Capability: capability.CapabilityWorkflow,
+		Route:      route,
+		HTTPStatus: status,
+		LatencyMS:  time.Since(started).Milliseconds(),
+	}
+	if status >= 400 {
+		call.Status = "error"
+		call.ErrorCode = "upstream_error"
+	} else {
+		call.Status = "success"
+	}
+	g.recordCapability(c, call)
 }
 
 func (g *Gateway) workflowRuns(c *gin.Context) {

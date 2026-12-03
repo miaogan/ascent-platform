@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,18 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+type unavailableBlacklist struct{}
+
+func (unavailableBlacklist) Revoke(context.Context, string, time.Duration) error {
+	return errors.New("redis unavailable")
+}
+
+func (unavailableBlacklist) Revoked(context.Context, string) (bool, error) {
+	return false, errors.New("redis unavailable")
+}
+
+func (unavailableBlacklist) Close() error { return nil }
 
 func newAuthSvc(t *testing.T, allowRegister bool) (*AuthService, *MemoryStore) {
 	t.Helper()
@@ -141,6 +154,59 @@ func TestAuthLogoutRevokesRefreshToken(t *testing.T) {
 	}
 }
 
+func TestAuthRefreshFailsClosedWhenRevocationUnavailable(t *testing.T) {
+	m := seededStore(t)
+	cfg := AuthConfig{
+		Secret: "test-secret", AccessTTL: 5 * time.Minute, RefreshTTL: time.Hour,
+	}
+	issuer := NewAuthService(m, cfg)
+	ctx := context.Background()
+	login, err := issuer.Login(ctx, &pb.LoginRequest{
+		TenantId: "default", Username: "admin", Password: "admin123",
+	})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+
+	svc := NewAuthService(m, cfg, WithRevocationList(unavailableBlacklist{}))
+	if _, err := svc.Refresh(ctx, &pb.RefreshRequest{
+		RefreshToken: login.Tokens.RefreshToken,
+	}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("refresh during revocation outage code = %v, want Unavailable", status.Code(err))
+	}
+}
+
+func TestAuthRejectsTokensWithoutCurrentPwdVersion(t *testing.T) {
+	m := seededStore(t)
+	ctx := context.Background()
+	svc := NewAuthService(m, AuthConfig{
+		Secret: "test-secret", AccessTTL: 5 * time.Minute, RefreshTTL: time.Hour,
+	})
+	u, ok, err := m.GetUserByUsername(ctx, "default", "admin")
+	if err != nil || !ok {
+		t.Fatalf("load admin: ok=%v err=%v", ok, err)
+	}
+	principal := tenant.Principal{
+		TenantID: "default", UserID: u.ID, Roles: []string{RoleAdmin},
+		Permissions: []string{Wildcard}, PwdVersion: 0,
+	}
+	access, err := tenant.IssueToken("test-secret", principal, time.Minute)
+	if err != nil {
+		t.Fatalf("issue legacy access token: %v", err)
+	}
+	refresh, err := tenant.IssueRefreshToken("test-secret", principal, time.Hour)
+	if err != nil {
+		t.Fatalf("issue legacy refresh token: %v", err)
+	}
+
+	if valid, err := svc.Validate(ctx, &pb.ValidateRequest{AccessToken: access}); err != nil || valid.Valid {
+		t.Fatalf("legacy access validate = valid:%v err:%v, want invalid", valid.GetValid(), err)
+	}
+	if _, err := svc.Refresh(ctx, &pb.RefreshRequest{RefreshToken: refresh}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("legacy refresh code = %v, want Unauthenticated", status.Code(err))
+	}
+}
+
 func TestAuthValidateRejectsRevokedAccessToken(t *testing.T) {
 	m := seededStore(t)
 	bl := revocation.NewMemoryBlacklist()
@@ -167,6 +233,93 @@ func TestAuthValidateRejectsRevokedAccessToken(t *testing.T) {
 	}
 	if v.Valid {
 		t.Error("revoked access token reported as valid")
+	}
+}
+
+func TestChangePasswordBumpsVersionAndRevokesTokens(t *testing.T) {
+	m := seededStore(t)
+	bl := revocation.NewMemoryBlacklist()
+	svc := NewAuthService(m, AuthConfig{
+		Secret: "test-secret", AccessTTL: 5 * time.Minute, RefreshTTL: time.Hour,
+	}, WithRevocationList(bl))
+	ctx := context.Background()
+
+	login, err := svc.Login(ctx, &pb.LoginRequest{TenantId: "default", Username: "admin", Password: "admin123"})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if _, err := svc.ChangePassword(ctx, &pb.ChangePasswordRequest{
+		AccessToken: login.Tokens.AccessToken, OldPassword: "wrong", NewPassword: "newpass123",
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("wrong old password code = %v, want InvalidArgument", status.Code(err))
+	}
+	if _, err := svc.ChangePassword(ctx, &pb.ChangePasswordRequest{
+		AccessToken: login.Tokens.AccessToken, OldPassword: "admin123", NewPassword: "newpass123",
+	}); err != nil {
+		t.Fatalf("change password: %v", err)
+	}
+
+	// The presented access token is revoked, and the old refresh token no
+	// longer matches the stored pwd_version.
+	if v, _ := svc.Validate(ctx, &pb.ValidateRequest{AccessToken: login.Tokens.AccessToken}); v.Valid {
+		t.Error("old access token still valid after change")
+	}
+	if _, err := svc.Refresh(ctx, &pb.RefreshRequest{RefreshToken: login.Tokens.RefreshToken}); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("old refresh after change code = %v, want Unauthenticated", status.Code(err))
+	}
+	if _, err := svc.Login(ctx, &pb.LoginRequest{TenantId: "default", Username: "admin", Password: "admin123"}); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("old password login code = %v, want Unauthenticated", status.Code(err))
+	}
+
+	relogin, err := svc.Login(ctx, &pb.LoginRequest{TenantId: "default", Username: "admin", Password: "newpass123"})
+	if err != nil {
+		t.Fatalf("login with new password: %v", err)
+	}
+	info, err := tenant.ParseTokenInfo("test-secret", relogin.Tokens.AccessToken, tenant.TokenTypeAccess)
+	if err != nil {
+		t.Fatalf("parse new access: %v", err)
+	}
+	if info.PwdVersion != 2 {
+		t.Errorf("pwd_v = %d, want 2", info.PwdVersion)
+	}
+}
+
+func TestLoginCarriesMustChangePassword(t *testing.T) {
+	svc, m := newAuthSvc(t, false)
+	ctx := context.Background()
+
+	hash, _ := HashPassword("temp12345")
+	u, err := m.CreateUser(ctx, User{
+		TenantID: "default", Username: "stu", Email: "stu@ex.com", PasswordHash: hash,
+		Roles: []string{RoleStudent}, MustChangePassword: true,
+	})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	if _, err := m.UpdatePassword(ctx, "default", u.ID, hash, true); err != nil {
+		t.Fatalf("mark must change: %v", err)
+	}
+
+	login, err := svc.Login(ctx, &pb.LoginRequest{TenantId: "default", Username: "stu", Password: "temp12345"})
+	if err != nil {
+		t.Fatalf("login must-change user: %v", err)
+	}
+	if !login.GetMustChangePassword() {
+		t.Error("login response should flag must_change_password")
+	}
+	info, err := tenant.ParseTokenInfo("test-secret", login.Tokens.AccessToken, tenant.TokenTypeAccess)
+	if err != nil {
+		t.Fatalf("parse access: %v", err)
+	}
+	if !info.MustChangePassword {
+		t.Error("access token should carry must_change_password")
+	}
+	if info.Email != "stu@ex.com" {
+		t.Errorf("access token email = %q, want stu@ex.com", info.Email)
+	}
+	if !tenant.HasPermission(info.Principal, "search:use") ||
+		tenant.HasPermission(info.Principal, "sandbox:execute") {
+		t.Errorf("student permissions wrong: %v", info.Permissions)
 	}
 }
 

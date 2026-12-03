@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/feedback"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
 	"github.com/nexusflow/nexusflow/backend/internal/metering"
@@ -34,6 +35,21 @@ import (
 )
 
 const maxUploadBytes = 100 << 20 // 100 MiB
+
+// validateAccessToken re-checks a locally verified access token against the
+// auth service so a password change / admin reset (pwd_version bump) and
+// account disabling take effect immediately. Without a configured auth client
+// local verification is the only check.
+func (g *Gateway) validateAccessToken(ctx context.Context, raw string) bool {
+	if g.auth == nil {
+		return true
+	}
+	res, err := g.auth.Validate(ctx, &pb.ValidateRequest{AccessToken: raw})
+	if err != nil {
+		return false
+	}
+	return res.GetValid()
+}
 
 // allowedUploadTypes mirrors the parsing stage's accepted formats. Validate
 // before storing so rejected uploads never leave orphan objects behind.
@@ -57,6 +73,8 @@ type Gateway struct {
 	feedbackStore feedback.Store
 	// rag proxies chat/conversation calls to the Python RAG agent.
 	rag *ragProxy
+	// llm proxies OpenAI tool-calling requests straight to the llm-gateway.
+	llm *llmProxy
 	// workflow proxies DAG validate/run calls to the workflow engine.
 	workflow *workflowProxy
 	// connectors proxies connector management to the ingestion HTTP listener.
@@ -79,6 +97,9 @@ type Gateway struct {
 	guardrailPolicy []byte
 	// searchCache memoizes /v1/search responses; nil disables caching.
 	searchCache SearchResultCache
+	// capabilityUsage records platform-level calls (LLM/chat/search/ingest/...)
+	// with latency, status and token usage. nil disables recording.
+	capabilityUsage capability.Store
 }
 
 // Option configures a Gateway at construction time.
@@ -107,6 +128,12 @@ func WithTracer(t tracing.Tracer) Option {
 // Python rag-agent service. An empty URL leaves chat disabled.
 func WithRAGAgent(rawURL string, serviceToken ...string) Option {
 	return func(g *Gateway) { g.rag = newRAGProxy(rawURL, serviceToken...) }
+}
+
+// WithLLMGateway enables raw model passthrough (function calling) by pointing
+// at the llm-gateway. An empty URL leaves the tools path disabled.
+func WithLLMGateway(rawURL, serviceToken string) Option {
+	return func(g *Gateway) { g.llm = newLLMProxy(rawURL, serviceToken) }
 }
 
 // WithWorkflow enables the DAG validate/run proxy. The service token is
@@ -176,6 +203,16 @@ func WithGuardrail(store GuardrailAdminStore) Option {
 	}
 }
 
+// WithCapabilityStore records platform capability calls for model usage and
+// per-user quality reporting.
+func WithCapabilityStore(store capability.Store) Option {
+	return func(g *Gateway) {
+		if store != nil {
+			g.capabilityUsage = store
+		}
+	}
+}
+
 // WithSearchCache memoizes retrieval results until the KB index changes.
 func WithSearchCache(cache SearchResultCache) Option {
 	return func(g *Gateway) {
@@ -237,7 +274,7 @@ func New(
 func (g *Gateway) Router() *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
-	r.Use(gin.Recovery(), Trace())
+	r.Use(gin.Recovery(), Trace(), Metrics())
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -259,8 +296,9 @@ func (g *Gateway) Router() *gin.Engine {
 	r.POST("/v1/sandbox/callback/search", SandboxAuth(g.secret), g.sandboxCallbackSearch)
 	r.POST("/v1/sandbox/callback/tools/:name", SandboxAuth(g.secret), g.sandboxCallbackTool)
 
-	v1 := r.Group("/v1", Auth(g.secret, g.allowAnon, g.blacklist, g.apiKeys), APIKeyRateLimit(), RateLimit(50, 100))
+	v1 := r.Group("/v1", Auth(g.secret, g.allowAnon, g.blacklist, g.apiKeys, g.validateAccessToken), APIKeyRateLimit(), RateLimit(50, 100))
 	v1.POST("/auth/logout", g.logout)
+	v1.POST("/auth/change-password", g.changePassword)
 	v1.POST("/files", RequirePermission("file:write"), g.uploadFile)
 	// Cascade delete: object storage + retrieval index + task record.
 	v1.DELETE("/files/:id", RequirePermission("file:delete"), g.deleteFile)
@@ -281,8 +319,17 @@ func (g *Gateway) Router() *gin.Engine {
 	v1.DELETE("/tasks/:id", g.deleteTask)
 	v1.POST("/tasks/:id/retry", g.retryTask)
 	v1.POST("/search", RequirePermission("search:use"), g.search)
-	// Tenant usage and quota snapshot for the console overview.
+	// Tenant usage and quota snapshot for the console overview. The response
+	// also carries the platform capability aggregate for the requested window.
 	v1.GET("/usage", RequirePermission("usage:read"), g.usage)
+	// Personal capability usage (tokens/latency/errors) for the calling user.
+	v1.GET("/usage/me", g.capabilityUsageMe)
+	// Personal raw records for the evaluation page (no trace:read required).
+	v1.GET("/capability-calls/me", RequirePermission("usage:read"), g.capabilityCallsMe)
+	// Raw capability call records for auditing a user or capability.
+	v1.GET("/capability-calls", RequirePermission("trace:read"), g.capabilityCalls)
+	// Model aliases exposed by the llm-gateway router.
+	v1.GET("/models", g.listModels)
 	// RAG chat: multi-turn Q&A over the retrieval corpus, scoped to the caller.
 	v1.POST("/chat", RequirePermission("search:use"), g.chat)
 	v1.POST("/chat/stream", RequirePermission("search:use"), g.chatStream)
@@ -371,7 +418,9 @@ func (g *Gateway) Router() *gin.Engine {
 
 	// Knowledge-base management and namespace discovery.
 	v1.GET("/knowledge-bases", RequirePermission("kb:read"), g.listKnowledgeBases)
-	v1.POST("/knowledge-bases", RequirePermission("kb:write"), g.createKnowledgeBase)
+	// Creation is authorized inside the handler: kb:write for arbitrary
+	// namespaces, or the caller's own kb_user_<user_id> personal library.
+	v1.POST("/knowledge-bases", g.createKnowledgeBase)
 	// Namespace management is authorized per KB inside the service (kb:admin),
 	// so a kb-level admin works even without the tenant-wide kb:write permission.
 	v1.PATCH("/knowledge-bases/:id", RequirePermission("kb:read"), g.updateKnowledgeBase)
@@ -441,6 +490,7 @@ func (g *Gateway) uploadFile(c *gin.Context) {
 // uploadJSON keeps the presigned-URL / metadata-only path for clients that
 // upload bytes directly to object storage (e.g. browser S3 put).
 func (g *Gateway) uploadJSON(c *gin.Context) {
+	started := time.Now()
 	var body uploadReq
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -494,9 +544,19 @@ func (g *Gateway) uploadJSON(c *gin.Context) {
 	})
 	if err != nil {
 		g.logger.Error("upload failed", "tenant", p.TenantID, "error", err)
+		g.recordCapability(c, capability.Call{
+			Capability: capability.CapabilityIngest, Route: "upload",
+			Status: "error", HTTPStatus: http.StatusBadGateway, ErrorCode: "upstream_error",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	g.recordCapability(c, capability.Call{
+		Capability: capability.CapabilityIngest, Route: "upload",
+		Status: "success", HTTPStatus: http.StatusAccepted,
+		LatencyMS: time.Since(started).Milliseconds(),
+	})
 	if resp.GetCreated() {
 		g.recordUpload(c, kbID, body.FileSize)
 		g.invalidateSearchCache(ctx, p.TenantID, g.kbIndexID(c, kbID))
@@ -512,6 +572,7 @@ func (g *Gateway) uploadJSON(c *gin.Context) {
 // uploadMultipart streams the file into object storage, computes a content
 // hash for idempotency, then registers the ingestion task.
 func (g *Gateway) uploadMultipart(c *gin.Context) {
+	started := time.Now()
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes)
 
 	file, header, err := c.Request.FormFile("file")
@@ -610,9 +671,19 @@ func (g *Gateway) uploadMultipart(c *gin.Context) {
 	})
 	if err != nil {
 		g.logger.Error("upload register failed", "tenant", principal.TenantID, "error", err)
+		g.recordCapability(c, capability.Call{
+			Capability: capability.CapabilityIngest, Route: "upload",
+			Status: "error", HTTPStatus: http.StatusBadGateway, ErrorCode: "upstream_error",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	g.recordCapability(c, capability.Call{
+		Capability: capability.CapabilityIngest, Route: "upload",
+		Status: "success", HTTPStatus: http.StatusAccepted,
+		LatencyMS: time.Since(started).Milliseconds(),
+	})
 	if workflowDef != nil {
 		g.startIngestWorkflow(
 			principal.TenantID, principal.UserID, c.GetHeader("x-trace-id"), workflowID,
@@ -873,6 +944,7 @@ type searchReq struct {
 }
 
 func (g *Gateway) search(c *gin.Context) {
+	started := time.Now()
 	var body searchReq
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -917,6 +989,11 @@ func (g *Gateway) search(c *gin.Context) {
 	if g.searchCache != nil {
 		if cached, version, hit := g.searchCache.Get(ctx, principal.TenantID, indexID, cacheRequest); hit {
 			g.recordQuery(c)
+			g.recordCapability(c, capability.Call{
+				Capability: capability.CapabilitySearch, Route: "cache",
+				Status: "success", HTTPStatus: http.StatusOK,
+				LatencyMS: time.Since(started).Milliseconds(),
+			})
 			c.Data(http.StatusOK, "application/json; charset=utf-8", cached)
 			return
 		} else {
@@ -933,12 +1010,26 @@ func (g *Gateway) search(c *gin.Context) {
 		Filters:     filters,
 	})
 	if err != nil {
+		g.recordCapability(c, capability.Call{
+			Capability: capability.CapabilitySearch, Route: "query",
+			Status: "error", HTTPStatus: http.StatusBadGateway, ErrorCode: "upstream_error",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
 	g.recordQuery(c)
+	g.recordCapability(c, capability.Call{
+		Capability: capability.CapabilitySearch, Route: "query",
+		Status: "success", HTTPStatus: http.StatusOK,
+		LatencyMS: time.Since(started).Milliseconds(),
+	})
 
 	chunks := make([]gin.H, 0, len(resp.GetChunks()))
+	// results mirrors chunks with the field names frozen in the epic/blend
+	// contract (content / score / metadata) so the console shell can consume
+	// hits without knowing the internal chunk schema.
+	results := make([]gin.H, 0, len(resp.GetChunks()))
 	for _, ch := range resp.GetChunks() {
 		chunks = append(chunks, gin.H{
 			"chunk_id": ch.GetChunkId(),
@@ -946,9 +1037,16 @@ func (g *Gateway) search(c *gin.Context) {
 			"score":    ch.GetScore(),
 			"meta":     ch.GetMeta(),
 		})
+		results = append(results, gin.H{
+			"chunk_id": ch.GetChunkId(),
+			"content":  ch.GetContent(),
+			"score":    ch.GetScore(),
+			"metadata": ch.GetMeta(),
+		})
 	}
 	payload, err := json.Marshal(gin.H{
 		"chunks":         chunks,
+		"results":        results,
 		"trace_id":       resp.GetTraceId(),
 		"recall_count":   resp.GetRecallCount(),
 		"rerank_applied": resp.GetRerankApplied() == 1,
@@ -1153,6 +1251,7 @@ type sandboxReq struct {
 }
 
 func (g *Gateway) executeSandbox(c *gin.Context) {
+	started := time.Now()
 	var body sandboxReq
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -1212,9 +1311,19 @@ func (g *Gateway) executeSandbox(c *gin.Context) {
 		TimeoutSeconds: body.TimeoutSeconds,
 	})
 	if err != nil {
+		g.recordCapability(c, capability.Call{
+			Capability: capability.CapabilitySandbox, Route: "execute",
+			Status: "error", HTTPStatus: http.StatusBadGateway, ErrorCode: "upstream_error",
+			LatencyMS: time.Since(started).Milliseconds(),
+		})
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	g.recordCapability(c, capability.Call{
+		Capability: capability.CapabilitySandbox, Route: "execute",
+		Status: "success", HTTPStatus: http.StatusOK,
+		LatencyMS: time.Since(started).Milliseconds(),
+	})
 	c.JSON(http.StatusOK, gin.H{
 		"success":     resp.GetSuccess(),
 		"output_json": resp.GetOutputJson(),
@@ -1233,6 +1342,9 @@ func (g *Gateway) me(c *gin.Context) {
 		"user_id":     p.UserID,
 		"roles":       p.Roles,
 		"departments": p.Departments,
+		// The embedded console authenticates with the nf_at cookie and cannot
+		// read the JWT, so expose the effective permissions here for UI gating.
+		"permissions": p.Permissions,
 	}
 	// Enrich with profile fields when the caller is a real (non-anonymous) user.
 	if g.users != nil && p.UserID != "" && p.UserID != "anonymous" {

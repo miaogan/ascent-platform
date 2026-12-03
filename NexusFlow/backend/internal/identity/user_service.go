@@ -87,16 +87,22 @@ func (s *UserService) UpdateUser(ctx context.Context, req *pb.UpdateUserRequest)
 		Departments: req.GetDepartments(),
 		Status:      req.GetStatus(),
 	}
-	if req.GetPassword() != "" {
-		hash, err := HashPassword(req.GetPassword())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-		patch.PasswordHash = hash
-	}
 	u, err := s.store.UpdateUser(ctx, patch)
 	if err != nil {
 		return nil, toStatus(err)
+	}
+	// Admin resets follow the identity-switch rule: a temporary password is
+	// issued with must_change_password=true and pwd_version is bumped, so the
+	// user's existing tokens stop working immediately.
+	if req.GetPassword() != "" {
+		hash, hashErr := HashPassword(req.GetPassword())
+		if hashErr != nil {
+			return nil, status.Error(codes.Internal, hashErr.Error())
+		}
+		u, err = s.store.UpdatePassword(ctx, u.TenantID, u.ID, hash, true)
+		if err != nil {
+			return nil, toStatus(err)
+		}
 	}
 	return &pb.UserResponse{User: userToPB(u)}, nil
 }

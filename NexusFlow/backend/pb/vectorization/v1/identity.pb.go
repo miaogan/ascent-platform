@@ -1496,11 +1496,13 @@ func (x *LoginRequest) GetPassword() string {
 }
 
 type LoginResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tokens        *TokenPair             `protobuf:"bytes,1,opt,name=tokens,proto3" json:"tokens,omitempty"`
-	User          *UserInfo              `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tokens *TokenPair             `protobuf:"bytes,1,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	User   *UserInfo              `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	// 为 true 时客户端必须先改密；网关只放行改密 / 登出 / /v1/me。
+	MustChangePassword bool `protobuf:"varint,3,opt,name=must_change_password,json=mustChangePassword,proto3" json:"must_change_password,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *LoginResponse) Reset() {
@@ -1547,6 +1549,117 @@ func (x *LoginResponse) GetUser() *UserInfo {
 	return nil
 }
 
+func (x *LoginResponse) GetMustChangePassword() bool {
+	if x != nil {
+		return x.MustChangePassword
+	}
+	return false
+}
+
+type ChangePasswordRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	OldPassword   string                 `protobuf:"bytes,2,opt,name=old_password,json=oldPassword,proto3" json:"old_password,omitempty"`
+	NewPassword   string                 `protobuf:"bytes,3,opt,name=new_password,json=newPassword,proto3" json:"new_password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangePasswordRequest) Reset() {
+	*x = ChangePasswordRequest{}
+	mi := &file_vectorization_v1_identity_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangePasswordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangePasswordRequest) ProtoMessage() {}
+
+func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vectorization_v1_identity_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangePasswordRequest.ProtoReflect.Descriptor instead.
+func (*ChangePasswordRequest) Descriptor() ([]byte, []int) {
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ChangePasswordRequest) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
+}
+
+func (x *ChangePasswordRequest) GetOldPassword() string {
+	if x != nil {
+		return x.OldPassword
+	}
+	return ""
+}
+
+func (x *ChangePasswordRequest) GetNewPassword() string {
+	if x != nil {
+		return x.NewPassword
+	}
+	return ""
+}
+
+type ChangePasswordResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangePasswordResponse) Reset() {
+	*x = ChangePasswordResponse{}
+	mi := &file_vectorization_v1_identity_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangePasswordResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangePasswordResponse) ProtoMessage() {}
+
+func (x *ChangePasswordResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vectorization_v1_identity_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangePasswordResponse.ProtoReflect.Descriptor instead.
+func (*ChangePasswordResponse) Descriptor() ([]byte, []int) {
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ChangePasswordResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
 type RefreshRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RefreshToken  string                 `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
@@ -1556,7 +1669,7 @@ type RefreshRequest struct {
 
 func (x *RefreshRequest) Reset() {
 	*x = RefreshRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[25]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1568,7 +1681,7 @@ func (x *RefreshRequest) String() string {
 func (*RefreshRequest) ProtoMessage() {}
 
 func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[25]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1581,7 +1694,7 @@ func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshRequest.ProtoReflect.Descriptor instead.
 func (*RefreshRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{25}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RefreshRequest) GetRefreshToken() string {
@@ -1600,7 +1713,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[26]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1612,7 +1725,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[26]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1625,7 +1738,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{26}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *LogoutRequest) GetRefreshToken() string {
@@ -1644,7 +1757,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[27]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1656,7 +1769,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[27]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1669,7 +1782,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{27}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *LogoutResponse) GetSuccess() bool {
@@ -1688,7 +1801,7 @@ type ValidateRequest struct {
 
 func (x *ValidateRequest) Reset() {
 	*x = ValidateRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[28]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1700,7 +1813,7 @@ func (x *ValidateRequest) String() string {
 func (*ValidateRequest) ProtoMessage() {}
 
 func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[28]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1713,7 +1826,7 @@ func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateRequest.ProtoReflect.Descriptor instead.
 func (*ValidateRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{28}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ValidateRequest) GetAccessToken() string {
@@ -1733,7 +1846,7 @@ type ValidateResponse struct {
 
 func (x *ValidateResponse) Reset() {
 	*x = ValidateResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[29]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1745,7 +1858,7 @@ func (x *ValidateResponse) String() string {
 func (*ValidateResponse) ProtoMessage() {}
 
 func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[29]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1758,7 +1871,7 @@ func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateResponse.ProtoReflect.Descriptor instead.
 func (*ValidateResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{29}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ValidateResponse) GetValid() bool {
@@ -1789,7 +1902,7 @@ type CreateUserRequest struct {
 
 func (x *CreateUserRequest) Reset() {
 	*x = CreateUserRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[30]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1801,7 +1914,7 @@ func (x *CreateUserRequest) String() string {
 func (*CreateUserRequest) ProtoMessage() {}
 
 func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[30]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1814,7 +1927,7 @@ func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserRequest.ProtoReflect.Descriptor instead.
 func (*CreateUserRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{30}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateUserRequest) GetTenantId() string {
@@ -1868,7 +1981,7 @@ type UserResponse struct {
 
 func (x *UserResponse) Reset() {
 	*x = UserResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[31]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1880,7 +1993,7 @@ func (x *UserResponse) String() string {
 func (*UserResponse) ProtoMessage() {}
 
 func (x *UserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[31]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1893,7 +2006,7 @@ func (x *UserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserResponse.ProtoReflect.Descriptor instead.
 func (*UserResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{31}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UserResponse) GetUser() *UserInfo {
@@ -1913,7 +2026,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[32]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1925,7 +2038,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[32]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1938,7 +2051,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{32}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetUserRequest) GetTenantId() string {
@@ -1967,7 +2080,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[33]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1979,7 +2092,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[33]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1992,7 +2105,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{33}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListUsersRequest) GetTenantId() string {
@@ -2033,7 +2146,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[34]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2045,7 +2158,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[34]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2058,7 +2171,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{34}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListUsersResponse) GetUsers() []*UserInfo {
@@ -2090,7 +2203,7 @@ type UpdateUserRequest struct {
 
 func (x *UpdateUserRequest) Reset() {
 	*x = UpdateUserRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[35]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2215,7 @@ func (x *UpdateUserRequest) String() string {
 func (*UpdateUserRequest) ProtoMessage() {}
 
 func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[35]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2228,7 @@ func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{35}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateUserRequest) GetTenantId() string {
@@ -2177,7 +2290,7 @@ type DeleteUserRequest struct {
 
 func (x *DeleteUserRequest) Reset() {
 	*x = DeleteUserRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[36]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2189,7 +2302,7 @@ func (x *DeleteUserRequest) String() string {
 func (*DeleteUserRequest) ProtoMessage() {}
 
 func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[36]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2202,7 +2315,7 @@ func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUserRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{36}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeleteUserRequest) GetTenantId() string {
@@ -2228,7 +2341,7 @@ type DeleteUserResponse struct {
 
 func (x *DeleteUserResponse) Reset() {
 	*x = DeleteUserResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[37]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2240,7 +2353,7 @@ func (x *DeleteUserResponse) String() string {
 func (*DeleteUserResponse) ProtoMessage() {}
 
 func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[37]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2253,7 +2366,7 @@ func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{37}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *DeleteUserResponse) GetSuccess() bool {
@@ -2271,7 +2384,7 @@ type ListRolesRequest struct {
 
 func (x *ListRolesRequest) Reset() {
 	*x = ListRolesRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[38]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2283,7 +2396,7 @@ func (x *ListRolesRequest) String() string {
 func (*ListRolesRequest) ProtoMessage() {}
 
 func (x *ListRolesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[38]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2296,7 +2409,7 @@ func (x *ListRolesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRolesRequest.ProtoReflect.Descriptor instead.
 func (*ListRolesRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{38}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{40}
 }
 
 type ListRolesResponse struct {
@@ -2308,7 +2421,7 @@ type ListRolesResponse struct {
 
 func (x *ListRolesResponse) Reset() {
 	*x = ListRolesResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[39]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2320,7 +2433,7 @@ func (x *ListRolesResponse) String() string {
 func (*ListRolesResponse) ProtoMessage() {}
 
 func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[39]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2333,7 +2446,7 @@ func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRolesResponse.ProtoReflect.Descriptor instead.
 func (*ListRolesResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{39}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListRolesResponse) GetRoles() []*RoleInfo {
@@ -2354,7 +2467,7 @@ type UpsertRoleRequest struct {
 
 func (x *UpsertRoleRequest) Reset() {
 	*x = UpsertRoleRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[40]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2366,7 +2479,7 @@ func (x *UpsertRoleRequest) String() string {
 func (*UpsertRoleRequest) ProtoMessage() {}
 
 func (x *UpsertRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[40]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2379,7 +2492,7 @@ func (x *UpsertRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertRoleRequest.ProtoReflect.Descriptor instead.
 func (*UpsertRoleRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{40}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *UpsertRoleRequest) GetName() string {
@@ -2412,7 +2525,7 @@ type RoleResponse struct {
 
 func (x *RoleResponse) Reset() {
 	*x = RoleResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[41]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2424,7 +2537,7 @@ func (x *RoleResponse) String() string {
 func (*RoleResponse) ProtoMessage() {}
 
 func (x *RoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[41]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2437,7 +2550,7 @@ func (x *RoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleResponse.ProtoReflect.Descriptor instead.
 func (*RoleResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{41}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RoleResponse) GetRole() *RoleInfo {
@@ -2456,7 +2569,7 @@ type DeleteRoleRequest struct {
 
 func (x *DeleteRoleRequest) Reset() {
 	*x = DeleteRoleRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[42]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2468,7 +2581,7 @@ func (x *DeleteRoleRequest) String() string {
 func (*DeleteRoleRequest) ProtoMessage() {}
 
 func (x *DeleteRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[42]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2481,7 +2594,7 @@ func (x *DeleteRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoleRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRoleRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{42}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *DeleteRoleRequest) GetName() string {
@@ -2500,7 +2613,7 @@ type DeleteRoleResponse struct {
 
 func (x *DeleteRoleResponse) Reset() {
 	*x = DeleteRoleResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[43]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2512,7 +2625,7 @@ func (x *DeleteRoleResponse) String() string {
 func (*DeleteRoleResponse) ProtoMessage() {}
 
 func (x *DeleteRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[43]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2525,7 +2638,7 @@ func (x *DeleteRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoleResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRoleResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{43}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *DeleteRoleResponse) GetSuccess() bool {
@@ -2543,7 +2656,7 @@ type ListPermissionsRequest struct {
 
 func (x *ListPermissionsRequest) Reset() {
 	*x = ListPermissionsRequest{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[44]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2555,7 +2668,7 @@ func (x *ListPermissionsRequest) String() string {
 func (*ListPermissionsRequest) ProtoMessage() {}
 
 func (x *ListPermissionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[44]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2568,7 +2681,7 @@ func (x *ListPermissionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPermissionsRequest.ProtoReflect.Descriptor instead.
 func (*ListPermissionsRequest) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{44}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{46}
 }
 
 type ListPermissionsResponse struct {
@@ -2580,7 +2693,7 @@ type ListPermissionsResponse struct {
 
 func (x *ListPermissionsResponse) Reset() {
 	*x = ListPermissionsResponse{}
-	mi := &file_vectorization_v1_identity_proto_msgTypes[45]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2592,7 +2705,7 @@ func (x *ListPermissionsResponse) String() string {
 func (*ListPermissionsResponse) ProtoMessage() {}
 
 func (x *ListPermissionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_vectorization_v1_identity_proto_msgTypes[45]
+	mi := &file_vectorization_v1_identity_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2605,7 +2718,7 @@ func (x *ListPermissionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPermissionsResponse.ProtoReflect.Descriptor instead.
 func (*ListPermissionsResponse) Descriptor() ([]byte, []int) {
-	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{45}
+	return file_vectorization_v1_identity_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListPermissionsResponse) GetPermissions() []*PermissionInfo {
@@ -2739,10 +2852,17 @@ const file_vectorization_v1_identity_proto_rawDesc = "" +
 	"\fLoginRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
-	"\bpassword\x18\x03 \x01(\tR\bpassword\"t\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"\xa6\x01\n" +
 	"\rLoginResponse\x123\n" +
 	"\x06tokens\x18\x01 \x01(\v2\x1b.vectorization.v1.TokenPairR\x06tokens\x12.\n" +
-	"\x04user\x18\x02 \x01(\v2\x1a.vectorization.v1.UserInfoR\x04user\"5\n" +
+	"\x04user\x18\x02 \x01(\v2\x1a.vectorization.v1.UserInfoR\x04user\x120\n" +
+	"\x14must_change_password\x18\x03 \x01(\bR\x12mustChangePassword\"\x80\x01\n" +
+	"\x15ChangePasswordRequest\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12!\n" +
+	"\fold_password\x18\x02 \x01(\tR\voldPassword\x12!\n" +
+	"\fnew_password\x18\x03 \x01(\tR\vnewPassword\"2\n" +
+	"\x16ChangePasswordResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"5\n" +
 	"\x0eRefreshRequest\x12#\n" +
 	"\rrefresh_token\x18\x01 \x01(\tR\frefreshToken\"4\n" +
 	"\rLogoutRequest\x12#\n" +
@@ -2802,13 +2922,14 @@ const file_vectorization_v1_identity_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x18\n" +
 	"\x16ListPermissionsRequest\"]\n" +
 	"\x17ListPermissionsResponse\x12B\n" +
-	"\vpermissions\x18\x01 \x03(\v2 .vectorization.v1.PermissionInfoR\vpermissions2\x98\x03\n" +
+	"\vpermissions\x18\x01 \x03(\v2 .vectorization.v1.PermissionInfoR\vpermissions2\xfd\x03\n" +
 	"\vAuthService\x12Q\n" +
 	"\bRegister\x12!.vectorization.v1.RegisterRequest\x1a\".vectorization.v1.RegisterResponse\x12H\n" +
 	"\x05Login\x12\x1e.vectorization.v1.LoginRequest\x1a\x1f.vectorization.v1.LoginResponse\x12L\n" +
 	"\aRefresh\x12 .vectorization.v1.RefreshRequest\x1a\x1f.vectorization.v1.LoginResponse\x12K\n" +
 	"\x06Logout\x12\x1f.vectorization.v1.LogoutRequest\x1a .vectorization.v1.LogoutResponse\x12Q\n" +
-	"\bValidate\x12!.vectorization.v1.ValidateRequest\x1a\".vectorization.v1.ValidateResponse2\xda\b\n" +
+	"\bValidate\x12!.vectorization.v1.ValidateRequest\x1a\".vectorization.v1.ValidateResponse\x12c\n" +
+	"\x0eChangePassword\x12'.vectorization.v1.ChangePasswordRequest\x1a(.vectorization.v1.ChangePasswordResponse2\xda\b\n" +
 	"\x14KnowledgeBaseService\x12l\n" +
 	"\x13CreateKnowledgeBase\x12,.vectorization.v1.CreateKnowledgeBaseRequest\x1a'.vectorization.v1.KnowledgeBaseResponse\x12f\n" +
 	"\x10GetKnowledgeBase\x12).vectorization.v1.GetKnowledgeBaseRequest\x1a'.vectorization.v1.KnowledgeBaseResponse\x12o\n" +
@@ -2847,7 +2968,7 @@ func file_vectorization_v1_identity_proto_rawDescGZIP() []byte {
 	return file_vectorization_v1_identity_proto_rawDescData
 }
 
-var file_vectorization_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_vectorization_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_vectorization_v1_identity_proto_goTypes = []any{
 	(*UserInfo)(nil),                             // 0: vectorization.v1.UserInfo
 	(*TokenPair)(nil),                            // 1: vectorization.v1.TokenPair
@@ -2874,27 +2995,29 @@ var file_vectorization_v1_identity_proto_goTypes = []any{
 	(*RegisterResponse)(nil),                     // 22: vectorization.v1.RegisterResponse
 	(*LoginRequest)(nil),                         // 23: vectorization.v1.LoginRequest
 	(*LoginResponse)(nil),                        // 24: vectorization.v1.LoginResponse
-	(*RefreshRequest)(nil),                       // 25: vectorization.v1.RefreshRequest
-	(*LogoutRequest)(nil),                        // 26: vectorization.v1.LogoutRequest
-	(*LogoutResponse)(nil),                       // 27: vectorization.v1.LogoutResponse
-	(*ValidateRequest)(nil),                      // 28: vectorization.v1.ValidateRequest
-	(*ValidateResponse)(nil),                     // 29: vectorization.v1.ValidateResponse
-	(*CreateUserRequest)(nil),                    // 30: vectorization.v1.CreateUserRequest
-	(*UserResponse)(nil),                         // 31: vectorization.v1.UserResponse
-	(*GetUserRequest)(nil),                       // 32: vectorization.v1.GetUserRequest
-	(*ListUsersRequest)(nil),                     // 33: vectorization.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),                    // 34: vectorization.v1.ListUsersResponse
-	(*UpdateUserRequest)(nil),                    // 35: vectorization.v1.UpdateUserRequest
-	(*DeleteUserRequest)(nil),                    // 36: vectorization.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),                   // 37: vectorization.v1.DeleteUserResponse
-	(*ListRolesRequest)(nil),                     // 38: vectorization.v1.ListRolesRequest
-	(*ListRolesResponse)(nil),                    // 39: vectorization.v1.ListRolesResponse
-	(*UpsertRoleRequest)(nil),                    // 40: vectorization.v1.UpsertRoleRequest
-	(*RoleResponse)(nil),                         // 41: vectorization.v1.RoleResponse
-	(*DeleteRoleRequest)(nil),                    // 42: vectorization.v1.DeleteRoleRequest
-	(*DeleteRoleResponse)(nil),                   // 43: vectorization.v1.DeleteRoleResponse
-	(*ListPermissionsRequest)(nil),               // 44: vectorization.v1.ListPermissionsRequest
-	(*ListPermissionsResponse)(nil),              // 45: vectorization.v1.ListPermissionsResponse
+	(*ChangePasswordRequest)(nil),                // 25: vectorization.v1.ChangePasswordRequest
+	(*ChangePasswordResponse)(nil),               // 26: vectorization.v1.ChangePasswordResponse
+	(*RefreshRequest)(nil),                       // 27: vectorization.v1.RefreshRequest
+	(*LogoutRequest)(nil),                        // 28: vectorization.v1.LogoutRequest
+	(*LogoutResponse)(nil),                       // 29: vectorization.v1.LogoutResponse
+	(*ValidateRequest)(nil),                      // 30: vectorization.v1.ValidateRequest
+	(*ValidateResponse)(nil),                     // 31: vectorization.v1.ValidateResponse
+	(*CreateUserRequest)(nil),                    // 32: vectorization.v1.CreateUserRequest
+	(*UserResponse)(nil),                         // 33: vectorization.v1.UserResponse
+	(*GetUserRequest)(nil),                       // 34: vectorization.v1.GetUserRequest
+	(*ListUsersRequest)(nil),                     // 35: vectorization.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),                    // 36: vectorization.v1.ListUsersResponse
+	(*UpdateUserRequest)(nil),                    // 37: vectorization.v1.UpdateUserRequest
+	(*DeleteUserRequest)(nil),                    // 38: vectorization.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),                   // 39: vectorization.v1.DeleteUserResponse
+	(*ListRolesRequest)(nil),                     // 40: vectorization.v1.ListRolesRequest
+	(*ListRolesResponse)(nil),                    // 41: vectorization.v1.ListRolesResponse
+	(*UpsertRoleRequest)(nil),                    // 42: vectorization.v1.UpsertRoleRequest
+	(*RoleResponse)(nil),                         // 43: vectorization.v1.RoleResponse
+	(*DeleteRoleRequest)(nil),                    // 44: vectorization.v1.DeleteRoleRequest
+	(*DeleteRoleResponse)(nil),                   // 45: vectorization.v1.DeleteRoleResponse
+	(*ListPermissionsRequest)(nil),               // 46: vectorization.v1.ListPermissionsRequest
+	(*ListPermissionsResponse)(nil),              // 47: vectorization.v1.ListPermissionsResponse
 }
 var file_vectorization_v1_identity_proto_depIdxs = []int32{
 	5,  // 0: vectorization.v1.KnowledgeBasePermissionResponse.permission:type_name -> vectorization.v1.KnowledgeBasePermissionInfo
@@ -2912,52 +3035,54 @@ var file_vectorization_v1_identity_proto_depIdxs = []int32{
 	3,  // 12: vectorization.v1.ListPermissionsResponse.permissions:type_name -> vectorization.v1.PermissionInfo
 	21, // 13: vectorization.v1.AuthService.Register:input_type -> vectorization.v1.RegisterRequest
 	23, // 14: vectorization.v1.AuthService.Login:input_type -> vectorization.v1.LoginRequest
-	25, // 15: vectorization.v1.AuthService.Refresh:input_type -> vectorization.v1.RefreshRequest
-	26, // 16: vectorization.v1.AuthService.Logout:input_type -> vectorization.v1.LogoutRequest
-	28, // 17: vectorization.v1.AuthService.Validate:input_type -> vectorization.v1.ValidateRequest
-	11, // 18: vectorization.v1.KnowledgeBaseService.CreateKnowledgeBase:input_type -> vectorization.v1.CreateKnowledgeBaseRequest
-	12, // 19: vectorization.v1.KnowledgeBaseService.GetKnowledgeBase:input_type -> vectorization.v1.GetKnowledgeBaseRequest
-	13, // 20: vectorization.v1.KnowledgeBaseService.ListKnowledgeBases:input_type -> vectorization.v1.ListKnowledgeBasesRequest
-	16, // 21: vectorization.v1.KnowledgeBaseService.UpdateKnowledgeBase:input_type -> vectorization.v1.UpdateKnowledgeBaseRequest
-	17, // 22: vectorization.v1.KnowledgeBaseService.DeleteKnowledgeBase:input_type -> vectorization.v1.DeleteKnowledgeBaseRequest
-	14, // 23: vectorization.v1.KnowledgeBaseService.ResolveKnowledgeBase:input_type -> vectorization.v1.ResolveKnowledgeBaseRequest
-	6,  // 24: vectorization.v1.KnowledgeBaseService.GrantKnowledgeBasePermission:input_type -> vectorization.v1.GrantKnowledgeBasePermissionRequest
-	7,  // 25: vectorization.v1.KnowledgeBaseService.RevokeKnowledgeBasePermission:input_type -> vectorization.v1.RevokeKnowledgeBasePermissionRequest
-	8,  // 26: vectorization.v1.KnowledgeBaseService.ListKnowledgeBasePermissions:input_type -> vectorization.v1.ListKnowledgeBasePermissionsRequest
-	30, // 27: vectorization.v1.UserService.CreateUser:input_type -> vectorization.v1.CreateUserRequest
-	32, // 28: vectorization.v1.UserService.GetUser:input_type -> vectorization.v1.GetUserRequest
-	33, // 29: vectorization.v1.UserService.ListUsers:input_type -> vectorization.v1.ListUsersRequest
-	35, // 30: vectorization.v1.UserService.UpdateUser:input_type -> vectorization.v1.UpdateUserRequest
-	36, // 31: vectorization.v1.UserService.DeleteUser:input_type -> vectorization.v1.DeleteUserRequest
-	38, // 32: vectorization.v1.UserService.ListRoles:input_type -> vectorization.v1.ListRolesRequest
-	40, // 33: vectorization.v1.UserService.UpsertRole:input_type -> vectorization.v1.UpsertRoleRequest
-	42, // 34: vectorization.v1.UserService.DeleteRole:input_type -> vectorization.v1.DeleteRoleRequest
-	44, // 35: vectorization.v1.UserService.ListPermissions:input_type -> vectorization.v1.ListPermissionsRequest
-	22, // 36: vectorization.v1.AuthService.Register:output_type -> vectorization.v1.RegisterResponse
-	24, // 37: vectorization.v1.AuthService.Login:output_type -> vectorization.v1.LoginResponse
-	24, // 38: vectorization.v1.AuthService.Refresh:output_type -> vectorization.v1.LoginResponse
-	27, // 39: vectorization.v1.AuthService.Logout:output_type -> vectorization.v1.LogoutResponse
-	29, // 40: vectorization.v1.AuthService.Validate:output_type -> vectorization.v1.ValidateResponse
-	18, // 41: vectorization.v1.KnowledgeBaseService.CreateKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
-	18, // 42: vectorization.v1.KnowledgeBaseService.GetKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
-	19, // 43: vectorization.v1.KnowledgeBaseService.ListKnowledgeBases:output_type -> vectorization.v1.ListKnowledgeBasesResponse
-	18, // 44: vectorization.v1.KnowledgeBaseService.UpdateKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
-	20, // 45: vectorization.v1.KnowledgeBaseService.DeleteKnowledgeBase:output_type -> vectorization.v1.DeleteKnowledgeBaseResponse
-	15, // 46: vectorization.v1.KnowledgeBaseService.ResolveKnowledgeBase:output_type -> vectorization.v1.ResolveKnowledgeBaseResponse
-	9,  // 47: vectorization.v1.KnowledgeBaseService.GrantKnowledgeBasePermission:output_type -> vectorization.v1.KnowledgeBasePermissionResponse
-	20, // 48: vectorization.v1.KnowledgeBaseService.RevokeKnowledgeBasePermission:output_type -> vectorization.v1.DeleteKnowledgeBaseResponse
-	10, // 49: vectorization.v1.KnowledgeBaseService.ListKnowledgeBasePermissions:output_type -> vectorization.v1.ListKnowledgeBasePermissionsResponse
-	31, // 50: vectorization.v1.UserService.CreateUser:output_type -> vectorization.v1.UserResponse
-	31, // 51: vectorization.v1.UserService.GetUser:output_type -> vectorization.v1.UserResponse
-	34, // 52: vectorization.v1.UserService.ListUsers:output_type -> vectorization.v1.ListUsersResponse
-	31, // 53: vectorization.v1.UserService.UpdateUser:output_type -> vectorization.v1.UserResponse
-	37, // 54: vectorization.v1.UserService.DeleteUser:output_type -> vectorization.v1.DeleteUserResponse
-	39, // 55: vectorization.v1.UserService.ListRoles:output_type -> vectorization.v1.ListRolesResponse
-	41, // 56: vectorization.v1.UserService.UpsertRole:output_type -> vectorization.v1.RoleResponse
-	43, // 57: vectorization.v1.UserService.DeleteRole:output_type -> vectorization.v1.DeleteRoleResponse
-	45, // 58: vectorization.v1.UserService.ListPermissions:output_type -> vectorization.v1.ListPermissionsResponse
-	36, // [36:59] is the sub-list for method output_type
-	13, // [13:36] is the sub-list for method input_type
+	27, // 15: vectorization.v1.AuthService.Refresh:input_type -> vectorization.v1.RefreshRequest
+	28, // 16: vectorization.v1.AuthService.Logout:input_type -> vectorization.v1.LogoutRequest
+	30, // 17: vectorization.v1.AuthService.Validate:input_type -> vectorization.v1.ValidateRequest
+	25, // 18: vectorization.v1.AuthService.ChangePassword:input_type -> vectorization.v1.ChangePasswordRequest
+	11, // 19: vectorization.v1.KnowledgeBaseService.CreateKnowledgeBase:input_type -> vectorization.v1.CreateKnowledgeBaseRequest
+	12, // 20: vectorization.v1.KnowledgeBaseService.GetKnowledgeBase:input_type -> vectorization.v1.GetKnowledgeBaseRequest
+	13, // 21: vectorization.v1.KnowledgeBaseService.ListKnowledgeBases:input_type -> vectorization.v1.ListKnowledgeBasesRequest
+	16, // 22: vectorization.v1.KnowledgeBaseService.UpdateKnowledgeBase:input_type -> vectorization.v1.UpdateKnowledgeBaseRequest
+	17, // 23: vectorization.v1.KnowledgeBaseService.DeleteKnowledgeBase:input_type -> vectorization.v1.DeleteKnowledgeBaseRequest
+	14, // 24: vectorization.v1.KnowledgeBaseService.ResolveKnowledgeBase:input_type -> vectorization.v1.ResolveKnowledgeBaseRequest
+	6,  // 25: vectorization.v1.KnowledgeBaseService.GrantKnowledgeBasePermission:input_type -> vectorization.v1.GrantKnowledgeBasePermissionRequest
+	7,  // 26: vectorization.v1.KnowledgeBaseService.RevokeKnowledgeBasePermission:input_type -> vectorization.v1.RevokeKnowledgeBasePermissionRequest
+	8,  // 27: vectorization.v1.KnowledgeBaseService.ListKnowledgeBasePermissions:input_type -> vectorization.v1.ListKnowledgeBasePermissionsRequest
+	32, // 28: vectorization.v1.UserService.CreateUser:input_type -> vectorization.v1.CreateUserRequest
+	34, // 29: vectorization.v1.UserService.GetUser:input_type -> vectorization.v1.GetUserRequest
+	35, // 30: vectorization.v1.UserService.ListUsers:input_type -> vectorization.v1.ListUsersRequest
+	37, // 31: vectorization.v1.UserService.UpdateUser:input_type -> vectorization.v1.UpdateUserRequest
+	38, // 32: vectorization.v1.UserService.DeleteUser:input_type -> vectorization.v1.DeleteUserRequest
+	40, // 33: vectorization.v1.UserService.ListRoles:input_type -> vectorization.v1.ListRolesRequest
+	42, // 34: vectorization.v1.UserService.UpsertRole:input_type -> vectorization.v1.UpsertRoleRequest
+	44, // 35: vectorization.v1.UserService.DeleteRole:input_type -> vectorization.v1.DeleteRoleRequest
+	46, // 36: vectorization.v1.UserService.ListPermissions:input_type -> vectorization.v1.ListPermissionsRequest
+	22, // 37: vectorization.v1.AuthService.Register:output_type -> vectorization.v1.RegisterResponse
+	24, // 38: vectorization.v1.AuthService.Login:output_type -> vectorization.v1.LoginResponse
+	24, // 39: vectorization.v1.AuthService.Refresh:output_type -> vectorization.v1.LoginResponse
+	29, // 40: vectorization.v1.AuthService.Logout:output_type -> vectorization.v1.LogoutResponse
+	31, // 41: vectorization.v1.AuthService.Validate:output_type -> vectorization.v1.ValidateResponse
+	26, // 42: vectorization.v1.AuthService.ChangePassword:output_type -> vectorization.v1.ChangePasswordResponse
+	18, // 43: vectorization.v1.KnowledgeBaseService.CreateKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
+	18, // 44: vectorization.v1.KnowledgeBaseService.GetKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
+	19, // 45: vectorization.v1.KnowledgeBaseService.ListKnowledgeBases:output_type -> vectorization.v1.ListKnowledgeBasesResponse
+	18, // 46: vectorization.v1.KnowledgeBaseService.UpdateKnowledgeBase:output_type -> vectorization.v1.KnowledgeBaseResponse
+	20, // 47: vectorization.v1.KnowledgeBaseService.DeleteKnowledgeBase:output_type -> vectorization.v1.DeleteKnowledgeBaseResponse
+	15, // 48: vectorization.v1.KnowledgeBaseService.ResolveKnowledgeBase:output_type -> vectorization.v1.ResolveKnowledgeBaseResponse
+	9,  // 49: vectorization.v1.KnowledgeBaseService.GrantKnowledgeBasePermission:output_type -> vectorization.v1.KnowledgeBasePermissionResponse
+	20, // 50: vectorization.v1.KnowledgeBaseService.RevokeKnowledgeBasePermission:output_type -> vectorization.v1.DeleteKnowledgeBaseResponse
+	10, // 51: vectorization.v1.KnowledgeBaseService.ListKnowledgeBasePermissions:output_type -> vectorization.v1.ListKnowledgeBasePermissionsResponse
+	33, // 52: vectorization.v1.UserService.CreateUser:output_type -> vectorization.v1.UserResponse
+	33, // 53: vectorization.v1.UserService.GetUser:output_type -> vectorization.v1.UserResponse
+	36, // 54: vectorization.v1.UserService.ListUsers:output_type -> vectorization.v1.ListUsersResponse
+	33, // 55: vectorization.v1.UserService.UpdateUser:output_type -> vectorization.v1.UserResponse
+	39, // 56: vectorization.v1.UserService.DeleteUser:output_type -> vectorization.v1.DeleteUserResponse
+	41, // 57: vectorization.v1.UserService.ListRoles:output_type -> vectorization.v1.ListRolesResponse
+	43, // 58: vectorization.v1.UserService.UpsertRole:output_type -> vectorization.v1.RoleResponse
+	45, // 59: vectorization.v1.UserService.DeleteRole:output_type -> vectorization.v1.DeleteRoleResponse
+	47, // 60: vectorization.v1.UserService.ListPermissions:output_type -> vectorization.v1.ListPermissionsResponse
+	37, // [37:61] is the sub-list for method output_type
+	13, // [13:37] is the sub-list for method input_type
 	13, // [13:13] is the sub-list for extension type_name
 	13, // [13:13] is the sub-list for extension extendee
 	0,  // [0:13] is the sub-list for field type_name
@@ -2974,7 +3099,7 @@ func file_vectorization_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vectorization_v1_identity_proto_rawDesc), len(file_vectorization_v1_identity_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   46,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

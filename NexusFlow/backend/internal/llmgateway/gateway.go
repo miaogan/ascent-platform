@@ -124,6 +124,7 @@ func NewHandler(g *Gateway) http.Handler {
 	})
 	mux.HandleFunc("/v1/chat/completions", g.handleChat)
 	mux.HandleFunc("/v1/embeddings", g.handleEmbeddings)
+	mux.HandleFunc("/v1/models", g.handleModels)
 	mux.HandleFunc("/internal/guardrail/check", g.handleGuardrailCheck)
 	mux.Handle("/metrics", metrics.Handler())
 	return mux
@@ -155,6 +156,31 @@ func (g *Gateway) handleChat(w http.ResponseWriter, r *http.Request) {
 		body, _ = json.Marshal(payload)
 	}
 	g.forward(w, r, body, payload, estimate, key, stream)
+}
+
+// handleModels exposes the configured route aliases so clients (and the
+// gateway proxy) can discover what the router will accept.
+func (g *Gateway) handleModels(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	data := make([]map[string]any, 0, len(g.routes))
+	for _, state := range g.routes {
+		id := strings.TrimSpace(state.route.Model)
+		if id == "" {
+			id = state.route.Name
+		}
+		if id == "" {
+			continue
+		}
+		data = append(data, map[string]any{
+			"id":       id,
+			"object":   "model",
+			"owned_by": "nexusflow",
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
 
 func (g *Gateway) handleEmbeddings(w http.ResponseWriter, r *http.Request) {

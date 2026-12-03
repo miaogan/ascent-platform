@@ -1,0 +1,125 @@
+groups:
+  - name: nexusflow
+    rules:
+      - alert: NexusFlowTargetDown
+        expr: up{job=~"nexusflow-.*|code-learning|observability-.*|infra-.*"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "NexusFlow 采集目标不可达（{{ $labels.job }}）"
+          description: "{{ $labels.instance }} 已连续 5 分钟无法抓取。"
+
+      - alert: NexusFlowQueueBacklog
+        expr: sum(nexusflow_queue_length) > 50
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "NexusFlow 队列积压超过 50"
+          description: "当前总积压 {{ $value }}，检查 processing-worker 与上游解析速度。"
+
+      - alert: NexusFlowHTTPErrorRate
+        expr: |
+          sum(rate(nexusflow_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(nexusflow_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gateway 5xx 比例超过 5%"
+          description: "最近 10 分钟 5xx 占比 {{ $value | humanizePercentage }}。"
+
+      - alert: NexusFlowHTTPP95Latency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(nexusflow_http_request_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gateway P95 延迟超过 2s"
+          description: "当前 P95={{ $value }}s，检查下游 query/llm/sandbox。"
+
+      - alert: NexusFlowCapabilityErrorRate
+        expr: |
+          sum(rate(nexusflow_capability_calls_total{status="error"}[5m]))
+          /
+          clamp_min(sum(rate(nexusflow_capability_calls_total[5m])), 0.001)
+          > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "平台能力调用错误率超过 5%"
+          description: "最近 10 分钟能力调用错误率 {{ $value | humanizePercentage }}。"
+
+      - alert: CodeLearningHTTPErrorRate
+        expr: |
+          sum(rate(code_learning_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(code_learning_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "code_learning 5xx 比例超过 5%"
+          description: "最近 10 分钟 5xx 占比 {{ $value | humanizePercentage }}。"
+
+      - alert: PostgresConnectionsHigh
+        expr: pg_stat_database_numbackends{datname="nexusflow"} > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres 连接数超过 80"
+          description: "当前连接数 {{ $value }}，检查连接泄漏或 pgBouncer 配置。"
+
+      - alert: RedisMemoryHigh
+        expr: |
+          redis_memory_used_bytes
+          / clamp_min(redis_memory_max_bytes, 1)
+          > 0.85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis 内存使用超过 85%"
+          description: "当前使用率 {{ $value | humanizePercentage }}，检查大 key 或淘汰策略。"
+
+      - alert: RabbitMQQueueBacklog
+        expr: sum(rabbitmq_queue_messages) > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ 队列积压超过 100"
+          description: "当前消息数 {{ $value }}，检查 processing-worker 消费能力。"
+
+      - alert: MinIOCapacityLow
+        expr: |
+          minio_cluster_capacity_usable_free_bytes
+          / clamp_min(minio_cluster_capacity_usable_total_bytes, 1)
+          < 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MinIO 可用容量低于 10%"
+          description: "剩余比例 {{ $value | humanizePercentage }}。"
+
+      - alert: QdrantHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(rest_responses_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Qdrant P95 延迟超过 1s"
+          description: "当前 P95={{ $value }}s，检查 collection 大小与资源。"

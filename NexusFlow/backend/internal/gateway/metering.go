@@ -16,11 +16,22 @@ func (g *Gateway) usage(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "usage unavailable: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"usage":     usage,
 		"quota":     g.quota,
 		"remaining": g.quota.Remaining(usage),
-	})
+	}
+	// Attach the platform capability aggregate (tokens/latency/errors) for the
+	// requested window without changing the legacy storage/query fields.
+	if g.capabilityUsage != nil {
+		summary, capErr := g.capabilityUsage.Usage(ctx, capabilityFilter(c, p.TenantID))
+		if capErr != nil {
+			g.logger.Warn("capability usage unavailable", "error", capErr)
+		} else {
+			resp["capability"] = summary
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // allowUpload verifies the storage/file quota before bytes are accepted. A

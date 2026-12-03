@@ -7,13 +7,16 @@ import {
   getActiveKB,
   getCurrentUser,
   getMe,
-  getToken,
   grantKnowledgeBasePermission,
   hasPermission,
+  hasSession,
   isAnonymous,
+  isCookieSession,
   listKnowledgeBasePermissions,
   listKnowledgeBases,
   listWorkflowDefinitions,
+  logout,
+  probeCookieSession,
   revokeKnowledgeBasePermission,
   setActiveKB,
   updateKnowledgeBase,
@@ -26,6 +29,8 @@ import type {
 } from "../types";
 import { KB_ROLE_LABELS } from "../types";
 import { Button, Select, Spinner } from "./ui";
+import { ConfirmButton } from "./ui/ConfirmButton";
+import { Modal } from "./ui/Modal";
 
 type NavItem = { to: string; label: string; end?: boolean };
 
@@ -112,15 +117,31 @@ export default function Layout() {
   }, [kbID, currentRole, loadPermissions]);
 
   useEffect(() => {
-    if (!getToken() && !isAnonymous()) {
-      navigate("/login", { replace: true });
-      return;
-    }
-    setReady(true);
-    getMe()
-      .then(setMe)
-      .catch(() => setMe(null));
-    void loadKBs();
+    let alive = true;
+    const boot = async () => {
+      if (!hasSession() && !isAnonymous()) {
+        // Embedded mode: the browser may already hold the nf_at cookie even
+        // though there is no readable token. Probe once before sending the
+        // user to the standalone login page.
+        const ok = await probeCookieSession();
+        if (!alive) return;
+        if (!ok) {
+          navigate("/login", { replace: true });
+          return;
+        }
+      }
+      setReady(true);
+      getMe()
+        .then((me) => {
+          if (alive) setMe(me);
+        })
+        .catch(() => setMe(null));
+      void loadKBs();
+    };
+    void boot();
+    return () => {
+      alive = false;
+    };
   }, [navigate, loadKBs]);
 
   useEffect(() => {
@@ -157,7 +178,17 @@ export default function Layout() {
     ...(hasPermission("webhook:write") ? [{ to: "/webhooks", label: "Webhook" }] : []),
   ];
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      if (isCookieSession()) {
+        // Embedded mode: code_learning revokes the jti and clears nf_at/nf_rt.
+        await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+      } else {
+        await logout();
+      }
+    } catch {
+      /* Logout must stay idempotent even when upstream is unreachable. */
+    }
     clearAuth();
     navigate("/login", { replace: true });
   };
@@ -211,7 +242,6 @@ export default function Layout() {
 
   const handleDelete = async (kb: KnowledgeBase) => {
     if (busy) return;
-    if (!window.confirm(`确定删除知识库「${kb.name}」吗？其中已上传的文件不会自动删除。`)) return;
     setBusy(true);
     setKbError(null);
     try {
@@ -346,7 +376,7 @@ export default function Layout() {
           <div className="flex items-center gap-2">
             <span
               className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] ${
-                !anon && getToken()
+                !anon && hasSession()
                   ? "bg-emerald-500/10 text-emerald-300"
                   : me
                     ? "bg-sky-500/10 text-sky-300"
@@ -354,9 +384,9 @@ export default function Layout() {
               }`}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
-              {getToken() ? "已鉴权" : me ? "匿名访问" : "离线"}
+              {hasSession() ? "已鉴权" : me ? "匿名访问" : "离线"}
             </span>
-            {anon && !getToken() ? (
+            {anon && !hasSession() ? (
               <Button variant="ghost" className="px-2.5 py-1 text-[10px]" onClick={() => navigate("/login")}>
                 登录
               </Button>
@@ -380,25 +410,13 @@ export default function Layout() {
       </div>
 
       {managing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setManaging(false)}
+        <Modal
+          open
+          onClose={() => setManaging(false)}
+          title="知识库管理"
+          maxWidthClassName="max-w-lg"
+          panelClassName="max-h-[80vh]"
         >
-          <div
-            className="panel flex max-h-[80vh] w-full max-w-lg flex-col p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="panel-title">知识库管理</h3>
-              <button
-                type="button"
-                onClick={() => setManaging(false)}
-                className="rounded px-2 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200"
-              >
-                关闭
-              </button>
-            </div>
-
             <div className="mb-4 space-y-2 rounded-lg border border-white/5 bg-white/[0.02] p-3">
               <p className="text-[10px] uppercase tracking-wider text-slate-500">新建知识库</p>
               <input
@@ -540,14 +558,13 @@ export default function Layout() {
                               重命名
                             </Button>
                             {kb.id !== "default" && (
-                              <Button
-                                variant="danger"
+                              <ConfirmButton
+                                label="删除"
+                                confirmLabel="确认删除"
                                 className="px-2 py-1 text-[10px]"
                                 disabled={busy}
-                                onClick={() => void handleDelete(kb)}
-                              >
-                                删除
-                              </Button>
+                                onConfirm={() => void handleDelete(kb)}
+                              />
                             )}
                           </>
                         )}
@@ -623,8 +640,7 @@ export default function Layout() {
             )}
 
             {kbError && <p className="mt-3 text-xs text-rose-300">{kbError}</p>}
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

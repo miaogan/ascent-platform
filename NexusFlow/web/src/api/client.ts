@@ -55,13 +55,17 @@ import type {
   WorkflowRunState,
 } from "../types";
 
-const GATEWAY_BASE = import.meta.env.VITE_GATEWAY_URL ?? "/api";
-const WORKFLOW_BASE = import.meta.env.VITE_WORKFLOW_URL ?? "/wf";
-const TOKEN_KEY = "nexusflow_token";
-const REFRESH_KEY = "nexusflow_refresh_token";
-const USER_KEY = "nexusflow_user";
-const ANON_KEY = "nexusflow_anon";
-const KB_KEY = "nexusflow_kb";
+const GATEWAY_BASE = import.meta.env.VITE_GATEWAY_URL ?? "/admin/engine/api";
+const WORKFLOW_BASE = import.meta.env.VITE_WORKFLOW_URL ?? "/admin/engine/wf";
+// Prefix every key so the embedded console cannot collide with the
+// code_learning shell's same-origin storage.
+const STORAGE_PREFIX = "nf_admin_";
+const TOKEN_KEY = `${STORAGE_PREFIX}token`;
+const REFRESH_KEY = `${STORAGE_PREFIX}refresh_token`;
+const USER_KEY = `${STORAGE_PREFIX}user`;
+const ANON_KEY = `${STORAGE_PREFIX}anon`;
+const KB_KEY = `${STORAGE_PREFIX}kb`;
+const COOKIE_SESSION_KEY = `${STORAGE_PREFIX}cookie_session`;
 
 /** The knowledge base currently selected in the console (defaults to "default"). */
 export function getActiveKB(): string {
@@ -121,6 +125,8 @@ export function setAuth(res: LoginResponse) {
   localStorage.setItem(REFRESH_KEY, res.refresh_token);
   localStorage.setItem(USER_KEY, JSON.stringify(res.user));
   localStorage.removeItem(ANON_KEY);
+  localStorage.removeItem(COOKIE_SESSION_KEY);
+  mePermissions = null;
 }
 
 export function clearAuth() {
@@ -128,7 +134,37 @@ export function clearAuth() {
   localStorage.removeItem(REFRESH_KEY);
   localStorage.removeItem(USER_KEY);
   localStorage.removeItem(ANON_KEY);
+  localStorage.removeItem(COOKIE_SESSION_KEY);
+  mePermissions = null;
 }
+
+// When the console runs inside the code_learning shell, the browser holds an
+// HttpOnly nf_at cookie and there is no token in localStorage. The flag below
+// only records that we have verified such a session; the credential itself is
+// never readable by JavaScript.
+export function isCookieSession(): boolean {
+  return localStorage.getItem(COOKIE_SESSION_KEY) === "1";
+}
+
+export function hasSession(): boolean {
+  return Boolean(getToken()) || isCookieSession();
+}
+
+/** Probe the cookie session once on boot by calling /v1/me without a bearer. */
+export async function probeCookieSession(): Promise<boolean> {
+  if (getToken()) return true;
+  try {
+    const res = await fetch(`${GATEWAY_BASE}/v1/me`, { credentials: "same-origin" });
+    if (!res.ok) return false;
+    localStorage.setItem(COOKIE_SESSION_KEY, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Permissions resolved from /v1/me in cookie mode (the JWT is not readable).
+let mePermissions: string[] | null = null;
 
 export function setAnonymous(on: boolean) {
   if (on) localStorage.setItem(ANON_KEY, "1");
@@ -157,7 +193,7 @@ export function getClaims(): JwtClaims | null {
 }
 
 export function hasPermission(perm: string): boolean {
-  const perms = getClaims()?.permissions ?? [];
+  const perms = getClaims()?.permissions ?? mePermissions ?? [];
   return perms.includes("*") || perms.includes(perm);
 }
 
@@ -220,16 +256,39 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
+// refreshCookieSession asks the embedding shell to rotate nf_at/nf_rt. It only
+// runs in cookie mode: the refresh token is HttpOnly and managed by code_learning,
+// so the console cannot rotate it directly against the gateway.
+async function refreshCookieSession(): Promise<boolean> {
+  if (!isCookieSession()) return false;
+  try {
+    const res = await fetch("/api/auth/refresh", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      localStorage.removeItem(COOKIE_SESSION_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const send = () =>
     fetch(url, {
       ...init,
+      credentials: "same-origin",
       headers: new Headers({ ...authHeaders(), ...(init.headers as Record<string, string>) }),
     });
 
   let response = await send();
   if (response.status === 401 && !NO_REFRESH.some((p) => url.includes(p))) {
     if (await tryRefresh()) {
+      response = await send();
+    } else if (await refreshCookieSession()) {
       response = await send();
     }
   }
@@ -608,7 +667,9 @@ export async function executeSandbox(req: SandboxExecuteRequest): Promise<Sandbo
 }
 
 export async function getMe(): Promise<MeInfo> {
-  return request<MeInfo>(`${GATEWAY_BASE}/v1/me`);
+  const me = await request<MeInfo>(`${GATEWAY_BASE}/v1/me`);
+  mePermissions = me.permissions ?? [];
+  return me;
 }
 
 // ---------- Identity APIs ----------

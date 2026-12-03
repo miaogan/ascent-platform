@@ -14,15 +14,18 @@ const (
 
 // Built-in role names.
 const (
-	RoleAdmin  = "admin"
-	RoleEditor = "editor"
-	RoleViewer = "viewer"
+	RoleAdmin   = "admin"
+	RoleEditor  = "editor"
+	RoleViewer  = "viewer"
+	RoleStudent = "student"
 )
 
 var (
 	ErrUserNotFound     = errors.New("user not found")
 	ErrUserExists       = errors.New("user already exists")
 	ErrInvalidCreds     = errors.New("invalid username or password")
+	ErrOldPassword      = errors.New("old password is incorrect")
+	ErrWeakPassword     = errors.New("new password is too short")
 	ErrUserDisabled     = errors.New("user disabled")
 	ErrRoleNotFound     = errors.New("role not found")
 	ErrRoleExists       = errors.New("role already exists")
@@ -44,8 +47,12 @@ type User struct {
 	Roles        []string  `json:"roles"`
 	Departments  []string  `json:"departments"`
 	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	// PwdVersion is the password generation written into the JWT as "pwd_v".
+	// Changing it invalidates every previously issued token.
+	PwdVersion         int       `json:"pwd_version"`
+	MustChangePassword bool      `json:"must_change_password"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // Active reports whether the account may authenticate.
@@ -116,6 +123,18 @@ func BuiltinRoles() []Role {
 			},
 			Builtin:     true,
 			Description: "内容编辑者，可管理文件、任务并执行检索/沙箱/工作流",
+		},
+		{
+			Name: RoleStudent,
+			Permissions: []string{
+				"search:use", "kb:read", "usage:read",
+				// Upload is scoped to knowledge bases where the student holds
+				// kb:editor+ (their personal resume library); system libraries
+				// stay read-only because the kb role is viewer there.
+				"file:write",
+			},
+			Builtin:     true,
+			Description: "学员：检索 + 个人简历库上传，不含沙箱/工作流等系统级权限",
 		},
 		{
 			Name: RoleViewer,
