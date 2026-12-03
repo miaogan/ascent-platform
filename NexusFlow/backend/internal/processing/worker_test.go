@@ -117,6 +117,36 @@ func TestWorkerToleratesMarkdownPersistFailure(t *testing.T) {
 	}
 }
 
+func TestWorkerDuplicateAfterSuccessDoesNotRegressOrRepublish(t *testing.T) {
+	machine := state.NewMachine()
+	pub := &fakePublisher{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	worker := NewWorker(&mineru.MockClient{Markdown: "# md"}, machine, pub, logger,
+		10*time.Millisecond, 1, 1, "file.parsed", "task.dlq", "test")
+
+	ctx := context.Background()
+	if _, _, err := machine.Create(ctx, state.Task{
+		ID: "done", TenantID: "default", State: state.Completed,
+		Metadata: map[string]string{"file_type": "md"},
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	msg := queue.Message{
+		Topic: "file.uploaded", Key: "done",
+		Payload: []byte(`{"task_id":"done","tenant_id":"default","file_url":"x","file_type":"md"}`),
+	}
+	if err := worker.Handle(ctx, msg); err != nil {
+		t.Fatalf("duplicate completed task: %v", err)
+	}
+	task, ok, err := machine.Get(ctx, "done")
+	if err != nil || !ok || task.State != state.Completed {
+		t.Fatalf("completed task regressed: ok=%v state=%v err=%v", ok, task.State, err)
+	}
+	if len(pub.messages) != 0 {
+		t.Fatalf("duplicate re-published parsed event: %+v", pub.messages)
+	}
+}
+
 type failingObjects struct{}
 
 func (*failingObjects) Put(context.Context, string, io.Reader, int64, string) error {

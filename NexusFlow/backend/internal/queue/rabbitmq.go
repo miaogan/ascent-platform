@@ -127,7 +127,7 @@ func (r *RabbitMQ) Subscribe(topic string, handler Handler) {
 				headers := cloneHeaders(delivery.Headers)
 				headers["x-error"] = err.Error()
 
-				if retries >= maxDeliveryRetries {
+				if shouldDeadLetter(retries) {
 					// Poison message: dead-letter instead of requeueing forever.
 					r.logger.Error("message exceeded retries, dead-lettering",
 						"topic", topic, "error", err, "retries", retries)
@@ -150,6 +150,10 @@ func (r *RabbitMQ) Subscribe(topic string, handler Handler) {
 			}
 		}
 	}()
+}
+
+func shouldDeadLetter(retries int) bool {
+	return retries >= maxDeliveryRetries
 }
 
 func (r *RabbitMQ) publishOn(ch *amqp.Channel, topic string, pub amqp.Publishing) error {
