@@ -1,0 +1,108 @@
+{
+  "started_at": "2026-11-09T18:00:36",
+  "duration_min": 2.7,
+  "base": "http://127.0.0.1:8770",
+  "persona_id": "(全局激活)",
+  "rounds": 2,
+  "errors": [
+    "/tts/speak 0: {'error': 'timed out'}",
+    "/tts/speak 0: {'error': 'timed out'}"
+  ],
+  "error_count": 2,
+  "chat": {
+    "ok": 2,
+    "p50_ms": 1774.6,
+    "p95_ms": 8946.8,
+    "max_ms": 8946.8
+  },
+  "tts": {
+    "ok": 0,
+    "with_audio": 0,
+    "p50_ms": 0.0,
+    "p95_ms": 0.0,
+    "max_ms": 0.0,
+    "head_mean_ms": null,
+    "tail_mean_ms": null,
+    "accumulation_ms": null
+  },
+  "health": {
+    "samples": 26,
+    "uptime_first_s": 13,
+    "uptime_last_s": 166,
+    "uptime_monotonic": true,
+    "drive_sources": [
+      "idle",
+      "tts"
+    ],
+    "tts_last": {
+      "engine": "CosyVoiceTTS(零样本, 韵律=rate only)",
+      "will_speak": true,
+      "loaded": true,
+      "reason": "会出声"
+    }
+  },
+  "vram": {
+    "ok": true,
+    "total_mb": 8188,
+    "peak_mb": 5180,
+    "avg_mb": 2814.9,
+    "samples": 26
+  },
+  "ws": {
+    "available": true,
+    "connects": 1,
+    "hello": {
+      "type": "hello",
+      "rate_hz": 50,
+      "sample_rate": 48000,
+      "viseme": true,
+      "viseme_keys": [
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ],
+      "a2d": true
+    },
+    "frames": 7723,
+    "span_s": 159.5,
+    "frame_hz": 48.4,
+    "gap_p50_ms": 15.9,
+    "gap_p95_ms": 32.5,
+    "gap_max_ms": 1684.8,
+    "started": 0,
+    "say": 3,
+    "say_durations_ms": [
+      3166,
+      1835,
+      17511
+    ],
+    "errors": [],
+    "error_count": 0
+  },
+  "rounds_detail": [
+    {
+      "at": 1794218436.049907,
+      "text": "用一句话介绍你自己。",
+      "chat_status": 200,
+      "chat_ms": 1774.6,
+      "chat_reply_chars": 18,
+      "tts_status": 0,
+      "tts_ms": 60028.5,
+      "tts_has_audio": false,
+      "tts_duration_ms": null
+    },
+    {
+      "at": 1794218509.8541005,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": 200,
+      "chat_ms": 8946.8,
+      "chat_reply_chars": 104,
+      "tts_status": 0,
+      "tts_ms": 60016.9,
+      "tts_has_audio": false,
+      "tts_duration_ms": null
+    }
+  ]
+}

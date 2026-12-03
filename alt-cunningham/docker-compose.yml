@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ldt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ldt
+      POSTGRES_PASSWORD: ldt_dev_password
+      POSTGRES_DB: ldt
+      TZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - ldt_pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ldt -d ldt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  ldt_pgdata:
+    driver: local

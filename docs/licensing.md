@@ -47,3 +47,10 @@ software license.
 The public snapshot does not include user résumés, uploaded customer documents,
 internal prompts, internal task records, production deployment keys, or private
 architecture material.
+
+The `alt-cunningham/` import excludes third-party character models and textures,
+VRM samples, person portraits, voice references, persona records, recordings,
+screenshots, generated media, and model weights. Source-code references or sample
+configuration names do not grant rights to those assets. See
+[Import provenance](../alt-cunningham/docs/import-provenance.md) and the project
+[README](../alt-cunningham/README.md) for the local-only boundary.

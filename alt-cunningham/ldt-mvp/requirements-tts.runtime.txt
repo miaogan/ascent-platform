@@ -1,0 +1,145 @@
+# TTS 运行时环境快照（精确版本，用于复现）
+#
+# 这是什么
+# --------
+# 2026-11-17 在一台 Windows 11 + RTX 4070 Laptop(8GB) 上**实测跑通
+# Kokoro-82M-v1.1-zh 零素材中文合成**的那套依赖的完整快照（104 个包，含传递依赖）。
+#
+# 与同目录 requirements-tts.txt 的分工：
+#   requirements-tts.txt         宽松清单，给人看"需要装哪些东西"，版本是 >=
+#   requirements-tts.runtime.txt 本文件，精确快照，用来复现"当时到底装了什么"
+#
+# 实测环境
+# --------
+#   Python    3.11.16（uv 管理；系统 Python 3.13 无 torch，不能用作 TTS 环境）
+#   torch     2.6.0+cu124
+#   kokoro    0.9.4        misaki 0.9.4 (+ jieba / pypinyin 走中文 G2P)
+#   spacy     3.8.18       + en_core_web_sm 3.8.0（英文 G2P，缺了英文会被丢掉）
+#   模型      hexgrad/Kokoro-82M-v1.1-zh（约 372MB，75 个音色）
+#   实测      KPipeline 加载 11s，冷启动共 56s（含 jieba 词典 + 预热）
+#             稳态 0.10~0.13s 出 3.3s 音频（约 30 倍实时），输出 24kHz 单声道
+#
+# 两个本地轮子
+# ------------
+# 下面两行写的是**版本约束形式**，不是 uv freeze 原始输出里的本地 file URL
+# 绝对路径——绝对路径到了别人机器上必然失效。实际安装由
+# scripts/setup_tts_env.bat 用 `--find-links outputs/_cache/wheels` 从本地轮子装：
+#   torch-2.6.0+cu124-cp311-cp311-win_amd64.whl        （2.36GB）
+#   en_core_web_sm-3.8.0-py3-none-any.whl              （12.8MB，spacy 模型）
+# PyPI 上的 torch 在 Windows 是 CPU 版且不带 +cu124 本地版本号，装上了也是
+# CPU 跑而不自知，所以必须走本地轮子。
+#
+# 与 GPU 环境的关系
+# -----------------
+# 本环境与 .venv-gpu 共用同一份 torch 轮子缓存，但**是两个独立 venv**：
+# Wav2Lip 需要 cv2/librosa，Kokoro 不需要；混在一起会让两边的排障互相牵连。
+#
+# ============================================================================
+# 以下为 uv pip freeze 精确输出（已把两处 file:// 绝对路径改为版本约束）
+# ============================================================================
+
+Using Python 3.11.16 environment at: .venv-tts
+addict==2.4.0
+annotated-doc==0.0.6
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+babel==2.18.0
+blis==1.3.4
+catalogue==2.0.10
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.1
+cloudpathlib==0.26.0
+cloudpickle==3.1.2
+cn2an==0.5.24
+colorama==0.4.6
+confection==1.3.4
+csvw==4.2.0
+curated-tokenizers==0.0.10
+curated-transformers==0.1.1
+cymem==2.0.16
+dlinfo==2.0.0
+docopt==0.6.2
+en-core-web-sm==3.8.0
+espeakng-loader==0.2.4
+filelock==4.2.10
+fsspec==2026.9.0
+h11==0.16.0
+hf-transfer==0.1.9
+hf-xet==1.8.0
+httpcore==1.0.9
+httpcore2==2.16.2
+httpx==0.28.1
+httpx2==2.16.2
+huggingface-hub==2.4.0
+idna==3.20
+isodate==0.7.2
+jieba==0.42.1
+jinja2==3.1.6
+joblib==1.6.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kokoro==0.9.4
+language-tags==1.3.2
+loguru==0.8.0
+markdown-it-py==4.3.0
+markupsafe==3.0.4
+mdurl==0.1.2
+misaki==0.9.4
+mpmath==1.3.0
+murmurhash==1.0.16
+networkx==3.6.1
+num2words==0.5.14
+numpy==2.4.6
+ordered-set==4.1.0
+packaging==26.3
+phonemizer-fork==3.3.2
+preshed==3.0.15
+proces==0.1.7
+pycparser==3.12
+pydantic==2.14.3
+pydantic-core==2.50.4
+pygments==2.21.0
+pyparsing==3.3.3
+pypinyin==0.55.0
+pypinyin-dict==0.9.0
+python-dateutil==4.0.0
+pyyaml==6.0.3
+rdflib==7.6.0
+referencing==0.37.0
+regex==2026.11.15
+requests==2.34.2
+rfc3986==1.5.0
+rich==15.0.0
+rpds-py==2026.9.1
+safetensors==0.8.0
+segments==2.4.0
+setuptools==84.2.1
+shellingham==1.5.4
+smart-open==9.0.4
+soundfile==0.14.0
+spacy==3.8.18
+spacy-curated-transformers==0.3.1
+spacy-legacy==3.0.12
+spacy-loggers==1.0.5
+srsly==2.5.6
+sympy==1.13.1
+termcolor==3.3.0
+thinc==8.3.14
+tokenizers==0.23.3
+torch==2.6.0+cu124
+tqdm==4.70.1
+transformers==5.23.0
+truststore==0.10.5
+typer==0.29.1
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+uritemplate==4.2.0
+urllib3==2.8.0
+wasabi==1.1.3
+weasel==1.0.1
+win32-setctime==1.2.1
+wrapt==2.5.2

@@ -1,0 +1,54 @@
+# 零素材 TTS 可选依赖（Kokoro-82M）
+#
+# 与 requirements.txt 分开的原因：requirements.txt 刻意"零重依赖"，让没有
+# CUDA / 只想跑逻辑层的人装上就跑测试。本文件是"要真出声"的那批，torch 约 2.5GB。
+#
+# 与 requirements-cosyvoice.txt 的关系
+# ------------------------------------
+# 两条平行的音色路线，装一套就够：
+#   requirements-cosyvoice.txt  零样本克隆：**需要本人参考音 + 逐字稿**（音色像你）
+#   requirements-tts.txt        零素材：模型自带预置音色，**不要任何本人录音**
+# 想同时保留两套就建两个 venv，别装一起——CosyVoice 钉 Python 3.10 + cu121，
+# 本文件钉 3.11 + cu124，混装必然打起来。
+#
+# 为什么必须独立 venv
+# ------------------
+# 主 API 服务跑系统 Python 3.13（无 torch）。装 torch 进去会拖几个 G 进来并搅乱
+# 整套测试基线，所以神经 TTS 一律走「独立 venv + 独立进程 + HTTP」：
+#   scripts/serve_kokoro.py 起服务，主进程用 urllib 调 /audio/speech（OpenAI 兼容）。
+#
+# 用法（Windows，一键）
+#     scripts\setup_tts_env.bat
+# 手动装：
+#     uv venv --python 3.11 .venv-tts
+#     uv pip install --python .venv-tts\Scripts\python.exe -r requirements-tts.txt \
+#         --find-links outputs/_cache/wheels
+#
+# 装完验收（两件事都要）
+#     .venv-tts\Scripts\python.exe scripts\serve_kokoro.py --port 9881 --warm
+#     curl http://127.0.0.1:9881/health     # 期望 voices=75、english=true
+# 冷启动约 56 秒（模型加载 11s + jieba 词典 + 预热），别在 30 秒时判定失败。
+
+# ---- 核心 ------------------------------------------------------------------
+# 2.6.0+cu124 必须从本地轮子装：PyPI 的 Windows torch 是 CPU 版且不带 +cu124
+# 本地版本号，装上了会静默用 CPU 跑而不自知。
+#   torch-2.6.0+cu124-cp311-cp311-win_amd64.whl（2.36GB，放 outputs/_cache/wheels/）
+torch==2.6.0+cu124
+
+# 中文 TTS。kokoro 负责声学模型，misaki[zh] 负责中文字→音素（拉 jieba + pypinyin）。
+# 版本必须 >= 0.9.4：早期版本不支持 v1.1-zh 的 repo_id 参数。
+kokoro>=0.9.4
+misaki[zh]>=0.9.4
+
+# ---- 英文 G2P（不装英文会被整段丢掉）----------------------------------------
+# 中文管道处理中英混排里的英文词需要 en_callable，为空时 KPipeline 只打一行
+# warning 就把英文词删掉：实测 43 字符英文只出 0.5 秒音频（正常 3 秒+）。
+#
+# ⚠ 别依赖 misaki 内部的 spacy.cli.download() —— 它在 uv venv 里会报
+#   "No virtual environment found" 且错误在子进程里，极难定位。手动装：
+#     curl -sL -o outputs/_cache/wheels/en_core_web_sm-3.8.0-py3-none-any.whl \
+#       "https://ghproxy.net/https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+# 装本地轮子而不是 pip install en_core_web_sm（后者在 PyPI 上没有这个包名）：
+#     uv pip install --python .venv-tts\Scripts\python.exe \
+#         outputs\_cache\wheels\en_core_web_sm-3.8.0-py3-none-any.whl
+# 精确版本见 requirements-tts.runtime.txt。

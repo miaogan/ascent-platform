@@ -1,0 +1,60 @@
+# GPU / 音视频可选依赖
+#
+# 与 requirements.txt 分开的原因：requirements.txt 刻意保持"零重依赖"，
+# 让没有 CUDA / 没有摄像头 / 只想跑逻辑层的人也能装上就跑测试。
+# 本文件是"要真跑模型"时才装的那批，体积大（torch 约 2.5GB）。
+#
+# 用法（建议在虚拟环境里装，不要污染系统 Python）：
+#     python -m venv .venv && .venv\Scripts\pip install -r requirements-gpu.txt
+#
+# 已验证组合（2026-11-09 实测，CosyVoice3 真出声）：
+#     Windows 11 + Python 3.10.22 + torch 2.3.1+cu121 + RTX 4070 Laptop 8GB
+#     环境：由操作者创建的独立虚拟环境
+#     换机器时用 LDT_PYTHON 指定目标解释器。
+#
+# 为什么钉 3.10 + cu121：CosyVoice 官方要求 Python 3.10、torch 2.3.x；
+# 系统 Python 3.13 没有对应的 cu121 wheel，装上去会静默变成 +cpu 版。
+# 装完必须自检（打印解释器、torch、CUDA、依赖、权重路径）：
+#     python scripts/check_torch_env.py
+# 退出码 0 才算这个环境可用；别只看 pip 是否 "Successfully installed"。
+torch==2.3.1
+torchaudio==2.3.1
+--index-url https://download.pytorch.org/whl/cu121
+
+# ---- 图像 / 视频 -----------------------------------------------------------
+# headless 版足够（本项目不弹窗），比 opencv-python 小
+opencv-python-headless>=4.9
+
+# 换脸（MIRROR / DUET）+ CosyVoice 的说话人向量
+# 必须是 -gpu 版：CPU 版能跑，但日志会刷 CUDAExecutionProvider 不可用，向量仍在 CPU 上算。
+# 1.18.0 对应 CUDA 12.x / cuDNN 8，与本机 torch 2.3.1+cu121 配套（已实测）。
+onnxruntime-gpu==1.18.0
+insightface>=0.7.3          # 人脸检测 / 106 点对齐；需要 buffalo_l 权重
+
+# ---- 音频 IO ---------------------------------------------------------------
+sounddevice>=0.4.6          # 麦克风采集 + 虚拟声卡输出
+
+# ---- 虚拟摄像头（推流到 OBS）----------------------------------------------
+pyvirtualcam>=0.10          # 需要 OBS 已安装并启动过一次
+
+# ---- ASR -------------------------------------------------------------------
+faster-whisper>=1.0         # CTranslate2 版，不需要 torch
+# 8GB 显存建议用 int8_float16 量化（2.8GB → 1.0GB），
+# 否则 AVATAR 链路（Wav2Lip + CosyVoice + Whisper）会挤爆显存
+
+# ---- TTS（本地零样本克隆）-------------------------------------------------
+# CosyVoice2 需按其官方 README 装（matcha-tts / transformers / 等），
+# 且要额外下载 ~2GB 权重到 models/tts/CosyVoice2-0.5B
+
+# ---- 变声（RVC）------------------------------------------------------------
+# rvc-python    # 需自行按其 README 装 torch/torchaudio（CUDA 版）
+
+# ---- 声音克隆 / 口型驱动的特征提取 -----------------------------------------
+librosa>=0.10               # Wav2Lip 的 mel 提取依赖它
+
+# ---- 唱歌（SVC / SVS）-----------------------------------------------------
+# rvc-python        → svc_rvc_sing（需训练好的 self_sing.pth）
+# fish-speech       → svs_fishspeech（零训练，需 30s 参考音）
+
+# ---- 测试（新版 starlette 的 TestClient 依赖 httpx2，不是 httpx）----------
+httpx2

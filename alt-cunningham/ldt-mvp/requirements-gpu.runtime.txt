@@ -1,0 +1,99 @@
+# GPU 运行时环境快照（精确版本，用于复现）
+#
+# 这是什么
+# --------
+# 2026-11-16 在一台 Windows 11 + RTX 4070 Laptop(8GB) 上**实测跑通 Wav2Lip GPU
+# 口型推理**的那套依赖的完整快照（44 个包，含传递依赖）。
+#
+# 与同目录 requirements-gpu.txt 的分工：
+#   requirements-gpu.txt        宽松清单，给人看"需要装哪些东西"，版本是 >=
+#   requirements-gpu.runtime.txt 本文件，精确快照，用来复现"当时到底装了什么"
+# 平时装环境看前者；要复现/排障、或怀疑"版本不一样导致结果不一样"时看本文件。
+#
+# 实测环境
+# --------
+#   Python    3.11.16（uv 管理；系统 Python 3.13 无 torch，不能用作 GPU 环境）
+#   torch     2.6.0+cu124   （编译时 CUDA 12.4）
+#   GPU       NVIDIA GeForce RTX 4070 Laptop, 8188 MiB, sm_89, 驱动 610.74
+#   实测性能  稳态 8.1ms/帧（中位 7.8、P95 9.4），显存峰值 2326 MiB
+#             → 30fps 实时只需 33.3ms/帧，余量约 4 倍
+#
+# 安装方式（两步，因为 torch 系要走 PyTorch 专用源，PyPI 上的 Windows 轮子是 CPU 版）
+# --------
+#   # 1) 虚拟环境
+#   uv venv --python 3.11 .venv-gpu
+#
+#   # 2) torch 系（务必带 +cu124；不带的话 import torch 成功但 cuda 不可用）
+#   uv pip install --python .venv-gpu/Scripts/python.exe \
+#       torch==2.6.0+cu124 torchvision==0.21.0+cu124 \
+#       --index-url https://download.pytorch.org/whl/cu124
+#
+#   # 3) 其余
+#   uv pip install --python .venv-gpu/Scripts/python.exe -r requirements-gpu.runtime.txt
+#
+#   一键脚本：scripts/setup_gpu_env.bat（Windows）/ scripts/setup_gpu_env.sh
+#
+# 装完必须自检，别只看 pip 是否 Successfully installed：
+#   .venv-gpu/Scripts/python.exe scripts/check_gpu_env.py --load-weights
+#   退出码 0 且出现"352 个张量与网络完全匹配"才算可用。
+#
+# 注意
+# ----
+# * numpy 钉 1.26.4：opencv 5.x 会反向要求 numpy>=2，而本项目的 cosyvoice 链
+#   要求 numpy<2，两者必须一起钉住，否则谁后装谁赢。
+# * 本文件不含 torch/torchvision 之外的重依赖（CosyVoice、faster-whisper 等）。
+#   AVATAR 口型链路只需要这些；要跑 TTS/ASR 另见 requirements-cosyvoice.txt。
+# * 传递依赖（llvmlite/numba/soxr 等）也一并钉死。如果换 Python 小版本发现某个
+#   包没有对应轮子，删掉那一行让它自己解析即可——它们不是崩不崩的关键。
+
+# ---- torch 系（从 PyTorch 源装，见上面第 2 步）----
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+
+# ---- 推理直接依赖 ----
+numpy==1.26.4
+opencv-python==4.10.0.84
+librosa==0.10.2.post1
+scipy==1.17.1
+pyyaml==6.0.3
+
+# ---- 测试 ----
+pytest==9.2.0
+
+# ---- 传递依赖（自动带入，钉死以便复现）----
+audioread==3.1.0
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+cloudpickle==3.1.2
+colorama==0.4.6
+decorator==5.3.1
+filelock==4.2.10
+fsspec==2026.9.0
+idna==3.20
+iniconfig==2.3.1
+jinja2==3.1.6
+joblib==1.6.0
+lazy-loader==0.6
+llvmlite==0.50.0
+markupsafe==3.0.4
+mpmath==1.3.0
+msgpack==1.2.4
+narwhals==2.28.0
+networkx==3.6.1
+numba==0.68.1
+packaging==26.3
+pillow==13.0.0
+platformdirs==4.14.5
+pluggy==1.7.0
+pooch==1.9.0
+pycparser==3.12
+pygments==2.21.0
+requests==2.34.2
+scikit-learn==1.9.1
+soundfile==0.14.0
+soxr==1.1.0
+sympy==1.13.1
+threadpoolctl==3.8.0
+typing-extensions==4.16.0
+urllib3==2.8.0

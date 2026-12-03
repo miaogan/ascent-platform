@@ -1,0 +1,126 @@
+{
+  "started_at": "2026-11-09T18:28:02",
+  "duration_min": 1.2,
+  "base": "http://127.0.0.1:8775",
+  "persona_id": "(全局激活)",
+  "rounds": 3,
+  "skip_chat": true,
+  "cold_start_ms": 4542.0,
+  "errors": [],
+  "error_count": 0,
+  "chat": {
+    "ok": 0,
+    "p50_ms": 0.0,
+    "p95_ms": 0.0,
+    "max_ms": 0.0
+  },
+  "tts": {
+    "ok": 3,
+    "with_audio": 3,
+    "p50_ms": 8656.5,
+    "p95_ms": 31052.5,
+    "max_ms": 31052.5,
+    "head_mean_ms": null,
+    "tail_mean_ms": null,
+    "accumulation_ms": null,
+    "rtf_p50": 4.0,
+    "rtf_max": 11.42
+  },
+  "health": {
+    "samples": 14,
+    "uptime_first_s": 498,
+    "uptime_last_s": 564,
+    "uptime_monotonic": true,
+    "drive_sources": [
+      "idle",
+      "tts"
+    ],
+    "tts_last": {
+      "engine": "CosyVoiceTTS(零样本, 韵律=rate only)",
+      "will_speak": true,
+      "loaded": true,
+      "reason": "会出声"
+    }
+  },
+  "vram": {
+    "ok": true,
+    "total_mb": 8188,
+    "peak_mb": 5816,
+    "avg_mb": 4574,
+    "samples": 14
+  },
+  "ws": {
+    "available": true,
+    "connects": 1,
+    "hello": {
+      "type": "hello",
+      "rate_hz": 50,
+      "sample_rate": 48000,
+      "viseme": true,
+      "viseme_keys": [
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ],
+      "a2d": true
+    },
+    "frames": 3724,
+    "span_s": 74.8,
+    "frame_hz": 49.8,
+    "gap_p50_ms": 15.8,
+    "gap_p95_ms": 32.1,
+    "gap_max_ms": 197.6,
+    "started": 0,
+    "say": 3,
+    "say_durations_ms": [
+      1885,
+      2220,
+      2718
+    ],
+    "errors": [],
+    "error_count": 0
+  },
+  "rounds_detail": [
+    {
+      "at": 1794220082.8754494,
+      "text": "用一句话介绍你自己。",
+      "chat_status": null,
+      "chat_ms": null,
+      "chat_reply_chars": null,
+      "idle_wait_ms": 24.4,
+      "tts_status": 200,
+      "tts_ms": 7622.7,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1885,
+      "tts_rtf": 4.04
+    },
+    {
+      "at": 1794220096.53694,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": null,
+      "chat_ms": null,
+      "chat_reply_chars": null,
+      "idle_wait_ms": 54.3,
+      "tts_status": 200,
+      "tts_ms": 8656.5,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2220,
+      "tts_rtf": 3.9
+    },
+    {
+      "at": 1794220111.2525358,
+      "text": "今天想唱首歌，你推荐哪首？",
+      "chat_status": null,
+      "chat_ms": null,
+      "chat_reply_chars": null,
+      "idle_wait_ms": 57.0,
+      "tts_status": 200,
+      "tts_ms": 31052.5,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2718,
+      "tts_rtf": 11.42
+    }
+  ]
+}

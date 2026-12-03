@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LDT-MVP 数字人</title>
+    <!-- importmap：把 vendor 的裸模块名映射到本地文件（three / @pixiv/three-vrm / addons）。
+         VRM 页动态 import 这些 ES module，裸名必须在这里登记才能解析。 -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three.module.js",
+        "@pixiv/three-vrm": "/vendor/three-vrm.module.js",
+        "three/addons/": "/vendor/addons/"
+      }
+    }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

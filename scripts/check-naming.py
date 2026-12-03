@@ -13,11 +13,20 @@ ROOT = PurePosixPath(".")
 
 # Product roots are compatibility paths: imports, build contexts, and preserved
 # history reference them directly.
-PRODUCT_ROOTS = {"code_learning", "NexusFlow"}
+PRODUCT_ROOTS = {"code_learning", "NexusFlow", "alt-cunningham"}
 
 # Files in these trees are documentation, resources, or offline fixture content.
 CONTENT_ROOTS = {"docs", "assets", "audio"}
 CONVENTIONAL_CONTENT_NAMES = {"README.md"}
+SOURCE_SUFFIXES = {
+    ".css",
+    ".go",
+    ".js",
+    ".jsx",
+    ".py",
+    ".ts",
+    ".tsx",
+}
 
 SAFE_DIRECTORY = re.compile(r"^[a-z0-9._-]+$")
 SAFE_CONTENT_FILE = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z0-9]+$")
@@ -63,7 +72,10 @@ def main() -> int:
                 failures.append(f"nonconforming directory segment '{directory}': {relative}")
                 break
 
-        if CONTENT_ROOTS.intersection(parts[:-1]):
+        if (
+            CONTENT_ROOTS.intersection(parts[:-1])
+            and path.suffix.lower() not in SOURCE_SUFFIXES
+        ):
             name = parts[-1]
             if name not in CONVENTIONAL_CONTENT_NAMES and not SAFE_CONTENT_FILE.fullmatch(name):
                 failures.append(f"nonconforming content filename '{name}': {relative}")

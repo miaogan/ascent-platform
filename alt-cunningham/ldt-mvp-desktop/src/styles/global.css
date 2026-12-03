@@ -1,0 +1,582 @@
+/* ==========================================================
+   LDT 数字人 · React 应用中心全局样式
+   深色主题 · 左侧导航 + 右侧内容
+   ========================================================== */
+
+:root {
+  --bg-0: #0a0a12;
+  --bg-1: #12121f;
+  --bg-2: #1a1a2e;
+  --bg-3: #22223a;
+  --fg-0: #f5f5ff;
+  --fg-1: #b0b0c8;
+  --fg-2: #7a7a90;
+  --accent: #8a5cf6;
+  --accent-soft: rgba(138, 92, 246, 0.15);
+  --ok: #4ade80;
+  --err: #f87171;
+  --warn: #fbbf24;
+  --border: #2a2a3e;
+  --sidebar-w: 220px;
+
+  /* 别名兜底：这些名字既有页面（VoiceModelPage/AscendPage 等）已在用，
+     但此前从未声明 → var() 在计算值阶段失效（底色透明、文案落到继承色）。
+     只做别名，不改本体色值；新代码优先直接使用 --bg-2/--border/--fg-2/--err。 */
+  --panel: var(--bg-2);
+  --line: var(--border);
+  --dim: var(--fg-2);
+  --bad: var(--err);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-0);
+  color: var(--fg-0);
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  overflow: hidden;
+}
+
+/* ---------- 布局骨架 ---------- */
+.app-layout {
+  display: flex;
+  height: 100vh;
+}
+
+.sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--bg-1);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.sidebar-header {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-header h1 {
+  font-size: 15px;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.conn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fg-2);
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+}
+
+.conn-badge .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--warn);
+}
+
+.conn-badge.online .dot { background: var(--ok); }
+.conn-badge.offline .dot { background: var(--err); }
+
+.sidebar-nav {
+  flex: 1;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.nav-group-label {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-2);
+  opacity: 0.7;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--fg-1);
+  text-decoration: none;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.nav-item:hover {
+  background: var(--bg-2);
+  color: var(--fg-0);
+}
+
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.nav-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--fg-2);
+}
+
+.main-content {
+  flex: 1;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* ---------- 通用组件 ---------- */
+.page-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.page-header .sub {
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+/* 小标签：来源 / 授权 / AI 生成等标记 */
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg-2);
+}
+
+.page-body {
+  padding: 24px;
+}
+
+.card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+
+.card h3 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--fg-2);
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+
+.btn {
+  background: var(--bg-2);
+  color: var(--fg-0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn.primary:hover {
+  background: #7c4de8;
+}
+
+.btn.danger {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+/* ---------- 取消训练：内联破坏性按钮（比 .btn.danger 更含蓄） ---------- */
+.btn.danger-soft {
+  height: 26px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 8px;
+  color: var(--err);
+  background: rgba(248, 113, 113, 0.07);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn.danger-soft:hover {
+  background: rgba(248, 113, 113, 0.16);
+  border-color: var(--err);
+}
+
+.btn.danger-soft:active {
+  background: rgba(248, 113, 113, 0.24);
+}
+
+.btn.danger-soft:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn.danger-soft:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: rgba(248, 113, 113, 0.07);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+/* 按钮内小转圈（复用下方 @keyframes sp） */
+.spin-sm {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: sp 1s linear infinite;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.input, .select, .textarea {
+  background: var(--bg-2);
+  color: var(--fg-0);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+}
+
+.input:focus, .select:focus, .textarea:focus {
+  border-color: var(--accent);
+}
+/* 键盘聚焦必须看得见。原来这里写 outline:none，鼠标点着没影响，
+   但 Tab 键走表单时完全没有焦点指示——用户不知道光标在哪。
+   用 :focus-visible 只在键盘操作时显示，鼠标点击不会出现难看的双边框。 */
+.input:focus-visible, .select:focus-visible, .textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+
+/* ---------- 弹窗：遮罩 + 居中卡片 + 表单行 ---------- */
+/* 之前 AscendPage 的 4 个写操作弹窗直接用了 .modal-mask/.modal/.fld，
+   但 CSS 里一条定义都没有 → 弹窗按页面流渲染，不覆盖、不压暗、不居中。 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+  overflow-y: auto;
+}
+
+.modal {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  width: 420px;
+  max-width: 92vw;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
+.modal h3 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.fld label {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  color: var(--fg-2);
+}
+
+.badge.ok { color: var(--ok); border-color: var(--ok); }
+.badge.warn { color: var(--warn); border-color: var(--warn); }
+.badge.err { color: var(--err); border-color: var(--err); }
+
+/* ---------- 已取消：中性状态条（取消不是庆祝，故不用 --ok 绿） ---------- */
+.cancel-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: rgba(122, 122, 144, 0.10);
+  color: var(--fg-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  animation: strip-in 0.15s ease-out;
+}
+
+@keyframes strip-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Live2D 加载动画 ---------- */
+@keyframes sp { to { transform: rotate(360deg) } }
+
+/* ---------- 消息气泡 ---------- */
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-input-area {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.msg {
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.msg.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.msg.ai {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.msg.sys {
+  align-self: center;
+  max-width: 100%;
+}
+
+.msg .who {
+  font-size: 11px;
+  color: var(--fg-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.msg .bd {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.msg.user .bd {
+  background: var(--accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.msg.ai .bd {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.msg.sys .bd {
+  background: transparent;
+  color: var(--fg-2);
+  font-size: 11px;
+  padding: 4px;
+}
+
+/* ---------- 工具类 ---------- */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.gap-2 { gap: 8px; }
+.gap-4 { gap: 16px; }
+.mt-2 { margin-top: 8px; }
+.mt-4 { margin-top: 16px; }
+.mb-2 { margin-bottom: 8px; }
+.mb-4 { margin-bottom: 16px; }
+.text-sm { font-size: 12px; }
+.text-dim { color: var(--fg-2); }
+.text-ok { color: var(--ok); }
+.text-err { color: var(--err); }
+.text-warn { color: var(--warn); }
+.w-full { width: 100%; }
+
+/* ---------- 滚动条 ---------- */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--fg-2); }
+
+/* ---------- Toast（右上浮动提示，全站唯一实现见 components/Toast.tsx） ---------- */
+/* 容器只负责定位/堆叠，pointer-events: none 让空白区不挡页面点击；
+   每张 toast 自己恢复 pointer-events: auto —— 否则超过约 333 字符（≈10 行）时
+   滚动条虽然出现，滚轮和拖动却作用不到，长 detail 永远读不全。 */
+.toast-host {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 110;  /* 必须高于 .modal-mask(100)：弹窗里触发的错误提示不能被遮罩盖住 */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(520px, calc(100vw - 28px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--bg-2);
+  border: 1px solid var(--ok);
+  color: var(--ok);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  animation: toast-in 0.12s ease-out;
+}
+
+/* 文本区独立滚动，关闭按钮不随内容滚走 */
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 200px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.toast-close {
+  flex: none;
+  background: transparent;
+  border: none;
+  padding: 0 2px;
+  margin-top: -2px;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 16px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.toast-close:hover { opacity: 1; }
+
+.toast.is-err {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+/* 中性信息语义：只有描述，不是警报（与成功/失败一眼可分，且不用彩色描边） */
+.toast.is-info {
+  border-color: rgba(176, 176, 200, 0.45);
+  color: var(--fg-1);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,0 +1,244 @@
+{
+  "started_at": "2026-11-09T17:40:03",
+  "duration_min": 2.7,
+  "base": "http://127.0.0.1:8766",
+  "persona_id": "(全局激活)",
+  "rounds": 14,
+  "errors": [],
+  "error_count": 0,
+  "chat": {
+    "ok": 14,
+    "p50_ms": 1510.7,
+    "p95_ms": 7353.0,
+    "max_ms": 8347.9
+  },
+  "tts": {
+    "ok": 14,
+    "with_audio": 14,
+    "p50_ms": 5454.6,
+    "p95_ms": 9153.0,
+    "max_ms": 9161.9,
+    "head_mean_ms": 6079.25,
+    "tail_mean_ms": 5696.425,
+    "accumulation_ms": -382.8
+  },
+  "health": {
+    "samples": 31,
+    "uptime_first_s": 15,
+    "uptime_last_s": 168,
+    "uptime_monotonic": true,
+    "drive_sources": [
+      "idle",
+      "tts"
+    ],
+    "tts_last": {
+      "engine": "EdgeTTS(zh-CN-XiaoyiNeural, 韵律=rate/volume/pitch)",
+      "will_speak": true,
+      "loaded": true,
+      "reason": "会出声"
+    }
+  },
+  "vram": {
+    "ok": true,
+    "total_mb": 8188,
+    "peak_mb": 450,
+    "avg_mb": 429.2,
+    "samples": 31
+  },
+  "ws": {
+    "available": true,
+    "connects": 1,
+    "hello": {
+      "type": "hello",
+      "rate_hz": 50,
+      "sample_rate": 48000,
+      "viseme": true,
+      "viseme_keys": [
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ],
+      "a2d": true
+    },
+    "frames": 7934,
+    "span_s": 158.8,
+    "frame_hz": 49.9,
+    "gap_p50_ms": 15.8,
+    "gap_p95_ms": 31.8,
+    "gap_max_ms": 155.0,
+    "started": 0,
+    "say": 28,
+    "say_durations_ms": [
+      5908,
+      1886,
+      3023,
+      1699,
+      25191,
+      2113,
+      9914,
+      2413,
+      1588,
+      2621
+    ],
+    "errors": [],
+    "error_count": 0
+  },
+  "rounds_detail": [
+    {
+      "at": 1794217203.3280525,
+      "text": "用一句话介绍你自己。",
+      "chat_status": 200,
+      "chat_ms": 1510.7,
+      "chat_reply_chars": 34,
+      "tts_status": 200,
+      "tts_ms": 5370.4,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1699
+    },
+    {
+      "at": 1794217212.221742,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": 200,
+      "chat_ms": 6410.2,
+      "chat_reply_chars": 99,
+      "tts_status": 200,
+      "tts_ms": 9161.9,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2113
+    },
+    {
+      "at": 1794217229.8062396,
+      "text": "今天想唱首歌，你推荐哪首？",
+      "chat_status": 200,
+      "chat_ms": 5337.1,
+      "chat_reply_chars": 36,
+      "tts_status": 200,
+      "tts_ms": 6971.1,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2413
+    },
+    {
+      "at": 1794217244.1149042,
+      "text": "如果你只能说十个字，会说什么？",
+      "chat_status": 200,
+      "chat_ms": 1442.2,
+      "chat_reply_chars": 12,
+      "tts_status": 200,
+      "tts_ms": 2813.6,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2621
+    },
+    {
+      "at": 1794217250.377093,
+      "text": "刚才这个话题你怎么看？",
+      "chat_status": 200,
+      "chat_ms": 3127.8,
+      "chat_reply_chars": 39,
+      "tts_status": 200,
+      "tts_ms": 4562.7,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1886
+    },
+    {
+      "at": 1794217260.073676,
+      "text": "用一句话介绍你自己。",
+      "chat_status": 200,
+      "chat_ms": 1327.6,
+      "chat_reply_chars": 18,
+      "tts_status": 200,
+      "tts_ms": 2467.1,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1699
+    },
+    {
+      "at": 1794217265.8689525,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": 200,
+      "chat_ms": 8347.9,
+      "chat_reply_chars": 105,
+      "tts_status": 200,
+      "tts_ms": 9153.0,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2113
+    },
+    {
+      "at": 1794217285.3821654,
+      "text": "今天想唱首歌，你推荐哪首？",
+      "chat_status": 200,
+      "chat_ms": 1238.0,
+      "chat_reply_chars": 38,
+      "tts_status": 200,
+      "tts_ms": 6955.6,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2413
+    },
+    {
+      "at": 1794217295.5767872,
+      "text": "如果你只能说十个字，会说什么？",
+      "chat_status": 200,
+      "chat_ms": 1423.8,
+      "chat_reply_chars": 40,
+      "tts_status": 200,
+      "tts_ms": 5454.6,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2621
+    },
+    {
+      "at": 1794217304.4649372,
+      "text": "刚才这个话题你怎么看？",
+      "chat_status": 200,
+      "chat_ms": 2693.1,
+      "chat_reply_chars": 37,
+      "tts_status": 200,
+      "tts_ms": 6177.5,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1886
+    },
+    {
+      "at": 1794217315.3494751,
+      "text": "用一句话介绍你自己。",
+      "chat_status": 200,
+      "chat_ms": 1140.0,
+      "chat_reply_chars": 18,
+      "tts_status": 200,
+      "tts_ms": 2465.5,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1699
+    },
+    {
+      "at": 1794217320.9578576,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": 200,
+      "chat_ms": 7353.0,
+      "chat_reply_chars": 135,
+      "tts_status": 200,
+      "tts_ms": 8888.8,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2113
+    },
+    {
+      "at": 1794217339.2094193,
+      "text": "今天想唱首歌，你推荐哪首？",
+      "chat_status": 200,
+      "chat_ms": 1767.6,
+      "chat_reply_chars": 59,
+      "tts_status": 200,
+      "tts_ms": 7435.0,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2413
+    },
+    {
+      "at": 1794217350.4197366,
+      "text": "如果你只能说十个字，会说什么？",
+      "chat_status": 200,
+      "chat_ms": 945.3,
+      "chat_reply_chars": 10,
+      "tts_status": 200,
+      "tts_ms": 3996.4,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2621
+    }
+  ]
+}

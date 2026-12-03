@@ -31,7 +31,8 @@ the contract, as in migration or staged-input sequences.
 
 These are interface contracts, not style violations:
 
-- `code_learning/` and `NexusFlow/` directory names, because imports, images,
+- `code_learning/`, `NexusFlow/`, `alt-cunningham/`, and the latter's internal
+  `ldt-mvp/` and `ldt-mvp-desktop/` module names, because imports, desktop packaging,
   Compose files, build contexts, and preserved Git history reference them.
 - API routes, JSON keys, database schemas, published environment variables, Compose
   service names, container names, ports, volume names, and external URLs.
@@ -85,6 +86,13 @@ All code and documentation references to those paths were updated. Question IDs,
 question contents, generated report data, routes, service names, environment
 variables, and container resources were unchanged.
 
+The `alt-cunningham` import added a second safe batch. Four documentation and
+fixture paths were moved with `git mv`: `SCRIPTS.md`, `USER-GUIDE.md`,
+`RVC_PIPELINE.md`, and `lipsync_check.csv`. Internal product and module roots,
+Python packages and tests, React component names, TypeScript module names,
+lockfiles, database identifiers, environment variables, and external contracts
+retain their ecosystem names.
+
 Deferred risks are intentionally not hidden: source modules, product roots, Compose
 resources, environment variables, and public scripts remain at their established
 paths. A future source-module rename needs import-cycle analysis, image rebuilds,
@@ -99,9 +107,11 @@ python ./scripts/check-naming.py
 ```
 
 The check rejects non-ASCII or whitespace in tracked paths, unsafe path characters,
-case-insensitive path collisions, uppercase directory segments outside the two
-documented product roots, and nonconforming filenames under documentation, asset,
-and audio trees. The root repository CI runs the same check.
+case-insensitive path collisions, uppercase directory segments outside the documented
+product roots, and nonconforming resource filenames under documentation, asset, and
+audio trees. Language-native source extensions are evaluated by their own ecosystem
+rules instead of the resource filename pattern. The root repository CI runs the same
+check.
 
 ## Unsupported runtime names
 

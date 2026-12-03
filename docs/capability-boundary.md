@@ -18,6 +18,13 @@ The files under `code_learning/legacy/` are historical migration references. The
 are not referenced by the supported start scripts and must not be used to create a
 second application stack.
 
+The `alt-cunningham/` import is an application and integration baseline, not a
+separate supported AI runtime. Its media pipeline remains local. Its current model,
+embedding, retrieval, and memory adapters are pre-ERIS-8 compatibility code and must
+not be used as production fallbacks or presented as part of the supported fused
+capability set. The required migration and failure semantics are defined in
+[Alt Cunningham and NexusFlow integration](alt-cunningham-nexusflow-integration.md).
+
 ## Required fused dependencies
 
 - NexusFlow Gateway and authenticated RS256 identity.
