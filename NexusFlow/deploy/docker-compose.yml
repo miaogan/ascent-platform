@@ -1,0 +1,931 @@
+name: nexusflow
+
+x-app-env: &app-env
+  APP_ENV: prod
+  LOG_LEVEL: info
+  STATE_DRIVER: redis
+  REDIS_ADDR: redis:6379
+  QUEUE_DRIVER: rabbitmq
+  QUEUE_URL: amqp://guest:guest@rabbitmq:5672/
+  # Production verifies RS256 tokens from a public-only key set. Only
+  # auth-service receives JWT_PRIVATE_KEY_FILE.
+  JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
+  JWT_ACTIVE_KID: ${JWT_ACTIVE_KID:?JWT_ACTIVE_KID must be set}
+  ALLOW_ANONYMOUS: "false"
+  # Identity is owned by the console (code_learning); no self-service signup.
+  ALLOW_SELF_REGISTER: "false"
+  # Tokens must carry the tenant code_learning expects (see docs/EPIC_BLEND_*).
+  SEED_TENANT_ID: code_learning
+  # Every binary runs the production config guard, including services that do
+  # not seed identity. Inject the required admin secret into the shared block
+  # so non-auth services do not validate the development fallback on startup.
+  SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set}
+  # Share the JWT revocation list between gateway and auth-service.
+  TOKEN_BLACKLIST_DRIVER: redis
+  OBJECT_STORE_DIR: /data/objects
+  OBJECT_STORE_BASE: http://minio:9000/nexusflow
+  SANDBOX_BACKEND: local
+  # Compose is a local/demo topology; the local backend is explicitly allowed.
+  # Production clusters must use SANDBOX_BACKEND=remote (see deploy/k8s).
+  SANDBOX_ALLOW_LOCAL: "true"
+  SANDBOX_WORK_DIR: /tmp/nexusflow-sandboxes
+  METRICS_ADDR: ":9100"
+
+# Shared probe tuning; every business container adds its own /healthz test.
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 3s
+  retries: 6
+  start_period: 20s
+
+services:
+  redis:
+    image: redis:7-alpine
+    # 融合后 code_learning 的业务缓存也落在这个实例（DB1）。认证吊销 / 队列 key
+    # 不能被静默淘汰，所以用 noeviction：达到上限时写入失败并暴露，而不是丢令牌。
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory",
+        "${REDIS_MAXMEMORY:-1gb}",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    volumes:
+      # 启用 prometheus 插件后，指标暴露在 :15692/metrics。
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  postgres:
+    # pgvector image is kept for the legacy MEMORY_DRIVER=postgres rollback path;
+    # the default qdrant driver stores memory vectors in Qdrant.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nexusflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: nexusflow
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexusflow -d nexusflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    volumes: ["qdrant-data:/qdrant/storage"]
+
+  minio:
+    # Optional: the Go services persist objects on the local volume today.
+    profiles: ["extras"]
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2024-12-18T13-15-44Z}
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      # 允许 Prometheus 无 token 抓取 /minio/v2/metrics/cluster（仅内网）。
+      MINIO_PROMETHEUS_AUTH_TYPE: "public"
+    volumes: ["minio-data:/data"]
+
+  gateway:
+    build:
+      context: ../backend
+      args:
+        SERVICE: gateway
+    environment:
+      <<: *app-env
+      GATEWAY_HTTP_ADDR: ":8080"
+      INGESTION_TARGET: "ingestion:9095"
+      QUERY_TARGET: "query-service:9094"
+      SANDBOX_TARGET: "sandbox-execution:9093"
+      AUTH_TARGET: "auth-service:9096"
+      USER_TARGET: "user-service:9097"
+      RAG_AGENT_URL: "http://agent-hub:8001"
+      # Function-calling passthrough (tools/tool_choice) goes straight to the
+      # llm-gateway, which keeps guardrails, quotas and upstream failover.
+      LLM_GATEWAY_URL: "http://llm-gateway:8082"
+      # Forwarded to the hub when AGENT_HUB_ADMIN_TOKEN is configured.
+      AGENT_HUB_TOKEN: ${AGENT_HUB_ADMIN_TOKEN:?AGENT_HUB_ADMIN_TOKEN must be set}
+      # DAG validate/run proxy (RBAC: workflow:run).
+      WORKFLOW_TARGET: "http://workflow-engine:8081"
+      WORKFLOW_SERVICE_TOKEN: ${WORKFLOW_SERVICE_TOKEN:-}
+      # External data connectors (proxied to the ingestion HTTP listener).
+      CONNECTOR_TARGET: "http://ingestion:9098"
+      # Persist ratings/implicit feedback even when tracing is a no-op.
+      FEEDBACK_DRIVER: postgres
+      FEEDBACK_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Tenant API keys for the OpenAI-compatible endpoint.
+      API_KEY_DRIVER: postgres
+      API_KEY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Platform capability usage (LLM/chat/search/ingest/sandbox/workflow):
+      # powers /v1/usage, /v1/usage/me and /v1/capability-calls.
+      CAPABILITY_DRIVER: postgres
+      CAPABILITY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      CAPABILITY_RETENTION_DAYS: ${CAPABILITY_RETENTION_DAYS:-90}
+      # Tenant event webhooks (subscriptions + delivery logs).
+      WEBHOOK_DRIVER: postgres
+      WEBHOOK_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      WEBHOOK_EVENTS_TOKEN: ${WEBHOOK_EVENTS_TOKEN:-}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:-}
+      # Compose is a demo topology; allow local receivers unless overridden.
+      WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-true}
+      WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
+      # Guardrail policy/events share the platform database.
+      GUARDRAIL_DATABASE_URL: ${GUARDRAIL_DATABASE_URL:-postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow}
+      GUARDRAIL_MODE: ${GUARDRAIL_MODE:-observe}
+      # Same policy file as llm-gateway so console dry-runs match enforcement.
+      GUARDRAIL_POLICY_FILE: /etc/nexusflow/guardrail/policy.json
+      # Read the trace store written by query-service (console chain breakdown).
+      TRACING_REDIS_ADDR: ${TRACING_REDIS_ADDR:-redis:6379}
+      METRICS_ADDR: ""
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    depends_on:
+      ingestion:
+        condition: service_healthy
+      query-service:
+        condition: service_healthy
+      sandbox-execution:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      agent-hub:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - objects:/data/objects
+      - ./guardrail/policy.json:/etc/nexusflow/guardrail/policy.json:ro
+    secrets:
+      - source: jwt_public_keys
+        target: jwt_public_keys.json
+    networks:
+      default:
+        # Stable DNS name used by code_learning's server-side fusion client.
+        aliases:
+          - nexusflow-gateway
+
+  llm-gateway:
+    build:
+      context: ../backend
+      args:
+        SERVICE: llm-gateway
+    environment:
+      <<: *app-env
+      LLM_GATEWAY_ADDR: ":8082"
+      # Primary/backup OpenAI-compatible upstreams. Empty routes keep the
+      # service healthy but return 502 until configured.
+      LLM_PRIMARY_BASE_URL: ${LLM_PRIMARY_BASE_URL:-}
+      LLM_PRIMARY_API_KEY: ${LLM_PRIMARY_API_KEY:-}
+      LLM_PRIMARY_MODEL: ${LLM_PRIMARY_MODEL:-}
+      LLM_BACKUP_BASE_URL: ${LLM_BACKUP_BASE_URL:-}
+      LLM_BACKUP_API_KEY: ${LLM_BACKUP_API_KEY:-}
+      LLM_BACKUP_MODEL: ${LLM_BACKUP_MODEL:-}
+      # Per-tenant daily token budget (0 = unlimited) and breaker tuning.
+      LLM_DAILY_TOKEN_LIMIT: ${LLM_DAILY_TOKEN_LIMIT:-0}
+      LLM_QUOTA_DRIVER: ${LLM_QUOTA_DRIVER:-redis}
+      LLM_BREAKER_THRESHOLD: ${LLM_BREAKER_THRESHOLD:-3}
+      LLM_BREAKER_COOLDOWN: ${LLM_BREAKER_COOLDOWN:-30s}
+      LLM_UPSTREAM_TIMEOUT: ${LLM_UPSTREAM_TIMEOUT:-120s}
+      GUARDRAIL_MODE: ${GUARDRAIL_MODE:-observe}
+      GUARDRAIL_POLICY_FILE: /etc/nexusflow/guardrail/policy.json
+      GUARDRAIL_SCAN_URL: ${GUARDRAIL_SCAN_URL:-}
+      GUARDRAIL_SERVICE_TOKEN: ${GUARDRAIL_SERVICE_TOKEN:-}
+      GUARDRAIL_DATABASE_URL: ${GUARDRAIL_DATABASE_URL:-postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow}
+      GUARDRAIL_HOLDBACK_CHARS: ${GUARDRAIL_HOLDBACK_CHARS:-64}
+      GUARDRAIL_MAX_INPUT_CHARS: ${GUARDRAIL_MAX_INPUT_CHARS:-32768}
+      GUARDRAIL_MAX_SEGMENT_CHARS: ${GUARDRAIL_MAX_SEGMENT_CHARS:-512}
+    volumes:
+      - ./guardrail/policy.json:/etc/nexusflow/guardrail/policy.json:ro
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/healthz"]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  auth-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE: auth-service
+    environment:
+      <<: *app-env
+      AUTH_GRPC_ADDR: ":9096"
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_signing_key.pem
+      # Users/roles are shared with user-service through PostgreSQL; the
+      # identity schema and seed admin are created idempotently on start.
+      IDENTITY_DRIVER: postgres
+      IDENTITY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    secrets:
+      - source: jwt_public_keys
+        target: jwt_public_keys.json
+      - source: jwt_signing_key
+        target: jwt_signing_key.pem
+
+  user-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE: user-service
+    environment:
+      <<: *app-env
+      USER_GRPC_ADDR: ":9097"
+      IDENTITY_DRIVER: postgres
+      IDENTITY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ingestion:
+    build:
+      context: ../backend
+      args:
+        SERVICE: ingestion
+    environment:
+      <<: *app-env
+      INGESTION_GRPC_ADDR: ":9095"
+      # Connector management/sync API (gateway proxies /v1/connectors here).
+      INGESTION_HTTP_ADDR: ":9098"
+      CONNECTOR_DRIVER: ${CONNECTOR_DRIVER:-postgres}
+      CONNECTOR_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Configs hold S3/DB credentials; empty keeps plaintext for local demos.
+      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:-}
+      # Cascade delete must also drop vectors/graph rows from the retrieval
+      # index (same target the processing worker uses).
+      LLAMAINDEX_URL: "http://llamaindex:8000"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes: ["objects:/data/objects"]
+
+  processing-worker:
+    build:
+      context: ../backend
+      args:
+        SERVICE: processing-worker
+    environment:
+      <<: *app-env
+      PROCESSING_GRPC_ADDR: ":9092"
+      # Workflow-driven parse/index endpoints (authenticated with the shared token).
+      PROCESSING_HTTP_ADDR: ":9099"
+      WORKFLOW_SERVICE_TOKEN: ${WORKFLOW_SERVICE_TOKEN:-}
+      MINERU_TARGET: ${MINERU_TARGET:-}
+      MINERU_API_KEY: ${MINERU_API_KEY:-}
+      MINERU_TIER: ${MINERU_TIER:-standard}
+      PARSE_MAX_ATTEMPTS: "3"
+      # Parsed Markdown is indexed into Qdrant through the LlamaIndex service.
+      LLAMAINDEX_URL: "http://llamaindex:8000"
+      # Connector sync jobs are consumed here (connector.sync) so the HTTP API
+      # returns immediately; the store must match the ingestion service.
+      CONNECTOR_DRIVER: ${CONNECTOR_DRIVER:-postgres}
+      CONNECTOR_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      CONNECTOR_ENCRYPTION_KEY: ${CONNECTOR_ENCRYPTION_KEY:-}
+      QUEUE_TOPIC_CONNECTOR_SYNC: ${QUEUE_TOPIC_CONNECTOR_SYNC:-connector.sync}
+      # Publish task/index events to the gateway webhook ingest endpoint.
+      GATEWAY_URL: "http://gateway:8080"
+      WEBHOOK_EVENTS_TOKEN: ${WEBHOOK_EVENTS_TOKEN:-}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      llamaindex:
+        condition: service_healthy
+    volumes: ["objects:/data/objects"]
+
+  sandbox-execution:
+    build:
+      context: ../backend
+      args:
+        SERVICE: sandbox-execution
+        # Local sandbox needs interpreter runtimes; production uses OpenSandbox.
+        INSTALL_RUNTIMES: "true"
+    environment:
+      <<: *app-env
+      SANDBOX_GRPC_ADDR: ":9093"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+
+  query-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE: query-service
+    environment:
+      <<: *app-env
+      QUERY_GRPC_ADDR: ":9094"
+      # Export recall / fusion / rerank spans for the gateway trace viewer.
+      TRACING_REDIS_ADDR: ${TRACING_REDIS_ADDR:-redis:6379}
+      RERANK_URL: ${RERANK_URL:-}
+      RERANK_MODEL: ${RERANK_MODEL:-bge-reranker-v2-m3}
+      RERANK_PROTOCOL: ${RERANK_PROTOCOL:-generic}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_POOL: ${RERANK_POOL:-0}
+      RERANK_TIMEOUT: ${RERANK_TIMEOUT:-8s}
+      # Graph recall (LightRAG-style entity graph) runs in the LlamaIndex service.
+      LLAMAINDEX_URL: "http://llamaindex:8000"
+      # Read the same feedback table as the gateway so online down-ranking sees
+      # ratings submitted against cited chunks.
+      FEEDBACK_DRIVER: postgres
+      FEEDBACK_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/healthz"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      llamaindex:
+        condition: service_healthy
+
+  workflow-engine:
+    build:
+      context: ../backend
+      args:
+        SERVICE: workflow-engine
+    environment:
+      <<: *app-env
+      WORKFLOW_HTTP_ADDR: ":8081"
+      # Gateway/agent calls carry this token; direct access is rejected.
+      WORKFLOW_SERVICE_TOKEN: ${WORKFLOW_SERVICE_TOKEN:-}
+      # DAG -> Agent Hub node and human approval runs.
+      WORKFLOW_AGENT_NODE: ${WORKFLOW_AGENT_NODE:-false}
+      AGENT_HUB_URL: "http://agent-hub:8001"
+      AGENT_HUB_TOKEN: ${AGENT_HUB_ADMIN_TOKEN:?AGENT_HUB_ADMIN_TOKEN must be set}
+      AGENT_HUB_TIMEOUT: 30s
+      HITL_ENABLED: ${HITL_ENABLED:-false}
+      # Real execution for the query/sandbox DAG nodes.
+      QUERY_TARGET: "query-service:9094"
+      SANDBOX_TARGET: "sandbox-execution:9093"
+      # Workflow-driven parse/index nodes call the processing-worker HTTP API.
+      PROCESSING_TARGET: "http://processing-worker:9099"
+      # Suspended runs and approval tickets persist across restarts and are
+      # shared by every replica.
+      WORKFLOW_RUN_STORE_DRIVER: ${WORKFLOW_RUN_STORE_DRIVER:-postgres}
+      WORKFLOW_RUN_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # nl2sql node: read-only structured queries over the shared Postgres.
+      # Production must point this at a SELECT-only role.
+      NL2SQL_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      NL2SQL_SCHEMA: "rag_feedback(tenant_id, user_id, subject_id, name, rating, query_text, answer_text, created_at)"
+      # Question -> SQL generation; empty -> only config.sql / sql_from works.
+      NL2SQL_LLM_BASE_URL: ${NL2SQL_LLM_BASE_URL:-}
+      NL2SQL_LLM_API_KEY: ${NL2SQL_LLM_API_KEY:-}
+      NL2SQL_LLM_MODEL: ${NL2SQL_LLM_MODEL:-gpt-4o-mini}
+      # http / llm workflow nodes. LLM creds empty -> llm node fails with a
+      # clear configuration error; http only needs the target URL in the DAG.
+      WORKFLOW_HTTP_TIMEOUT: ${WORKFLOW_HTTP_TIMEOUT:-20s}
+      # SSRF guard for the http node: local compose permits private targets so
+      # DAGs can call sibling services; set false and use an allowlist in prod.
+      WORKFLOW_HTTP_ALLOW_PRIVATE: ${WORKFLOW_HTTP_ALLOW_PRIVATE:-true}
+      WORKFLOW_HTTP_ALLOWED_HOSTS: ${WORKFLOW_HTTP_ALLOWED_HOSTS:-}
+      WORKFLOW_LLM_BASE_URL: ${WORKFLOW_LLM_BASE_URL:-}
+      WORKFLOW_LLM_API_KEY: ${WORKFLOW_LLM_API_KEY:-}
+      WORKFLOW_LLM_MODEL: ${WORKFLOW_LLM_MODEL:-gpt-4o-mini}
+      WORKFLOW_LLM_TIMEOUT: ${WORKFLOW_LLM_TIMEOUT:-60s}
+      # Publish workflow lifecycle events to the gateway webhook endpoint.
+      GATEWAY_URL: "http://gateway:8080"
+      WEBHOOK_EVENTS_TOKEN: ${WEBHOOK_EVENTS_TOKEN:-}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  llamaindex:
+    build:
+      context: ../services/llamaindex
+    environment:
+      LLAMAINDEX_APP_ENV: prod
+      LLAMAINDEX_QDRANT_URL: http://qdrant:6333
+      LLAMAINDEX_SPARSE_ENABLED: ${LLAMAINDEX_SPARSE_ENABLED:-true}
+      LLAMAINDEX_EMBEDDING_API_KEY: ${LLAMAINDEX_EMBEDDING_API_KEY:-}
+      LLAMAINDEX_EMBEDDING_API_BASE: ${LLAMAINDEX_EMBEDDING_API_BASE:-https://api.openai.com/v1}
+      LLAMAINDEX_EMBEDDING_MODEL: ${LLAMAINDEX_EMBEDDING_MODEL:-text-embedding-3-large}
+      LLAMAINDEX_EMBEDDING_BATCH_SIZE: ${LLAMAINDEX_EMBEDDING_BATCH_SIZE:-16}
+      LLAMAINDEX_RERANK_URL: ${LLAMAINDEX_RERANK_URL:-${RERANK_URL:-}}
+      LLAMAINDEX_RERANK_MODEL: ${LLAMAINDEX_RERANK_MODEL:-bge-reranker-v2-m3}
+      LLAMAINDEX_RERANK_PROTOCOL: ${LLAMAINDEX_RERANK_PROTOCOL:-generic}
+      LLAMAINDEX_RERANK_API_KEY: ${LLAMAINDEX_RERANK_API_KEY:-}
+      LLAMAINDEX_RERANK_POOL: ${LLAMAINDEX_RERANK_POOL:-0}
+      LLAMAINDEX_RERANK_TIMEOUT_SECONDS: ${LLAMAINDEX_RERANK_TIMEOUT_SECONDS:-2}
+      # Parent-document backtracking for tables and long sections.
+      LLAMAINDEX_PARENT_EXPAND_ENABLED: ${LLAMAINDEX_PARENT_EXPAND_ENABLED:-true}
+      LLAMAINDEX_PARENT_EXPAND_WINDOW: ${LLAMAINDEX_PARENT_EXPAND_WINDOW:-1}
+      LLAMAINDEX_PARENT_EXPAND_MAX_CHUNKS: ${LLAMAINDEX_PARENT_EXPAND_MAX_CHUNKS:-12}
+      LLAMAINDEX_PARENT_EXPAND_MAX_CHARS: ${LLAMAINDEX_PARENT_EXPAND_MAX_CHARS:-4000}
+      # Re-index only changed chunks (stable content-hash ids); switch embedding
+      # models -> full rebuild.
+      LLAMAINDEX_INCREMENTAL_INDEX_ENABLED: ${LLAMAINDEX_INCREMENTAL_INDEX_ENABLED:-true}
+      # Graph extraction LLM (empty -> co-occurrence word graph).
+      LLAMAINDEX_LLM_BASE_URL: ${LLAMAINDEX_LLM_BASE_URL:-}
+      LLAMAINDEX_LLM_API_KEY: ${LLAMAINDEX_LLM_API_KEY:-}
+      LLAMAINDEX_LLM_MODEL: ${LLAMAINDEX_LLM_MODEL:-gpt-4o-mini}
+      # Persistent LightRAG-style graph snapshots (shared across replicas).
+      LLAMAINDEX_GRAPH_STORE_DRIVER: ${LLAMAINDEX_GRAPH_STORE_DRIVER:-postgres}
+      LLAMAINDEX_GRAPH_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Real LightRAG (lightrag-hku >= 1.5.8) is opt-in and needs an
+      # OpenAI-compatible LLM. Storage: postgres keeps KV/vector/doc-status
+      # and the graph in PostgreSQL (PGTableGraphStorage, no Apache AGE).
+      LLAMAINDEX_LIGHTRAG_ENABLED: ${LLAMAINDEX_LIGHTRAG_ENABLED:-false}
+      LLAMAINDEX_LIGHTRAG_STORAGE_DRIVER: ${LLAMAINDEX_LIGHTRAG_STORAGE_DRIVER:-postgres}
+      LLAMAINDEX_LIGHTRAG_GRAPH_STORAGE: ${LLAMAINDEX_LIGHTRAG_GRAPH_STORAGE:-PGTableGraphStorage}
+      LLAMAINDEX_LIGHTRAG_WORKING_DIR: /data/lightrag
+      LLAMAINDEX_LIGHTRAG_QUERY_MODE: ${LLAMAINDEX_LIGHTRAG_QUERY_MODE:-hybrid}
+      LLAMAINDEX_LIGHTRAG_EMBEDDING_DIM: ${LLAMAINDEX_LIGHTRAG_EMBEDDING_DIM:-1536}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: nexusflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexusflow}
+      POSTGRES_DATABASE: nexusflow
+    volumes: ["lightrag-data:/data/lightrag"]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+    depends_on:
+      qdrant:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  agent-hub:
+    image: nexusflow/agent-hub:local
+    build:
+      context: ../services/agent-hub
+    environment:
+      AGENT_HUB_ROLE: all
+      AGENT_HUB_MODE: ${AGENT_HUB_MODE:-local}
+      AGENT_HUB_PORT: "8001"
+      AGENT_HUB_PREFER: ${AGENT_HUB_PREFER:-local}
+      # Local demo enables console-driven SubAgent management. Set an admin
+      # token outside local; the gateway/workflow forward it as AGENT_HUB_TOKEN.
+      AGENT_HUB_DYNAMIC_REGISTRATION: ${AGENT_HUB_DYNAMIC_REGISTRATION:-true}
+      AGENT_HUB_ADMIN_TOKEN: ${AGENT_HUB_ADMIN_TOKEN:?AGENT_HUB_ADMIN_TOKEN must be set}
+      # Tenant-scoped custom SubAgents persist in Postgres.
+      AGENT_HUB_REGISTRY_DRIVER: ${AGENT_HUB_REGISTRY_DRIVER:-postgres}
+      AGENT_HUB_REGISTRY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # HITL approval tickets and the audit trail persist in Postgres so every
+      # replica sees the same pending/decided state.
+      AGENT_HUB_APPROVAL_DRIVER: ${AGENT_HUB_APPROVAL_DRIVER:-postgres}
+      AGENT_HUB_AUDIT_DRIVER: ${AGENT_HUB_AUDIT_DRIVER:-postgres}
+      AGENT_HUB_AUDIT_RETENTION_DAYS: ${AGENT_HUB_AUDIT_RETENTION_DAYS:-180}
+      AGENT_HUB_STATE_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Tool calling, reasoning, MCP and human approval (all default off).
+      AGENT_HUB_TOOLS_ENABLED: ${AGENT_HUB_TOOLS_ENABLED:-false}
+      AGENT_HUB_REASONING_ENABLED: ${AGENT_HUB_REASONING_ENABLED:-false}
+      AGENT_HUB_MCP_ENABLED: ${AGENT_HUB_MCP_ENABLED:-false}
+      AGENT_HUB_HITL_ENABLED: ${AGENT_HUB_HITL_ENABLED:-false}
+      AGENT_HUB_WORKFLOW_ENABLED: ${AGENT_HUB_WORKFLOW_ENABLED:-false}
+      AGENT_HUB_WORKFLOW_URL: "http://workflow-engine:8081"
+      AGENT_HUB_WORKFLOW_SERVICE_TOKEN: ${WORKFLOW_SERVICE_TOKEN:-}
+      AGENT_HUB_REASONING_MAX_TURNS: ${AGENT_HUB_REASONING_MAX_TURNS:-6}
+      AGENT_HUB_REASONING_TIMEOUT_SECONDS: ${AGENT_HUB_REASONING_TIMEOUT_SECONDS:-60}
+      AGENT_HUB_REASONING_TOOL_BUDGET: ${AGENT_HUB_REASONING_TOOL_BUDGET:-12}
+      AGENT_HUB_REASONING_TOKEN_BUDGET: ${AGENT_HUB_REASONING_TOKEN_BUDGET:-20000}
+      AGENT_HUB_REASONING_TOOL_TIMEOUT_SECONDS: ${AGENT_HUB_REASONING_TOOL_TIMEOUT_SECONDS:-30}
+      AGENT_HUB_REASONING_TOOL_PROGRESS_SECONDS: ${AGENT_HUB_REASONING_TOOL_PROGRESS_SECONDS:-2}
+      AGENT_HUB_MCP_SERVERS: ${AGENT_HUB_MCP_SERVERS:-}
+      AGENT_HUB_MCP_SESSION_DRIVER: ${AGENT_HUB_MCP_SESSION_DRIVER:-postgres}
+      AGENT_HUB_MCP_SESSION_TTL_SECONDS: ${AGENT_HUB_MCP_SESSION_TTL_SECONDS:-86400}
+      # Retrieval goes through the gateway so chat reuses the unified
+      # multi-route recall + rerank pipeline.
+      RAG_APP_ENV: prod
+      RAG_GATEWAY_URL: http://gateway:8080
+      RAG_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      # Only used in AGENT_HUB_MODE=remote|hybrid; local mode calls in-process.
+      RAG_INTENT_URL: ${RAG_INTENT_URL:-http://agent-hub-intent:8002}
+      RAG_SUMMARY_URL: ${RAG_SUMMARY_URL:-http://agent-hub-summary:8003}
+      RAG_MEMORY_URL: ${RAG_MEMORY_URL:-http://agent-hub-memory:8004}
+      RAG_LLM_BASE_URL: ${RAG_LLM_BASE_URL:-}
+      RAG_LLM_API_KEY: ${RAG_LLM_API_KEY:-}
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-gpt-4o-mini}
+      RAG_GUARDRAIL_URL: ${RAG_GUARDRAIL_URL:-http://llm-gateway:8082}
+      RAG_GUARDRAIL_TOKEN: ${GUARDRAIL_SERVICE_TOKEN:-}
+      RAG_GUARDRAIL_TIMEOUT_SECONDS: ${RAG_GUARDRAIL_TIMEOUT_SECONDS:-1.2}
+      RAG_GUARDRAIL_FAIL_MODE: ${RAG_GUARDRAIL_FAIL_MODE:-open}
+      # PII shielding: prompts/context are masked; replies stay masked unless
+      # restore is explicitly enabled.
+      RAG_PII_ENABLED: ${RAG_PII_ENABLED:-false}
+      RAG_PII_RESTORE_OUTPUT: ${RAG_PII_RESTORE_OUTPUT:-false}
+      RAG_DEFAULT_TOP_K: "5"
+      # Query understanding: sub-query expansion is off by default and only
+      # triggered when the first pass returns fewer than the minimum results.
+      RAG_MULTI_QUERY_ENABLED: ${RAG_MULTI_QUERY_ENABLED:-false}
+      RAG_MULTI_QUERY_MAX: ${RAG_MULTI_QUERY_MAX:-3}
+      RAG_MULTI_QUERY_MIN_RESULTS: ${RAG_MULTI_QUERY_MIN_RESULTS:-3}
+      RAG_HYDE_ENABLED: ${RAG_HYDE_ENABLED:-true}
+      RAG_HYDE_MIN_RESULTS: ${RAG_HYDE_MIN_RESULTS:-1}
+      RAG_SCORE_THRESHOLD: ${RAG_SCORE_THRESHOLD:-0}
+      RAG_ADAPTIVE_TOP_K_ENABLED: ${RAG_ADAPTIVE_TOP_K_ENABLED:-true}
+      # NL2SQL intent routing through the workflow engine's read-only node.
+      RAG_NL2SQL_ENABLED: ${RAG_NL2SQL_ENABLED:-true}
+      RAG_NL2SQL_TIMEOUT_SECONDS: ${RAG_NL2SQL_TIMEOUT_SECONDS:-15}
+      RAG_NL2SQL_MAX_DISPLAY_ROWS: ${RAG_NL2SQL_MAX_DISPLAY_ROWS:-20}
+      INTENT_LLM_BASE_URL: ${INTENT_LLM_BASE_URL:-}
+      INTENT_LLM_API_KEY: ${INTENT_LLM_API_KEY:-}
+      INTENT_LLM_MODEL: ${INTENT_LLM_MODEL:-deepseek-chat}
+      SUMMARY_LLM_BASE_URL: ${SUMMARY_LLM_BASE_URL:-}
+      SUMMARY_LLM_API_KEY: ${SUMMARY_LLM_API_KEY:-}
+      SUMMARY_LLM_MODEL: ${SUMMARY_LLM_MODEL:-deepseek-chat}
+      SUMMARY_BUDGET_CHARS: ${SUMMARY_BUDGET_CHARS:-1200}
+      MEMORY_DRIVER: ${MEMORY_DRIVER:-qdrant}
+      MEMORY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      MEMORY_QDRANT_URL: ${MEMORY_QDRANT_URL:-http://qdrant:6333}
+      MEMORY_QDRANT_COLLECTION: ${MEMORY_QDRANT_COLLECTION:-nexusflow_memories}
+      # Default memory lifetime; 0 keeps memories indefinitely.
+      MEMORY_TTL_DAYS: ${MEMORY_TTL_DAYS:-0}
+      MEMORY_LLM_BASE_URL: ${MEMORY_LLM_BASE_URL:-}
+      MEMORY_LLM_API_KEY: ${MEMORY_LLM_API_KEY:-}
+      MEMORY_LLM_MODEL: ${MEMORY_LLM_MODEL:-deepseek-chat}
+      MEMORY_EMBEDDING_BASE_URL: ${MEMORY_EMBEDDING_BASE_URL:-}
+      MEMORY_EMBEDDING_API_KEY: ${MEMORY_EMBEDDING_API_KEY:-}
+      MEMORY_EMBEDDING_MODEL: ${MEMORY_EMBEDDING_MODEL:-text-embedding-3-small}
+      MEMORY_EMBEDDING_DIM: ${MEMORY_EMBEDDING_DIM:-1536}
+      MEMORY_VECTOR_INDEX: ${MEMORY_VECTOR_INDEX:-hnsw}
+      MEMORY_VECTOR_INDEX_RECREATE: ${MEMORY_VECTOR_INDEX_RECREATE:-false}
+      MEMORY_HNSW_M: ${MEMORY_HNSW_M:-16}
+      MEMORY_HNSW_EF_CONSTRUCTION: ${MEMORY_HNSW_EF_CONSTRUCTION:-64}
+      MEMORY_HNSW_EF_SEARCH: ${MEMORY_HNSW_EF_SEARCH:-40}
+      MEMORY_IVFFLAT_LISTS: ${MEMORY_IVFFLAT_LISTS:-100}
+      MEMORY_IVFFLAT_PROBES: ${MEMORY_IVFFLAT_PROBES:-10}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/readyz', timeout=2)"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  agent-hub-intent:
+    profiles: ["split"]
+    image: nexusflow/agent-hub:local
+    build:
+      context: ../services/agent-hub
+    environment:
+      AGENT_HUB_ROLE: intent
+      AGENT_HUB_MODE: local
+      AGENT_HUB_PORT: "8002"
+      INTENT_APP_ENV: prod
+      INTENT_LLM_BASE_URL: ${INTENT_LLM_BASE_URL:-}
+      INTENT_LLM_API_KEY: ${INTENT_LLM_API_KEY:-}
+      INTENT_LLM_MODEL: ${INTENT_LLM_MODEL:-deepseek-chat}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/healthz', timeout=2)"]
+
+  agent-hub-summary:
+    profiles: ["split"]
+    image: nexusflow/agent-hub:local
+    build:
+      context: ../services/agent-hub
+    environment:
+      AGENT_HUB_ROLE: summary
+      AGENT_HUB_MODE: local
+      AGENT_HUB_PORT: "8003"
+      SUMMARY_APP_ENV: prod
+      SUMMARY_LLM_BASE_URL: ${SUMMARY_LLM_BASE_URL:-}
+      SUMMARY_LLM_API_KEY: ${SUMMARY_LLM_API_KEY:-}
+      SUMMARY_LLM_MODEL: ${SUMMARY_LLM_MODEL:-deepseek-chat}
+      SUMMARY_BUDGET_CHARS: ${SUMMARY_BUDGET_CHARS:-1200}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=2)"]
+
+  agent-hub-memory:
+    profiles: ["split"]
+    image: nexusflow/agent-hub:local
+    build:
+      context: ../services/agent-hub
+    environment:
+      AGENT_HUB_ROLE: memory
+      AGENT_HUB_MODE: local
+      AGENT_HUB_PORT: "8004"
+      MEMORY_APP_ENV: prod
+      MEMORY_DRIVER: ${MEMORY_DRIVER:-qdrant}
+      MEMORY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      MEMORY_QDRANT_URL: ${MEMORY_QDRANT_URL:-http://qdrant:6333}
+      MEMORY_QDRANT_COLLECTION: ${MEMORY_QDRANT_COLLECTION:-nexusflow_memories}
+      # Default memory lifetime; 0 keeps memories indefinitely.
+      MEMORY_TTL_DAYS: ${MEMORY_TTL_DAYS:-0}
+      MEMORY_LLM_BASE_URL: ${MEMORY_LLM_BASE_URL:-}
+      MEMORY_LLM_API_KEY: ${MEMORY_LLM_API_KEY:-}
+      MEMORY_LLM_MODEL: ${MEMORY_LLM_MODEL:-deepseek-chat}
+      MEMORY_EMBEDDING_BASE_URL: ${MEMORY_EMBEDDING_BASE_URL:-}
+      MEMORY_EMBEDDING_API_KEY: ${MEMORY_EMBEDDING_API_KEY:-}
+      MEMORY_EMBEDDING_MODEL: ${MEMORY_EMBEDDING_MODEL:-text-embedding-3-small}
+      MEMORY_EMBEDDING_DIM: ${MEMORY_EMBEDDING_DIM:-1536}
+      MEMORY_VECTOR_INDEX: ${MEMORY_VECTOR_INDEX:-hnsw}
+      MEMORY_VECTOR_INDEX_RECREATE: ${MEMORY_VECTOR_INDEX_RECREATE:-false}
+      MEMORY_HNSW_M: ${MEMORY_HNSW_M:-16}
+      MEMORY_HNSW_EF_CONSTRUCTION: ${MEMORY_HNSW_EF_CONSTRUCTION:-64}
+      MEMORY_HNSW_EF_SEARCH: ${MEMORY_HNSW_EF_SEARCH:-40}
+      MEMORY_IVFFLAT_LISTS: ${MEMORY_IVFFLAT_LISTS:-100}
+      MEMORY_IVFFLAT_PROBES: ${MEMORY_IVFFLAT_PROBES:-10}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/healthz', timeout=2)"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  web:
+    build:
+      context: ../web
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/healthz"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+      workflow-engine:
+        condition: service_healthy
+    networks:
+      default:
+        # Stable DNS name for the code_learning Nginx upstream.
+        aliases:
+          - nexusflow-web
+
+  prometheus:
+    profiles: ["extras"]
+    image: prom/prometheus:v2.55.1
+    # 仅绑定回环：排障时用 SSH 隧道/本机访问，不暴露公网。
+    ports:
+      - "127.0.0.1:9090:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+
+  postgres-exporter:
+    profiles: ["extras"]
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    environment:
+      DATA_SOURCE_NAME: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow?sslmode=disable
+    ports:
+      - "127.0.0.1:9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis-exporter:
+    profiles: ["extras"]
+    image: oliver006/redis_exporter:v1.66.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    ports:
+      - "127.0.0.1:9121:9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # 幂等创建 Grafana 只读账号（capability_calls 由 gateway 启动时建表，
+  # 因此这里同时设置 DEFAULT PRIVILEGES，后续建表自动可读）。
+  grafana-db-init:
+    profiles: ["extras"]
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-nexusflow}
+      GRAFANA_PG_PASSWORD: ${GRAFANA_PG_PASSWORD:?GRAFANA_PG_PASSWORD must be set}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        psql -v pw="$$GRAFANA_PG_PASSWORD" -h postgres -U nexusflow -d nexusflow -v ON_ERROR_STOP=1 <<'SQL'
+        SELECT format('CREATE ROLE grafana_ro LOGIN PASSWORD %L', :'pw')
+        WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_ro')
+        \gexec
+
+        SELECT format('ALTER ROLE grafana_ro WITH PASSWORD %L', :'pw')
+        \gexec
+
+        GRANT CONNECT ON DATABASE nexusflow TO grafana_ro;
+
+        -- 只读范围严格限制在 observability schema，不触碰 public 下的身份/业务表。
+        CREATE SCHEMA IF NOT EXISTS observability;
+        GRANT USAGE ON SCHEMA observability TO grafana_ro;
+        GRANT SELECT ON ALL TABLES IN SCHEMA observability TO grafana_ro;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA observability
+          GRANT SELECT ON TABLES TO grafana_ro;
+
+        -- 兼容旧部署：表还在 public 时先授权；gateway 迁移 schema 后权限随表保留。
+        SELECT 'GRANT SELECT ON public.capability_calls TO grafana_ro'
+        WHERE to_regclass('public.capability_calls') IS NOT NULL
+        \gexec
+        SQL
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  grafana:
+    profiles: ["extras"]
+    image: grafana/grafana:11.4.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # 通过 code_learning Nginx 的 /admin/obs/ 子路径访问；本地直连用 localhost:3000/admin/obs/。
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost/admin/obs/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # 数据源 provisioning 通过 ${GRAFANA_PG_PASSWORD} 注入，仓库不落明文。
+      GRAFANA_PG_PASSWORD: ${GRAFANA_PG_PASSWORD:?GRAFANA_PG_PASSWORD must be set}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+      grafana-db-init:
+        condition: service_completed_successfully
+      loki:
+        condition: service_started
+
+  alertmanager:
+    profiles: ["extras"]
+    image: prom/alertmanager:v0.27.0
+    ports:
+      - "127.0.0.1:9093:9093"
+    environment:
+      # 配置后告警会 POST 到该 webhook；留空则只维护告警状态（默认 no-op）。
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - alertmanager-data:/alertmanager
+
+  tempo:
+    profiles: ["extras"]
+    image: grafana/tempo:2.6.1
+    command: -config.file=/etc/tempo/tempo.yml
+    ports:
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+
+  otel-collector:
+    profiles: ["extras"]
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otel/config.yml"]
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./otel/config.yml:/etc/otel/config.yml:ro
+    depends_on:
+      - tempo
+
+  loki:
+    profiles: ["extras"]
+    image: grafana/loki:3.3.2
+    ports:
+      - "127.0.0.1:3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+
+  # 采集所有容器 stdout 推送到 Loki；trace_id / request_id 留在日志字段里查询。
+  alloy:
+    profiles: ["extras"]
+    image: grafana/alloy:latest
+    command: run /etc/alloy/config.alloy --server.http.listen-addr=0.0.0.0:12345
+    ports:
+      - "127.0.0.1:12345:12345"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  # Local GPU serving for embeddings and rerank (opt-in):
+  #   docker compose --env-file .env --profile local-models up -d local-embedding local-rerank
+  # TEI exposes OpenAI-compatible /v1/embeddings and a Cohere-style rerank API.
+  local-embedding:
+    profiles: ["local-models"]
+    image: ${LOCAL_MODELS_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cuda-1.9}
+    command:
+      - "--model-id"
+      - "${LOCAL_EMBEDDING_MODEL:-BAAI/bge-m3}"
+      - "--pooling"
+      - "cls"
+      - "--auto-truncate"
+      - "--max-client-batch-size"
+      - "32"
+    environment:
+      HF_HUB_ENABLE_HF_TRANSFER: "1"
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      # 国内网络下 huggingface.co 不可达：缺文件时让镜像快速返回 404，
+      # 已缓存的权重仍从 hf-cache 卷直接加载，避免启动卡在下载超时。
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
+    volumes:
+      - hf-cache:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  local-rerank:
+    profiles: ["local-models"]
+    image: ${LOCAL_MODELS_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cuda-1.9}
+    command:
+      - "--model-id"
+      - "${LOCAL_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}"
+      - "--auto-truncate"
+      - "--max-client-batch-size"
+      - "16"
+    environment:
+      HF_HUB_ENABLE_HF_TRANSFER: "1"
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      # 与 local-embedding 同一口径：离线网络下用镜像失败快返回，缓存权重直接加载。
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
+    volumes:
+      - hf-cache:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+secrets:
+  jwt_public_keys:
+    file: ${JWT_PUBLIC_KEYS_HOST_FILE:-./secrets/jwt_public_keys.json}
+  jwt_signing_key:
+    file: ${JWT_SIGNING_KEY_HOST_FILE:-./secrets/jwt_signing_key.pem}
+
+volumes:
+  redis-data:
+  qdrant-data:
+  minio-data:
+  postgres-data:
+  objects:
+  lightrag-data:
+  hf-cache:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  alertmanager-data:
+  tempo-data:

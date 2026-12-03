@@ -1,0 +1,157 @@
+// Grafana Alloy：采集本项目所有容器 stdout，统一成同一套 service / level / layer 标签。
+// - service：来自 compose service（backend/frontend/web 做可读映射），基础设施也有 service
+// - layer：app / infra / observability / model，供看板按层过滤
+// - level：JSON 日志取 level 字段；文本日志用常见格式提取并统一小写
+// trace_id / request_id 仍留在日志行里查询，避免高基数。
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  // 只采集本项目容器，避免把宿主机上其它容器的历史日志灌进 Loki。
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(nexusflow-.*|code_learning-.*|mineru-api)"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+
+  // 统一 service：默认取 compose service，少数名称做可读映射。
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "backend"
+    target_label  = "service"
+    replacement   = "code-learning"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "frontend"
+    target_label  = "service"
+    replacement   = "code-learning-web"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "web"
+    target_label  = "service"
+    replacement   = "nexusflow-web"
+  }
+
+  // mineru-api 通常由外部 compose 启动，没有本项目的 compose service label。
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/mineru-api"
+    target_label  = "service"
+    replacement   = "mineru-api"
+  }
+
+  // 分层：应用 / 中间件 / 可观测组件 / 本地模型。
+  rule {
+    target_label = "layer"
+    replacement  = "app"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "postgres|redis|rabbitmq|qdrant|minio"
+    target_label  = "layer"
+    replacement   = "infra"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "grafana|prometheus|loki|alloy|alertmanager"
+    target_label  = "layer"
+    replacement   = "observability"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "local-rerank|local-embedding"
+    target_label  = "layer"
+    replacement   = "model"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  labels        = { job = "docker" }
+  forward_to    = [loki.process.parse.receiver]
+}
+
+loki.process "parse" {
+  // 文本日志：Postgres / MinIO / Qdrant 等直接写 ERROR / WARN / INFO。
+  stage.regex {
+    expression = "(?i)\\b(?P<level>ERROR|FATAL|CRITICAL|WARN|WARNING|NOTICE|INFO|LOG|DEBUG)\\b"
+  }
+
+  // RabbitMQ / Nginx 等带方括号级别。
+  stage.regex {
+    expression = "(?i)\\[(?P<level>error|warning|warn|info|debug)\\]"
+  }
+
+  // Redis：`#` 为 warning，`*` 为 notice/info。
+  stage.regex {
+    expression = "^\\d+:[A-Z] .* # (?P<level>warning)"
+  }
+  stage.regex {
+    expression = "^\\d+:[A-Z] .* \\* (?P<level>info)"
+  }
+
+  // Grafana / Prometheus / Loki / Alertmanager / Alloy 的 logfmt。
+  stage.regex {
+    expression = "(?i)(?:level|severity)=[\"']?(?P<level>[a-z]+)"
+  }
+
+  // JSON 应用日志：最后覆盖上面的兜底匹配，保证应用真实级别优先。
+  stage.json {
+    expressions = {
+      level = "level",
+    }
+  }
+
+  // 先统一小写，再把 Postgres/系统日志的同义级别收敛到 info/warn/error。
+  stage.template {
+    source   = "level"
+    template = "{{ ToLower .Value }}"
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ if or (eq .Value \"log\") (eq .Value \"notice\") }}info{{ else if eq .Value \"warning\" }}warn{{ else if or (eq .Value \"fatal\") (eq .Value \"critical\") }}error{{ else }}{{ .Value }}{{ end }}"
+  }
+
+  stage.labels {
+    values = {
+      level = "level",
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

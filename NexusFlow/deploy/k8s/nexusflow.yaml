@@ -1,0 +1,1079 @@
+# NexusFlow Kubernetes manifests.
+#
+# External dependencies are expected to be provisioned separately and reachable
+# by DNS name: redis, rabbitmq, minio, qdrant and opensandbox. Replace image
+# tags and the Secret values before applying.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexusflow
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: nexusflow
+data:
+  APP_ENV: "prod"
+  LOG_LEVEL: "info"
+  STATE_DRIVER: "redis"
+  REDIS_ADDR: "redis.nexusflow.svc:6379"
+  QUEUE_DRIVER: "rabbitmq"
+  QUEUE_URL: "amqp://nexusflow:change-me@rabbitmq.nexusflow.svc:5672/"
+  OBJECT_STORE_DIR: "/data/objects"
+  OBJECT_STORE_BASE: "http://minio.nexusflow.svc:9000/nexusflow"
+  SANDBOX_BACKEND: "remote"
+  SANDBOX_WORK_DIR: "/data/sandboxes"
+  OPENSANDBOX_URL: "http://opensandbox.nexusflow.svc:8080"
+  # Runtime images used when the caller passes a bare "python"/"node".
+  OPENSANDBOX_PYTHON_IMAGE: "python:3.12"
+  OPENSANDBOX_NODE_IMAGE: "node:18"
+  METRICS_ADDR: ":9100"
+  JWT_PUBLIC_KEYS_FILE: "/etc/nexusflow/jwt/jwt_public_keys.json"
+  JWT_ACTIVE_KID: "replace-with-generated-kid"
+  INGESTION_TARGET: "ingestion:9095"
+  # Connector management/sync API served by ingestion and proxied by gateway.
+  INGESTION_HTTP_ADDR: ":9098"
+  CONNECTOR_TARGET: "http://ingestion:9098"
+  CONNECTOR_DRIVER: "postgres"
+  CONNECTOR_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # Tenant API keys for the OpenAI-compatible endpoint.
+  API_KEY_DRIVER: "postgres"
+  API_KEY_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # Tenant event webhooks (subscriptions + delivery logs).
+  WEBHOOK_DRIVER: "postgres"
+  WEBHOOK_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  WEBHOOK_MAX_ATTEMPTS: "5"
+  WEBHOOK_RETRY_BASE: "1s"
+  # Reject loopback/private webhook targets in production (SSRF guard).
+  WEBHOOK_ALLOW_PRIVATE: "false"
+  # Optional comma-separated host allowlist (exact or "*.suffix").
+  WEBHOOK_ALLOWED_HOSTS: ""
+  GATEWAY_URL: "http://gateway:8080"
+  QUERY_TARGET: "query-service:9094"
+  SANDBOX_TARGET: "sandbox-execution:9093"
+  AUTH_TARGET: "auth-service:9096"
+  USER_TARGET: "user-service:9097"
+  # Identity and metering must be shared across replicas; both reuse Redis.
+  IDENTITY_DRIVER: "redis"
+  METERING_DRIVER: "redis"
+  LLAMAINDEX_URL: "http://llamaindex:8000"
+  RAG_AGENT_URL: "http://rag-agent:8001"
+  RAG_GATEWAY_URL: "http://gateway:8080"
+  RAG_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # PII shielding at the LLM boundary (replies stay masked unless restored).
+  RAG_PII_ENABLED: "false"
+  RAG_PII_RESTORE_OUTPUT: "false"
+  # LLM router: OpenAI-compatible primary/backup with breaker + token quota.
+  LLM_GATEWAY_ADDR: ":8082"
+  LLM_PRIMARY_BASE_URL: ""
+  LLM_PRIMARY_MODEL: ""
+  LLM_BACKUP_BASE_URL: ""
+  LLM_BACKUP_MODEL: ""
+  LLM_DAILY_TOKEN_LIMIT: "0"
+  LLM_QUOTA_DRIVER: "redis"
+  LLM_BREAKER_THRESHOLD: "3"
+  LLM_BREAKER_COOLDOWN: "30s"
+  LLM_UPSTREAM_TIMEOUT: "120s"
+  # Single-container star hub: RAG chat plus in-process intent/summary/memory.
+  AGENT_HUB_ROLE: "all"
+  AGENT_HUB_MODE: "local"
+  AGENT_HUB_PORT: "8001"
+  AGENT_HUB_PREFER: "local"
+  AGENT_HUB_DYNAMIC_REGISTRATION: "false"
+  # Tenant-scoped custom SubAgents persist in Postgres.
+  AGENT_HUB_REGISTRY_DRIVER: "postgres"
+  AGENT_HUB_REGISTRY_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # HITL approval tickets and the audit trail are shared across replicas.
+  AGENT_HUB_APPROVAL_DRIVER: "postgres"
+  AGENT_HUB_AUDIT_DRIVER: "postgres"
+  AGENT_HUB_AUDIT_RETENTION_DAYS: "180"
+  AGENT_HUB_STATE_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # Tools / reasoning / MCP / HITL switches (roll out in order).
+  AGENT_HUB_TOOLS_ENABLED: "false"
+  AGENT_HUB_REASONING_ENABLED: "false"
+  AGENT_HUB_MCP_ENABLED: "false"
+  AGENT_HUB_HITL_ENABLED: "false"
+  AGENT_HUB_WORKFLOW_ENABLED: "false"
+  AGENT_HUB_WORKFLOW_URL: "http://workflow-engine:8081"
+  AGENT_HUB_REASONING_MAX_TURNS: "6"
+  AGENT_HUB_REASONING_TIMEOUT_SECONDS: "60"
+  AGENT_HUB_REASONING_TOOL_BUDGET: "12"
+  AGENT_HUB_REASONING_TOKEN_BUDGET: "20000"
+  AGENT_HUB_REASONING_TOOL_TIMEOUT_SECONDS: "30"
+  AGENT_HUB_REASONING_TOOL_PROGRESS_SECONDS: "2"
+  AGENT_HUB_MCP_SERVERS: ""
+  AGENT_HUB_MCP_SESSION_DRIVER: "postgres"
+  AGENT_HUB_MCP_SESSION_TTL_SECONDS: "86400"
+  # Workflow engine proxy + DAG -> Agent Hub node.
+  WORKFLOW_TARGET: "http://workflow-engine:8081"
+  # Workflow-driven parse/index nodes call the processing pipeline API.
+  PROCESSING_TARGET: "http://processing-worker:9099"
+  WORKFLOW_AGENT_NODE: "false"
+  AGENT_HUB_URL: "http://rag-agent:8001"
+  AGENT_HUB_TIMEOUT: "30s"
+  HITL_ENABLED: "false"
+  # Suspended workflow runs and approval tickets survive restarts and are
+  # visible to every workflow-engine replica.
+  WORKFLOW_RUN_STORE_DRIVER: "postgres"
+  WORKFLOW_RUN_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  # Memory content lives in Postgres; vectors live in Qdrant.
+  MEMORY_DRIVER: "qdrant"
+  MEMORY_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  MEMORY_QDRANT_URL: "http://qdrant.nexusflow.svc:6333"
+  MEMORY_QDRANT_COLLECTION: "nexusflow_memories"
+  # Tenant quotas. 0 means unlimited; sizes are in bytes.
+  QUOTA_MAX_STORAGE_BYTES: "10737418240"
+  QUOTA_MAX_FILES: "5000"
+  QUOTA_MAX_QUERIES: "100000"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secret
+  namespace: nexusflow
+type: Opaque
+stringData:
+  # Matches the password embedded in the Postgres DSNs below; LightRAG's PG
+  # storages read POSTGRES_* from the environment.
+  POSTGRES_PASSWORD: "change-me"
+  OPENSANDBOX_TOKEN: ""
+  # Shared by gateway -> workflow and agent-hub -> workflow; empty disables
+  # the direct-access check (dev only).
+  WORKFLOW_SERVICE_TOKEN: ""
+  AGENT_HUB_WORKFLOW_SERVICE_TOKEN: ""
+  # Gateway -> hub service token; keep equal to AGENT_HUB_ADMIN_TOKEN.
+  AGENT_HUB_TOKEN: ""
+  AGENT_HUB_ADMIN_TOKEN: ""
+  # AES-GCM key for connector configs at rest; empty stores plaintext (dev only).
+  CONNECTOR_ENCRYPTION_KEY: ""
+  # Shared token for POST /v1/internal/events; empty disables webhook ingest.
+  WEBHOOK_EVENTS_TOKEN: ""
+  # Optional dedicated encryption key for webhook signing secrets.
+  WEBHOOK_ENCRYPTION_KEY: ""
+  # LLM router upstream credentials (empty disables the corresponding route).
+  LLM_PRIMARY_API_KEY: ""
+  LLM_BACKUP_API_KEY: ""
+  LLAMAINDEX_EMBEDDING_API_KEY: ""
+  RAG_LLM_BASE_URL: ""
+  RAG_LLM_API_KEY: ""
+---
+# Public verification keys are safe to mount into the gateway and auth-service.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jwt-public-keys
+  namespace: nexusflow
+type: Opaque
+stringData:
+  jwt_public_keys.json: |
+    {"keys":[]}
+---
+# Pull-only for auth-service. Do not add this Secret to envFrom or any business
+# workload; only the auth-service volume below may reference it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jwt-signing-key
+  namespace: nexusflow
+type: Opaque
+stringData:
+  jwt_signing_key.pem: |
+    replace-with-generated-private-key
+---
+# Shared object storage. Gateway writes uploads, ingestion deletes them and the
+# processing worker streams them back for parsing, so all three pods need the
+# same ReadWriteMany volume. Replace storageClassName with the RWX class that
+# your cluster provides (nfs-client, cephfs, efs-sc, ...).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: object-store
+  namespace: nexusflow
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 100Gi
+---
+# Sandbox scratch space shared by every sandbox-execution replica.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sandbox-work
+  namespace: nexusflow
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 20Gi
+---
+# LightRAG working directory (NetworkX graph + LLM cache) shared by replicas.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lightrag-data
+  namespace: nexusflow
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+        - name: gateway
+          image: ghcr.io/nexusflow/gateway:4.0.0
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          volumeMounts:
+            - name: object-store
+              mountPath: /data/objects
+            - name: jwt-public-keys
+              mountPath: /etc/nexusflow/jwt
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: object-store
+          persistentVolumeClaim:
+            claimName: object-store
+        - name: jwt-public-keys
+          secret:
+            secretName: jwt-public-keys
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: nexusflow
+spec:
+  type: LoadBalancer
+  selector:
+    app: gateway
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: auth-service
+          image: ghcr.io/nexusflow/auth-service:4.0.0
+          ports:
+            - containerPort: 9096
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          env:
+            - name: AUTH_GRPC_ADDR
+              value: ":9096"
+            - name: JWT_PRIVATE_KEY_FILE
+              value: /etc/nexusflow/jwt/jwt_signing_key.pem
+          volumeMounts:
+            - name: jwt-keys
+              mountPath: /etc/nexusflow/jwt
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 9096
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 192Mi
+      volumes:
+        - name: jwt-keys
+          projected:
+            sources:
+              - secret:
+                  name: jwt-public-keys
+              - secret:
+                  name: jwt-signing-key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: nexusflow
+spec:
+  selector:
+    app: auth-service
+  ports:
+    - port: 9096
+      targetPort: 9096
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: user-service
+          image: ghcr.io/nexusflow/user-service:4.0.0
+          ports:
+            - containerPort: 9097
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          env:
+            - name: USER_GRPC_ADDR
+              value: ":9097"
+          readinessProbe:
+            tcpSocket:
+              port: 9097
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: nexusflow
+spec:
+  selector:
+    app: user-service
+  ports:
+    - port: 9097
+      targetPort: 9097
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ingestion
+  template:
+    metadata:
+      labels:
+        app: ingestion
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: ingestion
+          image: ghcr.io/nexusflow/ingestion:4.0.0
+          ports:
+            - containerPort: 9095
+            - containerPort: 9098
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          volumeMounts:
+            - name: object-store
+              mountPath: /data/objects
+          readinessProbe:
+            tcpSocket:
+              port: 9095
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: object-store
+          persistentVolumeClaim:
+            claimName: object-store
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion
+  namespace: nexusflow
+spec:
+  selector:
+    app: ingestion
+  ports:
+    - port: 9095
+      targetPort: 9095
+    - port: 9098
+      targetPort: 9098
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: processing-worker
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: processing-worker
+  template:
+    metadata:
+      labels:
+        app: processing-worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: processing-worker
+          image: ghcr.io/nexusflow/processing-worker:4.0.0
+          ports:
+            - containerPort: 9092
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          env:
+            - name: PROCESSING_GRPC_ADDR
+              value: ":9092"
+            - name: PROCESSING_HTTP_ADDR
+              value: ":9099"
+            - name: MINERU_TARGET
+              value: "http://mineru.nexusflow.svc:8080"
+          volumeMounts:
+            - name: object-store
+              mountPath: /data/objects
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: object-store
+          persistentVolumeClaim:
+            claimName: object-store
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: processing-worker
+  namespace: nexusflow
+spec:
+  selector:
+    app: processing-worker
+  ports:
+    - port: 9092
+      targetPort: 9092
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: processing-worker
+  namespace: nexusflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: processing-worker
+  minReplicas: 2
+  maxReplicas: 12
+  metrics:
+    # Requires prometheus-adapter to expose nexusflow_queue_length as a
+    # custom Pods metric (see design doc chapter 7).
+    - type: Pods
+      pods:
+        metric:
+          name: nexusflow_queue_length
+        target:
+          type: AverageValue
+          averageValue: "50"
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-execution
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sandbox-execution
+  template:
+    metadata:
+      labels:
+        app: sandbox-execution
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: sandbox-execution
+          image: ghcr.io/nexusflow/sandbox-execution:4.0.0
+          ports:
+            - containerPort: 9093
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          volumeMounts:
+            - name: sandbox-work
+              mountPath: /data/sandboxes
+          readinessProbe:
+            tcpSocket:
+              port: 9093
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: sandbox-work
+          persistentVolumeClaim:
+            claimName: sandbox-work
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-execution
+  namespace: nexusflow
+spec:
+  selector:
+    app: sandbox-execution
+  ports:
+    - port: 9093
+      targetPort: 9093
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: query-service
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: query-service
+  template:
+    metadata:
+      labels:
+        app: query-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: query-service
+          image: ghcr.io/nexusflow/query-service:4.0.0
+          ports:
+            - containerPort: 9094
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          readinessProbe:
+            tcpSocket:
+              port: 9094
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: query-service
+  namespace: nexusflow
+spec:
+  selector:
+    app: query-service
+  ports:
+    - port: 9094
+      targetPort: 9094
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway
+  namespace: nexusflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: gateway
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: query-service
+  namespace: nexusflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: query-service
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-engine
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: workflow-engine
+  template:
+    metadata:
+      labels:
+        app: workflow-engine
+    spec:
+      containers:
+        - name: workflow-engine
+          image: ghcr.io/nexusflow/workflow-engine:4.0.0
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          env:
+            - name: WORKFLOW_HTTP_ADDR
+              value: ":8081"
+            - name: METRICS_ADDR
+              value: ""
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workflow-engine
+  namespace: nexusflow
+spec:
+  selector:
+    app: workflow-engine
+  ports:
+    - port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llamaindex
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: llamaindex
+  template:
+    metadata:
+      labels:
+        app: llamaindex
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: llamaindex
+          image: ghcr.io/nexusflow/llamaindex:4.0.0
+          ports:
+            - containerPort: 8000
+          env:
+            - name: LLAMAINDEX_QDRANT_URL
+              value: "http://qdrant.nexusflow.svc:6333"
+            - name: LLAMAINDEX_SPARSE_ENABLED
+              value: "true"
+            - name: LLAMAINDEX_GRAPH_STORE_DRIVER
+              value: "postgres"
+            - name: LLAMAINDEX_GRAPH_DATABASE_URL
+              value: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+            - name: LLAMAINDEX_LIGHTRAG_ENABLED
+              value: "false"
+            - name: LLAMAINDEX_LIGHTRAG_STORAGE_DRIVER
+              value: "postgres"
+            - name: LLAMAINDEX_LIGHTRAG_GRAPH_STORAGE
+              value: "PGTableGraphStorage"
+            - name: LLAMAINDEX_LIGHTRAG_WORKING_DIR
+              value: "/data/lightrag"
+            - name: LLAMAINDEX_LIGHTRAG_EMBEDDING_DIM
+              value: "1536"
+            - name: POSTGRES_HOST
+              value: "postgres.nexusflow.svc"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              value: "nexusflow"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DATABASE
+              value: "nexusflow"
+            - name: LLAMAINDEX_EMBEDDING_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: LLAMAINDEX_EMBEDDING_API_KEY
+          volumeMounts:
+            - name: lightrag-data
+              mountPath: /data/lightrag
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: lightrag-data
+          persistentVolumeClaim:
+            claimName: lightrag-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llamaindex
+  namespace: nexusflow
+spec:
+  selector:
+    app: llamaindex
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-hub
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: agent-hub
+  template:
+    metadata:
+      labels:
+        app: agent-hub
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+    spec:
+      containers:
+        - name: agent-hub
+          image: ghcr.io/nexusflow/agent-hub:1.0.0
+          ports:
+            - containerPort: 8001
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          env:
+            # Reuse the RAG model credentials for the in-process agents.
+            - name: INTENT_LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_BASE_URL
+            - name: INTENT_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_API_KEY
+            - name: SUMMARY_LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_BASE_URL
+            - name: SUMMARY_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_API_KEY
+            - name: MEMORY_LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_BASE_URL
+            - name: MEMORY_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: RAG_LLM_API_KEY
+            - name: MEMORY_EMBEDDING_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: LLAMAINDEX_EMBEDDING_API_KEY
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8001
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+# Keep the old service name so gateway RAG_AGENT_URL keeps working.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-agent
+  namespace: nexusflow
+spec:
+  selector:
+    app: agent-hub
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/nexusflow/web:4.0.0
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: nexusflow
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway
+  namespace: nexusflow
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: llm-gateway
+  template:
+    metadata:
+      labels:
+        app: llm-gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      containers:
+        - name: llm-gateway
+          image: ghcr.io/nexusflow/llm-gateway:4.0.0
+          ports:
+            - containerPort: 8082
+            - containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-gateway
+  namespace: nexusflow
+spec:
+  selector:
+    app: llm-gateway
+  ports:
+    - port: 8082
+      targetPort: 8082

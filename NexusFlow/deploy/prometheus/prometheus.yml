@@ -1,0 +1,118 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: nexusflow-gateway
+    static_configs:
+      - targets: ["gateway:8080"]
+
+  - job_name: nexusflow-ingestion
+    static_configs:
+      - targets: ["ingestion:9100"]
+
+  - job_name: nexusflow-processing-worker
+    static_configs:
+      - targets: ["processing-worker:9100"]
+
+  - job_name: nexusflow-query-service
+    static_configs:
+      - targets: ["query-service:9100"]
+
+  - job_name: nexusflow-sandbox
+    static_configs:
+      - targets: ["sandbox-execution:9100"]
+
+  - job_name: nexusflow-llm-gateway
+    static_configs:
+      - targets: ["llm-gateway:8082"]
+
+  - job_name: nexusflow-auth-service
+    static_configs:
+      - targets: ["auth-service:9100"]
+
+  - job_name: nexusflow-user-service
+    static_configs:
+      - targets: ["user-service:9100"]
+
+  # TEI 本地 rerank 服务：默认 /metrics 暴露 te_* 指标。
+  - job_name: nexusflow-local-rerank
+    static_configs:
+      - targets: ["local-rerank:80"]
+
+  - job_name: nexusflow-workflow-engine
+    static_configs:
+      - targets: ["workflow-engine:9100"]
+
+  # 基础设施 exporter。
+  - job_name: infra-postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: infra-redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: infra-rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+
+  - job_name: infra-qdrant
+    static_configs:
+      - targets: ["qdrant:6333"]
+
+  - job_name: infra-minio
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs:
+      - targets: ["minio:9000"]
+
+  - job_name: nexusflow-agent-hub
+    static_configs:
+      - targets: ["agent-hub:8001"]
+
+  - job_name: nexusflow-llamaindex
+    static_configs:
+      - targets: ["llamaindex:8000"]
+
+  # 融合部署时 code_learning backend 加入同一网络；单机 NexusFlow 下该目标会显示 down。
+  - job_name: code-learning
+    static_configs:
+      - targets: ["backend:8000"]
+
+  # 可观测栈自监控。
+  - job_name: observability-prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+
+  - job_name: observability-grafana
+    metrics_path: /admin/obs/metrics
+    static_configs:
+      - targets: ["nexusflow-grafana-1:3000"]
+
+  - job_name: observability-loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: observability-alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: observability-alloy
+    static_configs:
+      - targets: ["alloy:12345"]
+
+  - job_name: observability-tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+
+  - job_name: observability-otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]

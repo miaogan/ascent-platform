@@ -1,0 +1,32 @@
+# Go
+backend/bin/
+backend/coverage.out
+*.test
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+services/llamaindex/.env
+
+# Node
+web/node_modules/
+web/dist/
+
+# Local data & env
+.env
+.env.local
+*.local
+deploy/secrets/
+/tmp/
+.DS_Store
+
+# Python test cache
+.pytest_cache/
+*.egg-info/
+
+# RAG offline evaluation output
+/eval/report.json
+/eval/feedback_report.json
+/eval/regressions.jsonl
+/eval/judge_report.json
