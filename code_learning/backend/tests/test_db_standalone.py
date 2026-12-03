@@ -45,7 +45,7 @@ def _create_user(email: str = EMAIL) -> str:
 
 
 def _prepare_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, mode: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, mode: str, replica: bool = True
 ) -> Path:
     """把环境切成「没有 PG、没有 Redis、没有既有数据目录」。
 
@@ -57,6 +57,7 @@ def _prepare_env(
     monkeypatch.setenv("DB_MODE", mode)
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:nobody@127.0.0.1:1/nodb")
     monkeypatch.setenv("SQLITE_PATH", str(sqlite_path))
+    monkeypatch.setenv("DB_REPLICA_ENABLED", "true" if replica else "false")
     monkeypatch.setenv("REDIS_URL", "")
     monkeypatch.setenv("DB_STANDALONE_GRACE_S", "0")
     # 教程索引要连 embedding 供应商；单机用例不验证 RAG，直接关掉免得等网络超时。
@@ -337,3 +338,51 @@ def test_explicit_sqlite_mode_trusts_unmarked_data(standalone_env: Path) -> None
     # 接管后必须补上标记，否则下次启动又会走到「无标记」分支。
     assert db.sqlite_marker("complete") == "1"
     assert db.sqlite_marker("standalone") == "1"
+
+
+# --- 副本关闭（DB_REPLICA_ENABLED=false）：PG 唯一权威，不产生第二份数据 ------------
+
+
+@pytest.fixture()
+def no_replica_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """融合部署形态：PG 是唯一权威库，本地不允许出现任何 SQLite 文件。"""
+    path = _prepare_env(tmp_path, monkeypatch, mode="auto", replica=False)
+    try:
+        yield path
+    finally:
+        _cleanup_env()
+
+
+def test_replica_disabled_never_falls_back_or_touches_sqlite(no_replica_env: Path) -> None:
+    """PG 不可达时只能报错重试：不许接管旧副本，更不许新建本地库。"""
+    with pytest.raises(RuntimeError, match="DB_REPLICA_ENABLED"):
+        db.bootstrap()
+    assert db.active_backend() == "postgresql"
+    assert not no_replica_env.exists()
+
+    # 副本相关入口全部无操作，也不会顺带把本地文件建出来。
+    assert db.sync_sqlite_from_pg() == {}
+    assert db.refresh_replica() == {}
+    assert db.replay_pending() == {"replayed": 0, "conflicts": 0}
+    assert not no_replica_env.exists()
+
+
+def test_health_reports_na_when_replica_disabled(
+    tmp_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PG 正常 + 副本关闭：`/health` 必须报 `db_replica=na`，且不落地 SQLite 文件。"""
+    del tmp_db
+    sqlite_path = tmp_path / "disabled.db"
+    monkeypatch.setenv("DB_REPLICA_ENABLED", "false")
+    monkeypatch.setenv("SQLITE_PATH", str(sqlite_path))
+    get_settings.cache_clear()
+    db.close_pool()
+    db.reset_runtime()
+
+    with TestClient(app) as client:
+        health = client.get("/health").json()
+
+    assert health["db"] == "postgresql"
+    assert health["db_status"] == "up"
+    assert health["db_replica"] == "na"
+    assert not sqlite_path.exists()

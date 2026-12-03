@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -194,11 +196,86 @@ def test_notice_five_states(tmp_db: Any) -> None:
 
 def test_empty_bank_notice(tmp_db: Any, monkeypatch: Any) -> None:
     """题库不可用（练习题池为空）→ 空题单 + 「题库未就绪」，绝不是 500。"""
-    monkeypatch.setattr(question_bank, "practice_pool", lambda: [])
+    monkeypatch.setattr(question_bank, "practice_pool", lambda **_kwargs: [])
     paper = practice.build_paper()
     assert paper["questions"] == [] and paper["hit_count"] == 0
     assert paper["notice"] == practice.NOTICE_BANK_EMPTY
     assert practice.stats()["total"] == 0
+
+
+def test_practice_pool_excludes_code_without_nexusflow(monkeypatch: Any) -> None:
+    """单机模式（未启用 NexusFlow）练习池必须排除代码题；启用后才带上。"""
+    seen: dict[str, bool] = {}
+
+    def fake_pool(*, include_code: bool = True) -> list[dict[str, Any]]:
+        seen["include_code"] = include_code
+        return []
+
+    monkeypatch.setattr(question_bank, "practice_pool", fake_pool)
+    monkeypatch.setattr(
+        practice, "get_settings", lambda: SimpleNamespace(nexusflow_enabled=False)
+    )
+    practice.build_paper()
+    assert seen["include_code"] is False
+
+    monkeypatch.setattr(
+        practice, "get_settings", lambda: SimpleNamespace(nexusflow_enabled=True)
+    )
+    practice.build_paper()
+    assert seen["include_code"] is True
+
+
+def test_code_submission_history_records_practice(tmp_db: Any, monkeypatch: Any) -> None:
+    """练习提交代码后：提交历史落一行，保存完整代码与用例结果。"""
+    question = _question(
+        "code-0",
+        kind="code",
+        language="",
+        direction="算法与数据结构",
+        sub_direction="通用算法",
+    )
+    question.update(
+        {
+            "options": [],
+            "answer": [],
+            "runtime": "python",
+            "code_template": "print(1)",
+            "code_cases": [{"input_json": "{}", "expected_stdout": "1"}],
+        }
+    )
+    _seed([question])
+
+    async def fake_judge(access_token: str, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "passed": 1,
+            "total": 1,
+            "score": 100,
+            "cases": [
+                {
+                    "index": 1,
+                    "ok": True,
+                    "expected": "1",
+                    "actual": "1",
+                    "stderr": "",
+                    "error": "",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(practice.sandbox_judge, "judge", fake_judge)
+    result = asyncio.run(
+        practice.submit_code_answer("ps_hist", "code-0", "print(1)", access_token="t")
+    )
+    assert result["correct"] is True
+
+    history = practice.code_submissions()
+    assert history["total"] == 1
+    item = history["items"][0]
+    assert item["question_id"] == "code-0"
+    assert item["source"] == "practice"
+    assert item["code"] == "print(1)"
+    assert (item["passed"], item["total"], item["correct"]) == (1, 1, True)
+    assert item["prompt"] == question["prompt"]
 
 
 # --- B-7：会话命名空间与事件 -----------------------------------------------
@@ -500,12 +577,12 @@ def test_sub_direction_auto_locks_parent_when_direction_is_all(tmp_db: Any) -> N
 
 
 def test_system_architecture_seed_import_is_idempotent(tmp_db: Any) -> None:
-    """真实 seed 首次导入 1634 道，重复导入与刷新均不新增或改写；只使用临时库。"""
-    assert question_bank.ensure_seeded() == 1634
-    assert repository.count_questions() == 1634
+    """真实 seed 首次导入 1643 道，重复导入与刷新均不新增或改写；只使用临时库。"""
+    assert question_bank.ensure_seeded() == 1643
+    assert repository.count_questions() == 1643
     assert question_bank.import_seed() == 0
     assert question_bank.refresh_from_seed() == 0
-    assert question_bank.ensure_seeded() == 1634
+    assert question_bank.ensure_seeded() == 1643
     batch = [row for row in question_bank.practice_pool() if row["source"] == "sys-arch"]
     assert len(batch) == 60
     assert all(

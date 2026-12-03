@@ -56,6 +56,21 @@ def _usable(question: Any) -> bool:
         return False
     if not str(question.get("prompt") or "").strip():
         return False
+    if rules.is_code_kind(kind):
+        # 代码题必须有可判分的用例：缺 input_json / expected_stdout 的条目不入库、不出卷。
+        cases = question.get("code_cases")
+        if not isinstance(cases, list) or not cases:
+            return False
+        if str(question.get("runtime") or "python") not in ("python", "node"):
+            return False
+        for case in cases:
+            if not isinstance(case, dict):
+                return False
+            if not isinstance(case.get("input_json"), str):
+                return False
+            if not isinstance(case.get("expected_stdout"), str):
+                return False
+        return True
     if rules.is_objective_kind(kind):
         answer = question.get("answer")
         # 空列表 / 空串 / 全空白串都算「没有标准答案」；非空即视为有（判分口径在 exam.grade_objective）。
@@ -100,6 +115,9 @@ def _row_of(question: dict[str, Any]) -> dict[str, Any]:
         "source": str(question.get("source") or "seed"),
         "language": str(question.get("language") or ""),
         "explanation": str(question.get("explanation") or ""),
+        "runtime": str(question.get("runtime") or "python"),
+        "code_template": str(question.get("code_template") or ""),
+        "code_cases": question.get("code_cases") or [],
     }
 
 
@@ -148,22 +166,38 @@ def load_questions() -> list[dict[str, Any]]:
     return [row for row in rows if _usable(row)]
 
 
-def practice_pool() -> list[dict[str, Any]]:
-    """练习池的唯一出口：可用题里**仅客观题**（`rules.is_objective_kind`，r11 含判断题）。
+def practice_pool(*, include_code: bool = True) -> list[dict[str, Any]]:
+    """练习池的唯一出口：可用题里**可判分的客观题与代码题**（`rules.is_practice_kind`）。
 
-    练习只判客观题，简答题（`text`）没有唯一答案、不进入练习池；与笔试的差别只在
-    `rules.EXAM_EXCLUDED_KINDS`（那只是笔试侧降级开关，练习侧不看它）。
+    简答题（`text`）没有唯一答案、不进入练习池；代码题（`code`）由练习题单出题、
+    服务端在 NexusFlow 沙箱里按用例判分。`include_code=False` 时排除代码题：
+    单机模式没有沙箱，练习不出无法判分的题。
     """
-    return [row for row in load_questions() if rules.is_objective_kind(str(row.get("kind") or ""))]
+    rows = [
+        row
+        for row in load_questions()
+        if rules.is_practice_kind(str(row.get("kind") or ""))
+    ]
+    if include_code:
+        return rows
+    return [row for row in rows if not rules.is_code_kind(str(row.get("kind") or ""))]
 
 
-def exam_pool() -> list[dict[str, Any]]:
+def exam_pool(*, include_code: bool = True) -> list[dict[str, Any]]:
     """笔试卷池：可用题里**排除雷达生成题**（r67 AC-6：技术雷达样例只进练习池）。
 
     雷达题（`source="radar"`）来自模型生成、未经人工复核，只允许在练习里试做，
     不能进模拟笔试卷面（那里是能力验证与诊断的正式证据）。
+    `include_code=False` 时排除代码题：单机模式没有沙箱，卷面不放无法判分的题。
     """
-    return [row for row in load_questions() if str(row.get("source") or "") != "radar"]
+    rows = [
+        row
+        for row in load_questions()
+        if str(row.get("source") or "") != "radar"
+    ]
+    if include_code:
+        return rows
+    return [row for row in rows if not rules.is_code_kind(str(row.get("kind") or ""))]
 
 
 def find_question(question_id: str) -> dict[str, Any] | None:

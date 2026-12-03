@@ -28,6 +28,13 @@ ARG PIP_INDEX_URL=https://pypi.org/simple
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" -r requirements.txt
 
+# 可观测依赖单独一层：只装 OTel，不触发上面的主依赖重装。
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" \
+    "opentelemetry-sdk>=1.27" \
+    "opentelemetry-exporter-otlp>=1.27" \
+    "opentelemetry-instrumentation-fastapi>=0.48b0" \
+    "opentelemetry-instrumentation-httpx>=0.48b0"
+
 COPY app/ ./app/
 
 # 非 root 运行 + /data 归属必须在 USER app 之前完成。
@@ -48,4 +55,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # host 必须绑 0.0.0.0（容器内 127.0.0.1 外部不可达）。
 # compose 会用 command 覆写为「推导 AI_PROVIDER + exec uvicorn ...」，端口仍以此为准。
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

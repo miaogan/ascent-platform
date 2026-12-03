@@ -5,6 +5,8 @@
   --bg-surface: #141a23;
   --bg-raised: #1b2330;
   --bg-inset: #0a0e14;
+  /* 内嵌管理台 iframe 的底色：后厂控制台是白底，深色兜底会在加载时闪黑。 */
+  --bg-iframe: #fff;
   --border-subtle: #232c3a;
   --border-strong: #364152;
   --border-hair: #1e2733;

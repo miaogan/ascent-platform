@@ -7,6 +7,7 @@ import {
   interviewHref,
   isJdEmpty,
   jdSummary,
+  kbEvidenceHref,
   keywordGroups,
 } from '../lib/jdMatch'
 
@@ -20,6 +21,7 @@ function keyword(status: JdKeywordItem['status'], name = 'Python 后端服务'):
     evidence: status === 'evidence' ? ['负责 Python 服务'] : [],
     status,
     role_required: true,
+    kb_evidence: [],
   }
 }
 
@@ -112,5 +114,75 @@ describe('isJdEmpty', () => {
         }),
       ),
     ).toBe(false)
+  })
+})
+
+describe('kbEvidenceHref', () => {
+  it('教程按章节 + 小节锚点，题目按方向预筛', () => {
+    expect(
+      kbEvidenceHref({
+        chunk_id: 'c1',
+        kind: 'tutorial',
+        ref_id: 'fe-event-loop',
+        section_id: 'why',
+        direction: '',
+        title: '事件循环',
+        snippet: '',
+        score: 0.9,
+      }),
+    ).toBe('/learn/fe-event-loop#tutorial-why')
+
+    expect(
+      kbEvidenceHref({
+        chunk_id: 'c2',
+        kind: 'tutorial',
+        ref_id: 'fe-event-loop',
+        section_id: '',
+        direction: '',
+        title: '事件循环',
+        snippet: '',
+        score: 0.9,
+      }),
+    ).toBe('/learn/fe-event-loop')
+
+    expect(
+      kbEvidenceHref({
+        chunk_id: 'c3',
+        kind: 'question',
+        ref_id: 'q-1',
+        section_id: '',
+        direction: '前端',
+        title: '题目 q-1',
+        snippet: '',
+        score: 0.8,
+      }),
+    ).toBe('/practice?direction=%E5%89%8D%E7%AB%AF')
+  })
+
+  it('推不出章节 / 方向时给空串或兜底列表，不生成死链', () => {
+    expect(
+      kbEvidenceHref({
+        chunk_id: '',
+        kind: 'tutorial',
+        ref_id: '',
+        section_id: '',
+        direction: '',
+        title: '',
+        snippet: '',
+        score: 0,
+      }),
+    ).toBe('')
+    expect(
+      kbEvidenceHref({
+        chunk_id: '',
+        kind: 'question',
+        ref_id: 'q-1',
+        section_id: '',
+        direction: '不存在',
+        title: '',
+        snippet: '',
+        score: 0,
+      }),
+    ).toBe('/practice')
   })
 })

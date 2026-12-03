@@ -837,14 +837,15 @@ def _json_list(value: Any) -> list[Any]:
 
 _QUESTION_INSERT = (
     "INSERT INTO questions (id, direction, sub_direction, kind, difficulty, essentiality, prompt, "
-    "options, answer, source, language, explanation, created_at, updated_at) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+    "options, answer, source, language, explanation, runtime, code_template, code_cases, "
+    "created_at, updated_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
     "ON CONFLICT(id) DO NOTHING"
 )
 
 _QUESTION_SELECT = (
     "SELECT id, direction, sub_direction, kind, difficulty, essentiality, prompt, options, answer, source, "
-    "language, explanation "
+    "language, explanation, runtime, code_template, code_cases "
     "FROM questions"
 )
 
@@ -884,6 +885,9 @@ def _question_insert_row(question: dict[str, Any], now: str) -> tuple[Any, ...]:
         question.get("source") or "seed",
         str(question.get("language") or ""),
         str(question.get("explanation") or ""),
+        str(question.get("runtime") or "python"),
+        str(question.get("code_template") or ""),
+        _json_text(question.get("code_cases")),
         now,
         now,
     )
@@ -936,6 +940,9 @@ def _question_of(row: Mapping[str, Any]) -> dict[str, Any]:
         "source": row["source"],
         "language": str(row["language"] or ""),
         "explanation": str(row["explanation"] or ""),
+        "runtime": str(row["runtime"] or "python"),
+        "code_template": str(row["code_template"] or ""),
+        "code_cases": _json_list(row["code_cases"]),
     }
 
 
@@ -975,7 +982,8 @@ def fill_empty_question_columns(rows: list[dict[str, Any]]) -> int:
 
 _QUESTION_REFRESH = (
     "UPDATE questions SET direction = ?, sub_direction = ?, kind = ?, difficulty = ?, essentiality = ?, "
-    "prompt = ?, options = ?, answer = ?, source = ?, language = ?, explanation = ?, updated_at = ? "
+    "prompt = ?, options = ?, answer = ?, source = ?, language = ?, explanation = ?, "
+    "runtime = ?, code_template = ?, code_cases = ?, updated_at = ? "
     "WHERE id = ?"
 )
 
@@ -994,6 +1002,9 @@ def _normalized_question(question: dict[str, Any]) -> dict[str, Any]:
         "source": str(question.get("source") or "seed"),
         "language": str(question.get("language") or ""),
         "explanation": str(question.get("explanation") or ""),
+        "runtime": str(question.get("runtime") or "python"),
+        "code_template": str(question.get("code_template") or ""),
+        "code_cases": _json_text(question.get("code_cases")),
     }
 
 
@@ -1033,6 +1044,9 @@ def refresh_questions(rows: list[dict[str, Any]]) -> int:
                     expected["source"],
                     expected["language"],
                     expected["explanation"],
+                    expected["runtime"],
+                    expected["code_template"],
+                    expected["code_cases"],
                     now,
                     question_id,
                 ),
@@ -1176,6 +1190,110 @@ def list_attempts() -> list[dict[str, Any]]:
     ]
 
 
+_CODE_SUBMISSION_INSERT = (
+    "INSERT INTO code_submissions (id, user_id, question_id, run_id, source, runtime, code, "
+    "passed, total, correct, created_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+def insert_code_submission(row: dict[str, Any]) -> None:
+    """追加一条代码提交（练习 / 笔试正式判分时调用；示例运行不写）。"""
+    with connection() as conn:
+        conn.execute(
+            _CODE_SUBMISSION_INSERT,
+            (
+                row["id"],
+                _uid(),
+                row["question_id"],
+                row["run_id"],
+                str(row.get("source") or "practice"),
+                str(row.get("runtime") or "python"),
+                str(row.get("code") or ""),
+                int(row.get("passed") or 0),
+                int(row.get("total") or 0),
+                1 if row.get("correct") else 0,
+                row.get("created_at") or _now(),
+            ),
+        )
+
+
+def insert_code_submissions(rows: list[dict[str, Any]]) -> int:
+    """单事务批量写入代码提交（笔试一题一次提交可能多道代码题），返回写入条数。"""
+    if not rows:
+        return 0
+    with connection() as conn:
+        for row in rows:
+            conn.execute(
+                _CODE_SUBMISSION_INSERT,
+                (
+                    row["id"],
+                    _uid(),
+                    row["question_id"],
+                    row["run_id"],
+                    str(row.get("source") or "practice"),
+                    str(row.get("runtime") or "python"),
+                    str(row.get("code") or ""),
+                    int(row.get("passed") or 0),
+                    int(row.get("total") or 0),
+                    1 if row.get("correct") else 0,
+                    row.get("created_at") or _now(),
+                ),
+            )
+    return len(rows)
+
+
+def list_code_submissions(
+    limit: int = 20, page: int = 1, question_id: str = ""
+) -> dict[str, Any]:
+    """当前账号的代码提交历史（按 `created_at` 倒序，同刻按 id 倒序）。
+
+    返回 `{items, total}`：`total` 是全量条数（不受分页裁剪）；题面信息左连 `questions`，
+    题目被下线时字段退化为空串，不影响历史代码的展示。
+    """
+    size = max(1, min(int(limit), 50))
+    offset = (max(1, int(page)) - 1) * size
+    filters = ["s.user_id = ?"]
+    params: list[Any] = [_uid()]
+    target = str(question_id or "").strip()
+    if target:
+        filters.append("s.question_id = ?")
+        params.append(target)
+    where = " AND ".join(filters)
+    with connection() as conn:
+        total_row = conn.execute(
+            f"SELECT count(*) AS n FROM code_submissions s WHERE {where}", params
+        ).fetchone()
+        rows = conn.execute(
+            "SELECT s.id, s.question_id, s.run_id, s.source, s.runtime, s.code, s.passed, "
+            "s.total, s.correct, s.created_at, q.prompt AS prompt, q.direction AS direction, "
+            "q.difficulty AS difficulty, q.kind AS kind "
+            "FROM code_submissions s LEFT JOIN questions q ON q.id = s.question_id "
+            f"WHERE {where} ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?",
+            [*params, size, offset],
+        ).fetchall()
+    items = [
+        {
+            "id": row["id"],
+            "question_id": row["question_id"],
+            "run_id": row["run_id"],
+            "source": str(row["source"] or "practice"),
+            "runtime": str(row["runtime"] or "python"),
+            "code": str(row["code"] or ""),
+            "passed": int(row["passed"] or 0),
+            "total": int(row["total"] or 0),
+            "correct": bool(row["correct"]),
+            "created_at": str(row["created_at"] or ""),
+            "prompt": str(row["prompt"] or ""),
+            "direction": str(row["direction"] or ""),
+            "difficulty": str(row["difficulty"] or ""),
+            "kind": str(row["kind"] or "code"),
+        }
+        for row in rows
+    ]
+    return {"items": items, "total": 0 if total_row is None else int(total_row["n"])}
+
+
 def count_practiced_questions() -> int:
     """有**任何**作答事件的题数（`COUNT(DISTINCT question_id)`，练习 + 笔试都算）。
 
@@ -1257,6 +1375,30 @@ def create_user(
             "INSERT INTO users "
             "(id, email, password_hash, display_name, role, key_mode, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, email, password_hash, display_name, role, key_mode, _now()),
+        )
+
+
+def ensure_user(
+    *,
+    user_id: str,
+    email: str,
+    password_hash: str,
+    display_name: str,
+    role: str = "member",
+    key_mode: str = "own",
+) -> None:
+    """统一身份首次登录时就地补本地档案：同 id 已存在则不动（幂等）。
+
+    与 `create_user()` 的差别只有冲突策略：NexusFlow 已签发的用户可能还没跑过
+    用户迁移，首请求补一行即可让 AI 设置 / 本地业务归属正常落库。
+    """
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO users "
+            "(id, email, password_hash, display_name, role, key_mode, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO NOTHING",
             (user_id, email, password_hash, display_name, role, key_mode, _now()),
         )
 
@@ -1487,6 +1629,152 @@ def adopt_default_data(user_id: str) -> dict[str, int]:
                 (user_id, DEFAULT_USER_ID),
             )
             migrated[table] = max(cursor.rowcount, 0)
+    return migrated
+
+
+# --- epic/blend 数据收口：本地 id → NexusFlow 统一身份 id -------------------
+
+#: 所有按 `user_id` 隔离的业务表。迁移时整行改挂，必须一次列全：
+#: 漏一张表，该表的数据在切到 JWT 后就会按新 id 查不到（静默丢数据）。
+_USER_SCOPED_TABLES = (
+    "documents",
+    "profiles",
+    "runs",
+    "reports",
+    "profile_jobs",
+    "timeline_events",
+    "question_attempts",
+    "sessions",
+    "ai_usage",
+    "resume_jobs",
+    "ai_call_logs",
+    "learn_progress",
+    "learn_chapters",
+    "plan_states",
+    "radar_jobs",
+    "taifu_messages",
+    "taifu_threads",
+    "taifu_memories",
+    "coach_runs",
+    "mirror_cards",
+    "rag_feedback",
+    "wrong_book_dismissals",
+    "radar_watchlist",
+    "nl2sql_queries",
+    "nf_resume_tasks",
+)
+
+
+def count_user_rows(user_id: str) -> dict[str, int]:
+    """统计账号在 `users` 与全部业务表中的行数（迁移 dry-run 的展示口径）。"""
+    counts: dict[str, int] = {}
+    with connection() as conn:
+        row = conn.execute("SELECT COUNT(*) AS n FROM users WHERE id = ?", (user_id,)).fetchone()
+        counts["users"] = 0 if row is None else int(row["n"])
+        for table in _USER_SCOPED_TABLES:
+            row = conn.execute(
+                f"SELECT COUNT(*) AS n FROM {table} WHERE user_id = ?", (user_id,)
+            ).fetchone()
+            counts[table] = 0 if row is None else int(row["n"])
+    return counts
+
+
+def list_nf_user_map() -> dict[str, str]:
+    """迁移台账（legacy id → identity id），供 CLI 展示 / 幂等判断。"""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT legacy_user_id, identity_user_id FROM nf_user_map"
+        ).fetchall()
+    return {str(row["legacy_user_id"]): str(row["identity_user_id"]) for row in rows}
+
+
+def readonly_role_exists() -> bool:
+    """`skillcoach_ro` 是否已存在（融合 PG 里由管理员预建，应用角色未必有 CREATEROLE）。"""
+    with connection() as conn:
+        return (
+            conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'skillcoach_ro'").fetchone()
+            is not None
+        )
+
+
+def ensure_readonly_role(
+    *, database: str, password: str, rotate_password: bool = False
+) -> bool:
+    """幂等创建 / 校准 `skillcoach_ro` 只读角色；返回是否为本次新建。
+
+    - 角色不存在：创建并设置密码（需要 CREATEROLE，单机 superuser 满足）；
+    - 角色已存在且未要求轮换：只校准权限，**不改密码** —— 融合 PG 里连接角色是
+      `skillcoach`（不是 CREATEROLE），每次 ALTER ROLE 都会失败；
+    - `rotate_password=True`：显式轮换密码。
+
+    DDL 只住本文件（全仓唯一 SQL 出口）；`database` 由调用方从连接串解析并做过
+    标识符校验，口令在这里转义成 SQL 字面量 —— PG 的 `ALTER ROLE` 不接受绑定参数。
+    """
+    with connection() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM pg_roles WHERE rolname = 'skillcoach_ro'"
+        ).fetchone()
+        if exists is None or rotate_password:
+            # CREATE/ALTER 其他角色需要 CREATEROLE 或超级用户；融合 PG 的连接角色是
+            # skillcoach（无该权限），先给出可执行提示，而不是让 psycopg 抛原始 42501。
+            can_manage = conn.execute(
+                "SELECT rolsuper OR rolcreaterole AS ok FROM pg_roles WHERE rolname = current_user"
+            ).fetchone()
+            if can_manage is None or not can_manage["ok"]:
+                raise ValueError(
+                    "当前数据库角色没有 CREATEROLE；请用 nexusflow/postgres 超级用户创建或轮换只读角色"
+                )
+        if exists is None:
+            conn.execute("CREATE ROLE skillcoach_ro LOGIN")
+        if exists is None or rotate_password:
+            if not password:
+                raise ValueError("创建或轮换只读角色时必须提供密码")
+            literal = password.replace("%", "%%").replace("'", "''")
+            conn.execute(f"ALTER ROLE skillcoach_ro WITH LOGIN PASSWORD '{literal}'")
+        conn.execute(f'GRANT CONNECT ON DATABASE "{database}" TO skillcoach_ro')
+        conn.execute("GRANT USAGE ON SCHEMA public TO skillcoach_ro")
+        # 先收回历史权限再统一授予 SELECT：重复执行不会留下写权限。
+        conn.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM skillcoach_ro")
+        conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO skillcoach_ro")
+        conn.execute(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            "GRANT SELECT ON TABLES TO skillcoach_ro"
+        )
+    return exists is None
+
+
+def rewrite_user_id(legacy_user_id: str, identity_user_id: str) -> dict[str, int]:
+    """把一个本地账号及其全部业务行改挂到统一身份 id（单事务、幂等）。
+
+    目标 id 已存在时直接报错而不是合并：两个账号行并存时无法判断邮箱 / 密码 /
+    AI Key 以谁为准，静默合并会把其中一份配置丢掉。存量 `default` 数据继续走
+    `adopt_default_data`，不在本函数里猜测归属。
+    """
+    legacy = (legacy_user_id or "").strip()
+    target = (identity_user_id or "").strip()
+    if not legacy or not target:
+        raise ValueError("legacy 与 identity 的 user_id 都不能为空")
+    if legacy == target:
+        return {}
+    migrated: dict[str, int] = {}
+    with connection() as conn:
+        existing = conn.execute("SELECT 1 FROM users WHERE id = ?", (target,)).fetchone()
+        if existing is not None:
+            raise ValueError(f"目标身份 id 已存在本地账号行：{target}")
+        cursor = conn.execute("UPDATE users SET id = ? WHERE id = ?", (target, legacy))
+        migrated["users"] = max(cursor.rowcount, 0)
+        for table in _USER_SCOPED_TABLES:
+            cursor = conn.execute(
+                f"UPDATE {table} SET user_id = ? WHERE user_id = ?", (target, legacy)
+            )
+            migrated[table] = max(cursor.rowcount, 0)
+        conn.execute(
+            "INSERT INTO nf_user_map (legacy_user_id, identity_user_id, migrated_at) "
+            "VALUES (?, ?, ?) "
+            "ON CONFLICT(legacy_user_id) DO UPDATE SET "
+            "identity_user_id = excluded.identity_user_id, migrated_at = excluded.migrated_at",
+            (legacy, target, _now()),
+        )
     return migrated
 
 
@@ -3296,9 +3584,10 @@ def dismiss_wrong_question(question_id: str) -> None:
 
 
 def delete_document(document_id: str) -> int:
-    """删一份简历版本并级联清画像 / 画像任务 / 简历时间线；返回删除的画像条数。
+    """删一份简历版本并级联清画像 / 画像任务 / 简历时间线；返回是否删到了简历（1/0）。
 
-    0 = 简历不存在或别人的（路由层据此 404）。画像缓存一并失效。
+    0 = 简历不存在或不属于当前用户（路由层据此 404）。**不能**用「删掉几条画像」
+    反推简历是否存在：还没生成画像的简历同样删除成功，返回 0 会被误报成 404。
     """
     with connection() as conn:
         cursor = conn.execute(
@@ -3306,10 +3595,10 @@ def delete_document(document_id: str) -> int:
         )
         if cursor.rowcount == 0:
             return 0
-        profiles = conn.execute(
+        conn.execute(
             "DELETE FROM profiles WHERE user_id = ? AND document_id = ?",
             (_uid(), document_id),
-        ).rowcount
+        )
         conn.execute(
             "DELETE FROM profile_jobs WHERE user_id = ? AND document_id = ?",
             (_uid(), document_id),
@@ -3319,7 +3608,7 @@ def delete_document(document_id: str) -> int:
             (_uid(), document_id),
         )
     _invalidate_profiles()
-    return max(profiles, 0)
+    return 1
 
 
 def question_chunk_rows() -> list[dict[str, Any]]:
@@ -3482,3 +3771,88 @@ def insert_nl2sql_query(
             ),
         )
     return audit_id
+
+def insert_nf_task_event(
+    *,
+    task_id: str,
+    event: str,
+    status: str,
+    kb_id: str = "",
+    doc_id: str = "",
+    file_name: str = "",
+    error: str = "",
+    metadata: Mapping[str, Any] | None = None,
+    completed_at: str = "",
+) -> bool:
+    """幂等写入 NexusFlow `task.completed`；返回 True 表示首次接收。
+
+    `task_id` 是契约里的幂等键：Webhook 重试、死信重放都只会命中第一份，
+    不会重复触发下游副作用。`status` 由调用方先按闭集校验。
+    """
+    with connection() as conn:
+        cursor = conn.execute(
+            "INSERT INTO nf_task_events (task_id, event, kb_id, doc_id, file_name, "
+            "status, error, metadata, completed_at, received_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+              "ON CONFLICT (task_id) DO UPDATE SET "
+              "event = excluded.event, kb_id = excluded.kb_id, "
+              "doc_id = excluded.doc_id, file_name = excluded.file_name, "
+              "status = excluded.status, error = excluded.error, "
+              "metadata = excluded.metadata, completed_at = excluded.completed_at, "
+              "received_at = excluded.received_at "
+              "WHERE nf_task_events.status <> 'succeeded' "
+              "AND excluded.status = 'succeeded'",
+            (
+                task_id,
+                event,
+                kb_id,
+                doc_id,
+                file_name,
+                status,
+                error,
+                json.dumps(dict(metadata or {}), ensure_ascii=False),
+                completed_at,
+                _now(),
+            ),
+        )
+        return bool(cursor.rowcount)
+
+
+def get_nf_task_event(task_id: str) -> dict[str, Any] | None:
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT task_id, event, kb_id, doc_id, file_name, status, error, "
+            "metadata, completed_at, received_at FROM nf_task_events WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    try:
+        item["metadata"] = json.loads(item.get("metadata") or "{}")
+    except (TypeError, ValueError):
+        item["metadata"] = {}
+    return item
+
+
+def save_nf_resume_task(resume_id: str, user_id: str, task_id: str, kb_id: str = "") -> None:
+    """记录简历与其 NexusFlow 解析任务的映射（重复上传同一 resume_id 时覆盖）。"""
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO nf_resume_tasks (resume_id, user_id, task_id, kb_id, created_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (resume_id) DO UPDATE SET user_id = excluded.user_id, "
+            "task_id = excluded.task_id, kb_id = excluded.kb_id, created_at = excluded.created_at",
+            (resume_id, user_id, task_id, kb_id, _now()),
+        )
+
+
+def get_nf_resume_task(resume_id: str) -> dict[str, Any] | None:
+    """读取简历的解析任务映射；未同步到 NexusFlow 时返回 None。"""
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT resume_id, user_id, task_id, kb_id, created_at FROM nf_resume_tasks "
+            "WHERE resume_id = ?",
+            (resume_id,),
+        ).fetchone()
+    return dict(row) if row is not None else None

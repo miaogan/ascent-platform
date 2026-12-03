@@ -35,6 +35,7 @@ const KIND_LABEL: Record<ExamQuestion['kind'], string> = {
   multiple: '多选',
   judge: '判断',
   text: '简答',
+  code: '代码',
 }
 
 /** 把「key 数组 / 简答文本 / null」统一看成 key 集合。 */
@@ -101,7 +102,49 @@ export function ExamQuestionCard({
 
       <PromptBody prompt={question.prompt} />
 
-      {question.kind === 'text' ? (
+      {question.kind === 'code' ? (
+        <>
+          <textarea
+            className="sc-sandbox-code"
+            value={Array.isArray(value) ? '' : value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="在这里写代码：从 /tmp/input.json 读取输入，用 print / console.log 输出"
+            aria-label={`第 ${index + 1} 题代码作答`}
+            spellCheck={false}
+            maxLength={20000}
+            rows={14}
+            disabled={disabled}
+          />
+          {review !== null && review.cases.some((item) => !item.ok) ? (
+            <ul className="sc-sandbox-cases">
+              {review.cases
+                .filter((item) => !item.ok)
+                .map((item) => (
+                  <li className="sc-sandbox-case" key={`case-${item.index}`}>
+                    <div className="sc-sandbox-case-head">
+                      <span className="sc-sandbox-label">用例 {item.index}</span>
+                      <span className="sc-sandbox-status is-bad">未通过</span>
+                    </div>
+                    {item.error ? <p className="sc-sandbox-error">{item.error}</p> : null}
+                    <div className="sc-sandbox-case-fields">
+                      <div>
+                        <p className="sc-sandbox-label">期望输出</p>
+                        <pre className="sc-sandbox-output">{item.expected || '（空）'}</pre>
+                      </div>
+                      <div>
+                        <p className="sc-sandbox-label">实际输出</p>
+                        <pre className="sc-sandbox-output">{item.actual || '（空）'}</pre>
+                      </div>
+                    </div>
+                    {item.stderr ? (
+                      <pre className="sc-sandbox-output is-error">{item.stderr}</pre>
+                    ) : null}
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+        </>
+      ) : question.kind === 'text' ? (
         review !== null ? (
           <div className="sc-qcard-hint">
             <p>你的作答：{truncate(displayAnswer(value))}</p>

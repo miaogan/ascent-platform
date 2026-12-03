@@ -22,7 +22,7 @@ InterviewMarket = Literal["国内", "北美", "欧洲", "其他"]
 CompanySize = Literal["大厂", "中型", "初创"]
 #: 题型闭集（r11 扩 `judge` 判断题）：单一出处是 `services/rules.py:OBJECTIVE_KINDS` →
 #: `QUESTION_KINDS`（由本 Literal 派生），改一处必须改两处。
-ExamKind = Literal["single", "multiple", "judge", "text"]
+ExamKind = Literal["single", "multiple", "judge", "text", "code"]
 #: 题目难度三档（r6：`basic` / `intermediate` / `challenge`）。闭集单一出处在
 #: `services/rules.py:DIFFICULTIES` —— 那份元组与本 Literal 逐字对齐，改一处必须改两处。
 ExamDifficulty = Literal["basic", "intermediate", "challenge"]
@@ -96,7 +96,8 @@ class HealthResponse(BaseModel):
     #: - `ready`：完整副本在，可随时接管；
     #: - `stale`：主库健康但副本坏了 / 需重建（**失去兜底**）；
     #: - `na`：根本没有「副本」这个概念 —— 单机模式（`DB_MODE=sqlite`）下 SQLite 就是
-    #:   权威主库本身，此时 `db=sqlite` + `db_status=up` + `status=ok` 是**正常形态**。
+    #:   权威主库本身，或融合部署显式关闭副本（`DB_REPLICA_ENABLED=false`）；此时
+    #:   `db=sqlite`/`postgresql` + `db_status=up` + `status=ok` 都是**正常形态**。
     #: `db=postgresql` + `db_status=up` + `db_replica=stale` 表示业务正常但暂时失去兜底。
     db_replica: str = "stale"
     #: r105：本地 embedding 探活（up / down / na）。`na` = 未启用本地 embedder（哈希档）；
@@ -116,6 +117,22 @@ class ResumeMeta(BaseModel):
     source_type: Literal["pdf", "docx", "txt", "image"] = "pdf"
     #: 仅 `source_type=image` 时大于 1（同一次上传的多张照片拼成一份简历）。
     image_count: int = 1
+
+
+class ResumeIndexStatus(BaseModel):
+    """简历在 NexusFlow 个人知识库的解析/入库状态。
+
+    `status_source=webhook` 表示已收到 `task.completed`（终态权威）；`poll` 是
+    未收到事件时的 `/v1/tasks/:id` 兜底；`not_synced` 表示还没同步到后厂。
+    """
+
+    synced: bool = False
+    task_id: str = ""
+    kb_id: str = ""
+    status: Literal["not_synced", "queued", "processing", "succeeded", "failed"] = "not_synced"
+    error: str = ""
+    status_source: Literal["webhook", "poll", "none"] = "none"
+    updated_at: str = ""
 
 
 class Evidence(BaseModel):
@@ -411,6 +428,12 @@ class ExamQuestion(BaseModel):
     direction: str
     prompt: str
     options: list[ExamOption]
+    #: 代码题（`kind == "code"`）的运行语言与初始模板；客观题 / 简答题恒为 `python` / `""`。
+    runtime: Literal["python", "node"] = "python"
+    code_template: str = ""
+    #: 公开示例用例（只暴露第一条，供「运行示例」使用；其余用例仍只在服务端判分时使用）。
+    sample_input_json: str = ""
+    sample_expected_stdout: str = ""
 
 
 class ExamRun(BaseModel):
@@ -432,17 +455,33 @@ class ExamAnswers(BaseModel):
     answers: dict[str, list[str] | str]
 
 
+class ExamCodeCaseResult(BaseModel):
+    """代码题单条用例的判分事实（考试结果复核用；不及格时才展示细节）。"""
+
+    index: int
+    ok: bool = False
+    expected: str = ""
+    actual: str = ""
+    stderr: str = ""
+    error: str = ""
+
+
 class PerQuestionResult(BaseModel):
     question_id: str
     correct: bool | None
     your_answer: list[str] | str | None
     correct_answer: list[str] | str | None
+    #: 代码题逐用例结果；客观题 / 简答题恒为空列表。
+    cases: list[ExamCodeCaseResult] = Field(default_factory=list)
 
 
 class ExamResult(BaseModel):
     total: float
     correct_count: int
     objective_total: int
+    #: 代码题判分：`code_total` 为本卷代码题数（0 表示无代码题），`code_passed` 为全部用例通过的道数。
+    code_total: int = 0
+    code_passed: int = 0
     elapsed_s: float
     per_question: list[PerQuestionResult]
 
@@ -494,6 +533,13 @@ class PracticeQuestion(BaseModel):
     essentiality: str
     prompt: str
     options: list[ExamOption]
+    #: 代码题（`kind == "code"`）的运行语言与初始模板；客观题恒为 `python` / `""`。
+    #: 测试用例不进题单（那是判分依据），只在 `/api/practice/code` 服务端使用；
+    #: `sample_*` 是唯一公开的第一条示例，供前端「运行示例」。
+    runtime: Literal["python", "node"] = "python"
+    code_template: str = ""
+    sample_input_json: str = ""
+    sample_expected_stdout: str = ""
 
 
 class PracticePaper(BaseModel):
@@ -531,6 +577,37 @@ class PracticeAnswerResult(BaseModel):
     explanation: str = ""
 
 
+class PracticeCodeAnswerRequest(BaseModel):
+    """代码题提交（`POST /api/practice/code`）：在 NexusFlow 沙箱里按题库用例判分。"""
+
+    session_id: str
+    question_id: str
+    code: str = Field(min_length=1, max_length=20000)
+
+
+class PracticeCodeCaseResult(BaseModel):
+    """单条用例结果（与沙箱判分响应对齐；`expected` 只在失败时供前端解释）。"""
+
+    index: int
+    ok: bool = False
+    actual: str = ""
+    expected: str = ""
+    stderr: str = ""
+    error: str = ""
+
+
+class PracticeCodeAnswerResult(BaseModel):
+    """代码题判分结果：全部用例通过才算答对（不设部分分）。"""
+
+    question_id: str
+    correct: bool
+    passed: int = 0
+    total: int = 0
+    score: int = 0
+    cases: list[PracticeCodeCaseResult] = Field(default_factory=list)
+    explanation: str = ""
+
+
 class PracticeStats(BaseModel):
     """练习统计（`GET /api/practice/stats`）：`hit` 是当前筛选命中数。"""
 
@@ -538,6 +615,34 @@ class PracticeStats(BaseModel):
     practiced: int
     wrong_total: int
     hit: int
+
+
+class CodeSubmissionItem(BaseModel):
+    """一次代码提交（练习 / 笔试正式判分）；`code` 是用户当时提交的完整代码。"""
+
+    id: str
+    question_id: str
+    run_id: str
+    #: `practice` | `exam`
+    source: str
+    runtime: str
+    code: str
+    passed: int
+    total: int
+    correct: bool
+    created_at: str
+    #: 题面快照（左连 questions；题目下线时退化为空串）。
+    prompt: str = ""
+    direction: str = ""
+    difficulty: str = ""
+    kind: str = "code"
+
+
+class CodeSubmissionList(BaseModel):
+    """代码提交历史（按时间倒序分页）。"""
+
+    items: list[CodeSubmissionItem] = Field(default_factory=list)
+    total: int = 0
 
 
 class PracticeWrongItem(BaseModel):
@@ -556,6 +661,9 @@ class PracticeWrongItem(BaseModel):
     language: str
     direction: str
     difficulty: str
+    #: 代码题的运行语言与初始模板；客观题恒为 `python` / `""`（展开态据此渲染）。
+    runtime: Literal["python", "node"] = "python"
+    code_template: str = ""
     #: 最近一次答错时间（UTC ISO8601），前端格式化为 `MM-dd HH:mm`。
     last_wrong_at: str
     wrong_count: int
@@ -1116,6 +1224,9 @@ class MeResponse(BaseModel):
     email: str
     display_name: str
     role: str
+    #: 当前统一身份令牌中的有效权限；入口显隐只认这里，不读迁移期本地角色。
+    permissions: list[str] = Field(default_factory=list)
+    is_admin: bool = False
     key_mode: KeyMode
     ai_capability: AiCapability
     ai_base_url: str = ""
@@ -1126,6 +1237,8 @@ class MeResponse(BaseModel):
     #: 内置 Key 今日已用 / 每日上限；非 `shared` 恒 0（上限 0 表示不限次数）。
     ai_quota_used: int = 0
     ai_quota_limit: int = 0
+    #: 融合部署：模型配置 / Key / 用量由 NexusFlow 平台统一提供，设置页据此隐藏本地 AI 表单。
+    nexusflow_enabled: bool = False
 
 
 class AiSettingsRequest(BaseModel):
@@ -1654,6 +1767,8 @@ class RagSearchResponse(BaseModel):
     engine: str = ""
     reranked: bool = False
     notice: str = ""
+    #: 融合模式下后厂的检索 trace；反馈回写 `/v1/feedback` 时作为幂等键。
+    trace_id: str = ""
 
 
 class RagAnswerDraft(BaseModel):
@@ -1679,6 +1794,8 @@ class RagAnswerResponse(BaseModel):
     dropped_citations: int = 0
     mode: str = "hybrid"
     engine: str = ""
+    #: 融合模式下的后厂生成 trace；反馈回写时作为幂等键。
+    trace_id: str = ""
     notice: str = ""
 
 
@@ -1856,6 +1973,8 @@ class RagFeedbackRequest(BaseModel):
     chunk_id: str = Field(min_length=1, max_length=200)
     verdict: RagFeedbackVerdict
     surface: RagFeedbackSurface = "search"
+    #: 融合模式下后厂检索 / 生成返回的 trace；有值时同时回写 `/v1/feedback`。
+    trace_id: str = Field(default="", max_length=200)
 
 
 class RagFeedbackResult(BaseModel):
@@ -1967,6 +2086,77 @@ class LeapArchive(BaseModel):
     generated_at: str = ""
 
 
+class LeapDiagnosis(BaseModel):
+    """跃迁诊断工作流的产出：`text` 为诊断正文；未配置时只给 `notice`，不报错。"""
+
+    text: str = ""
+    run_id: str = ""
+    notice: str | None = None
+
+
+# --- epic/blend 代码沙箱（刷题执行）-------------------------------------------
+
+
+class SandboxRunRequest(BaseModel):
+    """一次代码执行：运行语言 / 代码 / 沙箱内输入文件 / 超时。"""
+
+    runtime: Literal["python", "node"] = "python"
+    code: str = Field(min_length=1, max_length=20000)
+    #: 写入沙箱内 `/tmp/input.json`（沙箱没有 stdin）；代码自行读这个文件。
+    input_json: str = Field(default="", max_length=8000)
+    timeout_s: int = Field(default=20, ge=1, le=60)
+
+
+class SandboxRunResult(BaseModel):
+    """沙箱执行结果：只回运行事实，不评分。"""
+
+    success: bool = False
+    stdout: str = ""
+    stderr: str = ""
+    output_json: str = ""
+    sandbox_id: str = ""
+    error: str = ""
+    notice: str | None = None
+
+
+class SandboxCase(BaseModel):
+    """一条判分用例：程序读取 `/tmp/input.json`，标准输出与期望逐行比对。"""
+
+    input_json: str = Field(default="", max_length=4000)
+    expected_stdout: str = Field(default="", max_length=4000)
+
+
+class SandboxJudgeRequest(BaseModel):
+    """按用例判分：逐条在沙箱里运行同一份代码。"""
+
+    runtime: Literal["python", "node"] = "python"
+    code: str = Field(min_length=1, max_length=20000)
+    cases: list[SandboxCase] = Field(min_length=1, max_length=8)
+    #: 单条用例的超时；整轮是串行执行，最多 8 条。
+    timeout_s: int = Field(default=10, ge=1, le=30)
+
+
+class SandboxCaseResult(BaseModel):
+    """单条用例结果：`actual` 是实际标准输出（已做行尾空白归一）。"""
+
+    index: int
+    ok: bool = False
+    expected: str = ""
+    actual: str = ""
+    stderr: str = ""
+    error: str = ""
+
+
+class SandboxJudgeResult(BaseModel):
+    """判分汇总：`score` 为通过率百分数（0–100），不做加权。"""
+
+    passed: int = 0
+    total: int = 0
+    score: int = 0
+    cases: list[SandboxCaseResult] = Field(default_factory=list)
+    notice: str | None = None
+
+
 # --- r110 JD 岗位对位（零 AI 关键词匹配 / 确定性证据清单）----------------------
 
 
@@ -1975,6 +2165,19 @@ class JdMatchRequest(BaseModel):
 
     jd_text: str = Field(min_length=1, max_length=12000)
     target_role: str | None = Field(default=None, max_length=40)
+
+
+class JdKbEvidenceItem(BaseModel):
+    """NexusFlow 系统库命中的学习材料：教程可「点开即学」，题目可「专项练习」。"""
+
+    chunk_id: str = ""
+    kind: Literal["tutorial", "question"]
+    ref_id: str = ""
+    section_id: str = ""
+    direction: str = ""
+    title: str = ""
+    snippet: str = ""
+    score: float = 0.0
 
 
 class JdKeywordItem(BaseModel):
@@ -1988,6 +2191,8 @@ class JdKeywordItem(BaseModel):
     evidence: list[str] = Field(default_factory=list)
     status: Literal["evidence", "mentioned", "missing"]
     role_required: bool = False
+    #: 融合模式下按技术词从系统知识库召回的学习材料（未启用时为空）。
+    kb_evidence: list[JdKbEvidenceItem] = Field(default_factory=list)
 
 
 class JdGapItem(BaseModel):

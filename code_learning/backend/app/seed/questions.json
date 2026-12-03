@@ -30165,5 +30165,194 @@
     "answer": ["B"],
     "explanation": "BM25 分数没有固定上界，取值量级与零到一之间的 cosine 完全不可比，直接加权求和几乎必然被 BM25 一路主导。主流做法要么用只依赖排名的 RRF 回避尺度问题，要么先对每路分数做归一化并有评测集支撑地调权重，裸加权求和是最应避免的融合方式。",
     "source": "retrieval"
+  },
+  {
+    "id": "code-001",
+    "direction": "算法与数据结构",
+    "sub_direction": "通用算法",
+    "kind": "code",
+    "difficulty": "basic",
+    "essentiality": "must_know",
+    "language": "",
+    "prompt": "读取 /tmp/input.json 中的 nums 数组，输出所有元素之和（整数）。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\n# 在这里写代码：计算 data['nums'] 的和并 print\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [1, 2, 3]}", "expected_stdout": "6" },
+      { "input_json": "{\"nums\": [-4, 0, 9]}", "expected_stdout": "5" },
+      { "input_json": "{\"nums\": []}", "expected_stdout": "0" }
+    ],
+    "explanation": "把数组元素逐个累加即可；空数组按 0 输出。注意必须从 /tmp/input.json 读取输入，沙箱没有标准输入。",
+    "source": "code"
+  },
+  {
+    "id": "code-002",
+    "direction": "算法与数据结构",
+    "sub_direction": "通用算法",
+    "kind": "code",
+    "difficulty": "intermediate",
+    "essentiality": "must_know",
+    "language": "",
+    "prompt": "读取 /tmp/input.json 中的 nums 与 target，输出两个下标 i j（i < j，且 i 尽可能小），使 nums[i] + nums[j] == target。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\nnums = data['nums']\ntarget = data['target']\n\n# 在这里写代码：找到两个下标并 print(f'{i} {j}')\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [2, 7, 11, 15], \"target\": 9}", "expected_stdout": "0 1" },
+      { "input_json": "{\"nums\": [3, 2, 4], \"target\": 6}", "expected_stdout": "1 2" },
+      { "input_json": "{\"nums\": [3, 3], \"target\": 6}", "expected_stdout": "0 1" }
+    ],
+    "explanation": "用哈希表记录「值 → 下标」，遍历时先查 target - nums[i] 是否已出现；先出现的下标更小，因此天然满足 i 尽量小。",
+    "source": "code"
+  },
+  {
+    "id": "code-003",
+    "direction": "算法与数据结构",
+    "sub_direction": "通用算法",
+    "kind": "code",
+    "difficulty": "challenge",
+    "essentiality": "advanced",
+    "language": "",
+    "prompt": "读取 /tmp/input.json 中的 nums 数组，输出最长严格递增子序列的长度。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\nnums = data['nums']\n\n# 在这里写代码：计算最长严格递增子序列长度并 print\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [10, 9, 2, 5, 3, 7, 101, 18]}", "expected_stdout": "4" },
+      { "input_json": "{\"nums\": [0, 1, 0, 3, 2, 3]}", "expected_stdout": "4" },
+      { "input_json": "{\"nums\": [7, 7, 7, 7]}", "expected_stdout": "1" }
+    ],
+    "explanation": "维护一个升序的 tails 数组：每个元素二分找到第一个不小于它的位置并替换，最后 tails 的长度就是最长严格递增子序列长度，时间复杂度 O(n log n)。",
+    "source": "code"
+  },
+  {
+    "id": "code-004",
+    "direction": "后端",
+    "sub_direction": "python",
+    "kind": "code",
+    "difficulty": "intermediate",
+    "essentiality": "must_know",
+    "language": "python",
+    "prompt": "读取 /tmp/input.json 中的 text，把空白分隔的单词做词频统计，按「次数降序、单词升序」每行输出 `单词 次数`。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\nfrom collections import Counter\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\n# 在这里写代码：统计 data['text'].split() 的词频并按规则输出\n",
+    "code_cases": [
+      { "input_json": "{\"text\": \"the cat the dog\"}", "expected_stdout": "the 2\ncat 1\ndog 1" },
+      { "input_json": "{\"text\": \"b a b a c\"}", "expected_stdout": "a 2\nb 2\nc 1" },
+      { "input_json": "{\"text\": \"Hello hello\"}", "expected_stdout": "Hello 1\nhello 1" }
+    ],
+    "explanation": "按空格切词后用哈希表计数，再按 (次数取负, 单词) 排序，保证次数相同时单词字典序升序。",
+    "source": "code"
+  },
+  {
+    "id": "code-005",
+    "direction": "后端",
+    "sub_direction": "python",
+    "kind": "code",
+    "difficulty": "basic",
+    "essentiality": "must_know",
+    "language": "python",
+    "prompt": "读取 /tmp/input.json 中的 nums 数组，输出其中所有偶数，按升序用单个空格连接；没有偶数时什么都不输出。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\n# 在这里写代码：筛选偶数、升序，并用空格连接后 print\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [5, 2, 8, 1, 4]}", "expected_stdout": "2 4 8" },
+      { "input_json": "{\"nums\": [3, 7]}", "expected_stdout": "" },
+      { "input_json": "{\"nums\": [0, -2, 3]}", "expected_stdout": "-2 0" }
+    ],
+    "explanation": "用列表推导筛选 nums 中能被 2 整除的元素，排序后用空格连接；空列表连接结果为空串，直接 print 就是空输出。",
+    "source": "code"
+  },
+  {
+    "id": "code-006",
+    "direction": "前端",
+    "sub_direction": "js",
+    "kind": "code",
+    "difficulty": "basic",
+    "essentiality": "must_know",
+    "language": "js",
+    "prompt": "读取 /tmp/input.json 中的 nums 数组，按元素首次出现的顺序去重，输出 JSON 数组（如 [3,1,2]）。",
+    "options": [],
+    "answer": [],
+    "runtime": "node",
+    "code_template": "const fs = require('fs')\n\nconst data = JSON.parse(fs.readFileSync('/tmp/input.json', 'utf8'))\n\n// 在这里写代码：按首次出现顺序去重并 console.log(JSON.stringify(...))\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [3, 1, 3, 2, 1]}", "expected_stdout": "[3,1,2]" },
+      { "input_json": "{\"nums\": [1, 1, 1]}", "expected_stdout": "[1]" },
+      { "input_json": "{\"nums\": []}", "expected_stdout": "[]" }
+    ],
+    "explanation": "Set 会保留元素首次插入的顺序，展开成数组后用 JSON.stringify 输出即可得到紧凑的 JSON 数组。",
+    "source": "code"
+  },
+  {
+    "id": "code-007",
+    "direction": "前端",
+    "sub_direction": "js",
+    "kind": "code",
+    "difficulty": "intermediate",
+    "essentiality": "advanced",
+    "language": "js",
+    "prompt": "读取 /tmp/input.json 中的 obj 对象，把键按字典序升序排列，输出 `key=value` 形式并用分号连接（如 a=1;b=2）。",
+    "options": [],
+    "answer": [],
+    "runtime": "node",
+    "code_template": "const fs = require('fs')\n\nconst data = JSON.parse(fs.readFileSync('/tmp/input.json', 'utf8'))\nconst obj = data.obj\n\n// 在这里写代码：按键排序后拼成 key=value 并用 ; 连接\n",
+    "code_cases": [
+      { "input_json": "{\"obj\": {\"b\": 2, \"a\": 1}}", "expected_stdout": "a=1;b=2" },
+      { "input_json": "{\"obj\": {}}", "expected_stdout": "" },
+      { "input_json": "{\"obj\": {\"x\": 0}}", "expected_stdout": "x=0" }
+    ],
+    "explanation": "Object.keys 取出键后 sort 得到字典序，再 map 成 `key=value`，最后 join(';')；空对象 join 结果为空串。",
+    "source": "code"
+  },
+  {
+    "id": "code-008",
+    "direction": "算法与数据结构",
+    "sub_direction": "通用算法",
+    "kind": "code",
+    "difficulty": "basic",
+    "essentiality": "must_know",
+    "language": "",
+    "prompt": "读取 /tmp/input.json 中的字符串 s，输出反转后的字符串。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\n# 在这里写代码：反转 data['s'] 并 print\n",
+    "code_cases": [
+      { "input_json": "{\"s\": \"abc\"}", "expected_stdout": "cba" },
+      { "input_json": "{\"s\": \"\"}", "expected_stdout": "" },
+      { "input_json": "{\"s\": \"你好\"}", "expected_stdout": "好你" }
+    ],
+    "explanation": "Python 字符串切片 `s[::-1]` 即可反转；空串反转仍是空串，直接 print 得到空输出。",
+    "source": "code"
+  },
+  {
+    "id": "code-009",
+    "direction": "算法与数据结构",
+    "sub_direction": "通用算法",
+    "kind": "code",
+    "difficulty": "intermediate",
+    "essentiality": "advanced",
+    "language": "",
+    "prompt": "读取 /tmp/input.json 中的升序数组 nums 与目标值 target，输出 target 的下标；不存在输出 -1。",
+    "options": [],
+    "answer": [],
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n\nnums = data['nums']\ntarget = data['target']\n\n# 在这里写代码：二分查找并 print 下标或 -1\n",
+    "code_cases": [
+      { "input_json": "{\"nums\": [-1, 0, 3, 5, 9, 12], \"target\": 9}", "expected_stdout": "4" },
+      { "input_json": "{\"nums\": [-1, 0, 3, 5, 9, 12], \"target\": 2}", "expected_stdout": "-1" },
+      { "input_json": "{\"nums\": [1], \"target\": 1}", "expected_stdout": "0" }
+    ],
+    "explanation": "标准二分：维护左右边界，每次比较中点值与 target，命中返回下标，越界后返回 -1；时间复杂度 O(log n)。",
+    "source": "code"
   }
 ]

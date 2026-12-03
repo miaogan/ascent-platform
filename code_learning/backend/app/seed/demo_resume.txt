@@ -1,0 +1,59 @@
+陈亚壮
+后端开发工程师 · AI 应用 / Agent 方向
+电话：138****0000 ｜ 邮箱：demo@example.com ｜ 性别：男 ｜ 户籍：河南
+意向岗位：后端开发（AI 应用 / Agent 方向） ｜ 社招 · 随时到岗 ｜ 期望薪资：16k - 18k（14 薪）
+
+个人优势
+3 年+ 后端开发经验，近两年在华为项目一线同时承担 AI 工程化与平台运维双线职责：既能用 LangChain / LangGraph 交付 RAG 与 Agent 编排能力，也能独立扛起生产环境的部署、迁移与故障恢复，具备从 0 到 1 独立交付 AI 应用并稳定运行于生产的完整闭环经验。
+有完整的 RAG 链路优化实战：文件解析（MinerU）、索引与检索（Llama-Index、Milvus）、知识图谱（LightRAG）全环节均有落地，将检索召回率从 77% 提升至 92%。
+有大规模数据与稳定性治理经验：完成 400TB+ 数据迁移、向量化任务分布式改造、生产环境从零快速恢复，具备独立处置生产级故障与风险的实战能力。
+
+工作经历
+武汉佰钧成技术有限责任公司（外派华为） ｜ Java 开发工程师（AI 应用方向） ｜ 2024.07 - 至今
+外派至华为项目组，先后负责影像数据平台、PCB 在线设计平台的功能开发与全平台运维；2025 年起主攻 AI 方向，负责 AI 能力中台 RAG 服务与 Agent 编排能力建设。
+技术栈由 Java 后端延伸至 AI 工程链路（LangChain / LangGraph / RAG / 知识图谱），同时承担生产环境的部署、监控与故障应急。
+郑州英奢企业管理咨询有限公司 ｜ Python 后端工程师 ｜ 2023.06 - 2024.06
+负责多渠道广告数据平台（数据管家）的全周期开发：系统设计、框架搭建、核心模块开发与部署维护；整合快手、抖音、美团、腾讯等 5 个主流广告平台数据，实现自动化拉取、清洗与分发，数据下载耗时缩短至原时长的 10%。
+
+项目经历
+AI 能力中台 — RAG 服务与 Agent 编排平台 ｜ 2025.09 - 至今
+技术栈：LangChain、LangGraph、DeepAgents、Llama-Index、MinerU、LightRAG、Celery、Redis、Milvus、MySQL、MongoDB。面向多个业务平台提供 RAG 检索服务与 Agent 编排能力的基础平台。
+向量化任务分布式改造：将原有容器级的向量化任务重构为基于 Celery 的自动分布式任务链与任务组，向量化吞吐大幅提升，彻底消除了大文件向量化期间对平台其他接口的稳定性影响。
+检索链路优化：接入 MinerU 与 Llama-Index，针对文件解析与分词策略做专项调优，检索召回率从 77% 提升至 92%。
+Agent 能力落地：基于开源框架 DeepAgents 与代码沙箱快速搭建在线执行环境 Demo，为后续生产级产品上线抢占先机。
+知识图谱建设：使用 LightRAG 完成知识图谱搭建，并向多个业务平台输出可用的图谱检索功能。
+
+故障单 AI 助手 ｜ 2026.08 - 至今
+技术栈：LangChain、LangGraph。面向故障单场景的智能助手，帮助用户快速提单，并基于汇总的用户信息进行问答。
+从零完成项目搭建：包括技术选型、架构设计、核心链路开发与上线。
+通过持续收集业务数据驱动助手自我迭代，将错误率从初期水平降至 0.1%，并以数据驱动的持续迭代保持线上稳定运行。
+
+PCB 在线设计平台 ｜ 2025.02 - 至今
+技术栈：Spring Cloud（Netflix）、Kotlin、MySQL、MyBatis、MongoDB、Redis、Kafka、Nginx。PCB 在线设计工具平台，支持用户上传与管理 PCB 数据、在线执行算法、走 QC 流程并查看用量看板。
+独立完成 QC 流程模块开发，以及数据导出接口、用量看板接口的开发与上线。
+承担平台算法功能维护与全平台运维；主导处理黑天鹅故障事件，从零完成正式环境的快速恢复，将业务中断影响降到最低。
+
+影像数据平台 ｜ 2024.07 - 2025.05
+技术栈：SpringBoot 2.x、MySQL、MyBatis、Redis、Nginx、Docker。影像数据存储平台，支持用户上传影像数据、发起自动化评测并生产报告、管理问题数据。
+主导 400TB+ 存量影像数据的迁移方案设计与执行，并完成跨业务数据同步。
+完成平台容器化改造：由宿主机部署迁移至 Docker 部署，独立完成 3 次跨服务器迁移与 Nginx 配置调整，保障平台在迁移期间服务连续。
+
+个人项目
+AI 技能提升平台（个人全栈项目）｜ 2026.10 - 至今
+技术栈：React 18 + TypeScript（strict）+ Vite、FastAPI、PostgreSQL、Redis、Docker Compose、GitHub Actions、腾讯云。面向工程师的技能诊断与学习平台：简历解析 → 能力画像 → 模拟面试/笔试 → 学习内容补强，核心链路集成 LLM 能力，已部署生产环境独立运行。
+生产级部署：独立完成 4 容器架构（FastAPI / Nginx / PostgreSQL / Redis）的生产环境部署与 443 HTTPS 入口，Let's Encrypt 证书自动续期，上线至今持续稳定运行。
+CI/CD 工程化：push 即触发 GitHub Actions 前后端双门禁（typecheck / lint / test / build + pytest / ruff），受限 deploy key 自动部署；master 保护分支 + 语义化版本 tag + release 分支 PR 的完整发版流程。
+AI 集成与异步治理：集成 DeepSeek 实现简历解析、画像生成与模拟面试；针对长耗时 AI 调用自建异步任务框架（超时治理、失败可见性、断线重连、幂等去重）。
+质量内建：后端 30+ 测试文件（pytest + ruff 门禁），前端 vitest + TypeScript strict，全量门禁通过方可合并发版。
+
+专业技能
+AI 工程：熟悉 RAG 全链路（文档解析 / 分块 / 向量化 / 检索 / 重排），熟练使用 LangChain、LangGraph 进行 Agent 编排，有 Milvus 向量库、LightRAG 知识图谱、Llama-Index、MinerU 的生产落地经验。
+Java 后端：熟练使用 SpringBoot、Spring Cloud（Netflix）、MyBatis 进行微服务开发，了解 Kotlin；有 QC 流程、看板、数据导出等典型业务模块的完整交付经验。
+Python 后端：熟练使用 Django / DRF、Flask 构建 RESTful API，熟练使用 Celery 做异步与分布式任务，熟练使用 pandas 做数据清洗，能独立开发 Scrapy 爬虫（含分布式）。
+数据库与中间件：熟练使用 MySQL、PostgreSQL、MongoDB、Redis，理解事务、索引优化与缓存策略；熟悉 Kafka、RabbitMQ 消息队列。
+运维与容器化：熟练使用 Docker 与 Docker Compose 部署服务，有 Nginx 配置、大规模数据迁移、生产环境故障恢复与跨服务器迁移的一线经验。
+工程素养：熟练使用 Git（GitLab / GitHub），熟悉 Swagger / Apifox 接口文档管理，了解 Vue 前端技术栈；了解常用机器学习流程与 TensorFlow、Scikit-learn。
+
+教育经历
+河南财政金融学院 ｜ 数据科学与大数据技术 ｜ 本科 ｜ 2019.09 - 2023.06
+荣誉：2023 届中国人工智能创新大赛大学组大数据领域三等奖

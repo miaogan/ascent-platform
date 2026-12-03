@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { usePrefersNativeSelect } from '../../lib/usePrefersNativeSelect'
 
 export interface SelectOption {
   /** 与原生 select 一致：value 统一是字符串，页面侧自行做数字转换。 */
@@ -16,31 +17,6 @@ export interface SelectProps {
   id?: string
   /** standard = 40px 表单/筛选触发器；compact = 32px 清单工具行触发器。 */
   variant?: 'standard' | 'compact'
-}
-
-/**
- * 窄屏与触屏判定：系统选择器在手机上是底部弹层，体验优于任何自绘弹层，
- * 也免去弹层定位问题；桌面浏览器原生弹层无法跟随深色主题，才走自绘。
- */
-const NATIVE_QUERY = '(max-width: 640px), (pointer: coarse)'
-
-function usePrefersNativeSelect(): boolean {
-  const [native, setNative] = useState(() =>
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function'
-      ? window.matchMedia(NATIVE_QUERY).matches
-      : false,
-  )
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(NATIVE_QUERY)
-    const listener = (event: MediaQueryListEvent): void => setNative(event.matches)
-    media.addEventListener('change', listener)
-    return () => media.removeEventListener('change', listener)
-  }, [])
-
-  return native
 }
 
 /**

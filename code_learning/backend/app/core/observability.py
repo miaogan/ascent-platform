@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from contextvars import ContextVar
+from datetime import UTC, datetime
 
 REQUEST_ID_HEADER = "X-Request-Id"
 
@@ -50,20 +52,62 @@ def _level_of(raw: str) -> int:
     return value if isinstance(value, int) else logging.INFO
 
 
-def configure_logging(level: str = "INFO") -> None:
-    """进程级日志初始化（幂等）：重复 `create_app()`（测试）不会叠加 handler。"""
+class _JsonFormatter(logging.Formatter):
+    """结构化日志：Loki / 日志平台可直接按 level、service、request_id 过滤。"""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "time": datetime.fromtimestamp(record.created, tz=UTC)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z"),
+            "level": record.levelname.lower(),
+            "logger": record.name,
+            "service": "code-learning",
+            "request_id": getattr(record, "request_id", NO_REQUEST_ID),
+            "msg": record.getMessage(),
+        }
+        # 若调用方通过 extra 传了 trace_id，一并输出；不主动采集任何请求体。
+        trace_id = getattr(record, "trace_id", "")
+        if trace_id:
+            payload["trace_id"] = str(trace_id)
+        # OTel 开启时把当前 span 的 trace_id 写进日志，Loki 可跳转到 Tempo。
+        if "trace_id" not in payload:
+            try:
+                from opentelemetry import trace
+
+                span_context = trace.get_current_span().get_span_context()
+                if span_context.is_valid:
+                    payload["trace_id"] = format(span_context.trace_id, "032x")
+                    payload["span_id"] = format(span_context.span_id, "016x")
+            except Exception:  # 可选依赖缺失时不影响日志
+                pass
+        if record.exc_info:
+            payload["error"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False)
+
+
+def _text_formatter() -> logging.Formatter:
+    return logging.Formatter(
+        "%(asctime)s %(levelname)s [%(request_id)s] %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+
+def configure_logging(level: str = "INFO", fmt: str = "json") -> None:
+    """进程级日志初始化（幂等）：重复 `create_app()`（测试）不会叠加 handler。
+
+    `fmt=json`（默认）输出单行 JSON，供 Loki 采集；`fmt=text` 保留原人读格式。
+    """
     root = logging.getLogger()
     root.setLevel(_level_of(level))
     for handler in root.handlers:
         if getattr(handler, "_skill_coach_handler", False):
             return
     handler = logging.StreamHandler()
-    handler.setFormatter(
-        logging.Formatter(
-            "%(asctime)s %(levelname)s [%(request_id)s] %(name)s: %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        )
-    )
+    if str(fmt or "").strip().lower() == "text":
+        handler.setFormatter(_text_formatter())
+    else:
+        handler.setFormatter(_JsonFormatter())
     handler.addFilter(_RequestIdFilter())
     handler._skill_coach_handler = True  # type: ignore[attr-defined]
     root.addHandler(handler)

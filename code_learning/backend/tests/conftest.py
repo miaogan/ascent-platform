@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import socket
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -37,11 +38,28 @@ from app.services.ai.ai import AIClient, reset_ai_pool
 
 SEED_PATH = Path(__file__).resolve().parent.parent / "app" / "seed" / "questions.json"
 
-#: 测试库 DSN：默认与 `docker-compose.yml` 的 postgres 服务一致（口令取 compose 默认值）。
-#: 换实例只改这一个环境变量，`_prepare_database` 会自动建库。
-TEST_DSN = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/sc_test"
-)
+#: 测试库 DSN：优先 `TEST_DATABASE_URL`；否则按端口自动选择：
+#:   5433 = 单机 compose 的 postgres；15432 = 融合部署 NexusFlow 的 postgres。
+#: 两个端口都不可达时落回 5433，由 `_ensure_database_exists` 给出可操作错误。
+def _default_test_dsn() -> str:
+    explicit = os.environ.get("TEST_DATABASE_URL")
+    if explicit:
+        return explicit
+    candidates = (
+        "postgresql://postgres:postgres@127.0.0.1:5433/sc_test",
+        "postgresql://nexusflow:nexusflow@127.0.0.1:15432/sc_test",
+    )
+    for dsn in candidates:
+        parsed = urlparse(dsn)
+        try:
+            with socket.create_connection((parsed.hostname or "127.0.0.1", parsed.port or 5432), timeout=0.5):
+                return dsn
+        except OSError:
+            continue
+    return candidates[0]
+
+
+TEST_DSN = _default_test_dsn()
 
 #: 与主测试库同实例的空库：只有 schema、没有任何表，供「未初始化」路径用例使用。
 EMPTY_DSN = TEST_DSN.rsplit("/", 1)[0] + "/sc_test_empty"
@@ -241,6 +259,13 @@ def _prepare_database() -> Iterator[None]:
     """
     _ensure_database_exists(TEST_DSN)
     os.environ["DATABASE_URL"] = TEST_DSN
+    # epic/blend：融合开关与认证模式的会话级基线。放在会话 fixture 而不是
+    # 每例的 `_NEUTRAL_AI_ENV`，否则会覆盖模块内用例自己 monkeypatch 的
+    # JWT_SECRET / Webhook 密钥（monkeypatch 在用例结束后才还原）。
+    os.environ["NEXUSFLOW_ENABLED"] = "false"
+    os.environ["AUTH_MODE"] = "local"
+    os.environ["JWT_SECRET"] = ""
+    os.environ["NEXUSFLOW_WEBHOOK_SECRET"] = ""
     with tempfile.TemporaryDirectory(prefix="skillcoach-test-replica-") as replica_dir:
         os.environ["SQLITE_PATH"] = str(Path(replica_dir) / "fallback.db")
         get_settings.cache_clear()

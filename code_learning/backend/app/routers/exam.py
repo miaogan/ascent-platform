@@ -6,10 +6,12 @@
 - 错误一律经 `AppError` → 统一 envelope（404 画像/试卷不存在、400 题库不足或重复提交）。
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
+from app.core.errors import AppError
 from app.deps import current_user
 from app.schemas import ExamAnswers, ExamCreateRequest, ExamResult, ExamRun
+from app.services import sandbox_judge
 from app.services.assessment import exam as exam_service
 
 router = APIRouter(prefix="/api/exams", tags=["exam"], dependencies=[Depends(current_user)])
@@ -29,7 +31,16 @@ def create_run(payload: ExamCreateRequest) -> ExamRun:
 @router.post(
     "/{run_id}/submit",
     response_model=ExamResult,
-    summary="提交试卷并返回总分、客观题数与服务端用时",
+    summary="提交试卷并返回总分、客观题数、代码题数与服务端用时",
 )
-def submit_run(run_id: str, payload: ExamAnswers) -> ExamResult:
-    return exam_service.submit_run(run_id, payload.answers)
+async def submit_run(run_id: str, payload: ExamAnswers, request: Request) -> ExamResult:
+    # 单机卷不含代码题：不解析沙箱令牌，避免没有 NexusFlow 时整条提交链不可用。
+    token = (
+        sandbox_judge.resolve_access_token(request)
+        if exam_service.has_code_question(run_id)
+        else ""
+    )
+    try:
+        return await exam_service.submit_run(run_id, payload.answers, access_token=token)
+    except AppError as exc:
+        raise sandbox_judge.map_gateway_error(exc) from exc

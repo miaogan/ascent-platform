@@ -142,6 +142,22 @@ a {
   padding: var(--sp-6);
 }
 
+/* 管理壳：同源内嵌 NexusFlow 控制台，占满顶栏以下的全部可用高度。
+   负 margin 抵消 .sc-page 的内边距与最大宽度限制，iframe 自带滚动条。 */
+.sc-admin-console {
+  margin: calc(var(--sp-6) * -1);
+  width: calc(100% + var(--sp-6) * 2);
+  height: calc(100vh - 104px);
+}
+
+.sc-admin-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg-iframe);
+}
+
 .sc-topstepper {
   padding: var(--sp-3) var(--sp-6) 0;
 }
@@ -4211,6 +4227,18 @@ input:not([type='radio']):not([type='checkbox']):not([type='file']):disabled {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--success);
+}
+
+/* 首登强制改密提示：进入设置页时置于页面顶部，改密成功后由页面本地状态收起。 */
+.sc-settings-banner {
+  margin: 0 0 var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--warn-line-35);
+  border-radius: var(--radius-8);
+  background: var(--warn-tint-12);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text-primary);
 }
 
 @media (max-width: 640px) {
@@ -11543,6 +11571,16 @@ a.sc-radar-name--link:hover .sc-radar-ext {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
+/* epic/blend：后厂诊断工作流的纯文本输出——按原文换行展示，不注入 HTML。 */
+.sc-leap-diagnosis {
+  margin: 0 0 var(--sp-3);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .sc-leap-expr {
   padding: var(--sp-3) 0;
   border-bottom: 1px solid var(--border-hair);
@@ -13630,4 +13668,136 @@ a.sc-radar-name--link:hover .sc-radar-ext {
   color: var(--text-tertiary);
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
+}
+
+/* ---------- epic/blend 代码沙箱：只执行不判分 ---------- */
+.sc-sandbox-card {
+  display: grid;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-6);
+}
+.sc-sandbox-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.sc-sandbox-label {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.sc-sandbox-timeout {
+  width: 96px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+.sc-sandbox-code,
+.sc-sandbox-input,
+.sc-sandbox-output {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  resize: vertical;
+}
+.sc-sandbox-output {
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sc-sandbox-output.is-error {
+  color: var(--danger);
+}
+.sc-sandbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.sc-sandbox-hint {
+  color: var(--text-tertiary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.sc-sandbox-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.sc-sandbox-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.sc-sandbox-status {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.sc-sandbox-status.is-ok {
+  background: var(--success-tint-10);
+  color: var(--success);
+}
+.sc-sandbox-status.is-bad {
+  background: var(--danger-tint-12);
+  color: var(--danger);
+}
+
+/* epic/blend 沙箱判分：用例编辑与逐条结果 */
+.sc-sandbox-cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+.sc-sandbox-case {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--border-hair);
+}
+.sc-sandbox-case:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.sc-sandbox-case-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.sc-sandbox-case-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.sc-sandbox-case-fields .sc-sandbox-label {
+  display: grid;
+  gap: var(--sp-1);
+}
+@media (max-width: 720px) {
+  .sc-sandbox-case-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

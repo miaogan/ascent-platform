@@ -3,19 +3,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import type {
+  CodeSubmissionList,
   PracticeAnswerResult,
+  PracticeCodeAnswerResult,
   PracticeLanguageFilter,
   PracticePaper,
   PracticeStats,
   PracticeWrongBook,
 } from '../api/types'
 import { ExamQuestionCard } from '../components/exam/ExamQuestionCard'
+import { CodeSampleRunner } from '../components/exam/CodeSampleRunner'
 import { SegTabs } from '../components/polish/SegTabs'
 import { Explanation } from '../components/practice/Explanation'
 import { PracticeFilters } from '../components/practice/PracticeFilters'
 import { PracticeProgress } from '../components/practice/PracticeProgress'
 import { PracticeSummary } from '../components/practice/PracticeSummary'
 import { WrongBookList } from '../components/practice/WrongBookList'
+import { CodeSubmissionHistory } from '../components/practice/CodeSubmissionHistory'
 import { Button } from '../components/ui/Button'
 import { Chip } from '../components/ui/Chip'
 import { ConfirmModal } from '../components/ui/ConfirmModal'
@@ -43,12 +47,18 @@ import { filteredNotice } from '../lib/examNotice'
 import { useLeaveGuard } from '../lib/useLeaveGuard'
 
 type View = 'setup' | 'running' | 'done'
-type Tab = 'practice' | 'wrong'
+type Tab = 'practice' | 'wrong' | 'submissions'
+/** 判分反馈：客观题走选项集合判分，代码题走沙箱逐用例判分（用 `score` 字段区分）。 */
+type Feedback = PracticeAnswerResult | PracticeCodeAnswerResult
+
+const NEED_CODE_MESSAGE = '先写代码，再提交'
 
 const STATS_PHASES = ['读取题库统计', '统计已练与错题']
 const PAPER_PHASES = ['按筛选挑题', '准备题单']
 /** 错题本每页条数：与后端 `/api/practice/wrong-book` 的 `limit` 同一口径。 */
 const WRONG_PAGE_SIZE = 20
+/** 代码提交历史每页条数：与后端 `/api/practice/code-submissions` 的 `limit` 同一口径。 */
+const SUBMISSION_PAGE_SIZE = 20
 
 /** 非 ApiError 的异常也归一成一句中文（错误 envelope 的 message 由 client.ts 保证是中文）。 */
 function messageOf(error: unknown, fallback: string): string {
@@ -76,7 +86,8 @@ export default function PracticePage() {
   const [paper, setPaper] = useState<PracticePaper | null>(null)
   const [index, setIndex] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
-  const [feedback, setFeedback] = useState<PracticeAnswerResult | null>(null)
+  const [code, setCode] = useState('')
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [answers, setAnswers] = useState<Record<string, boolean>>({})
   const [needAnswer, setNeedAnswer] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -98,6 +109,13 @@ export default function PracticePage() {
   const [wrongError, setWrongError] = useState<string | null>(null)
   const [wrongPulse, setWrongPulse] = useState(0)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  const [submissions, setSubmissions] = useState<CodeSubmissionList | null>(null)
+  const [submissionsPage, setSubmissionsPage] = useState(1)
+  const [submissionsLoading, setSubmissionsLoading] = useState(false)
+  const [submissionsError, setSubmissionsError] = useState<string | null>(null)
+  const [submissionsPulse, setSubmissionsPulse] = useState(0)
+  const [expandedSubmissionId, setExpandedSubmissionId] = useState<string | null>(null)
 
   const statsSeq = useRef(0)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -176,6 +194,31 @@ export default function PracticePage() {
     return () => controller.abort()
   }, [tab, wrongLanguage, wrongPage, wrongPulse])
 
+  /** 代码提交历史：切到该 tab 才请求，分页变化重取。 */
+  useEffect(() => {
+    if (tab !== 'submissions') return
+    const controller = new AbortController()
+    setSubmissionsLoading(true)
+    setSubmissionsError(null)
+    api
+      .practiceCodeSubmissions({
+        page: submissionsPage,
+        limit: SUBMISSION_PAGE_SIZE,
+        signal: controller.signal,
+      })
+      .then((next) => {
+        if (controller.signal.aborted) return
+        setSubmissions(next)
+        setSubmissionsLoading(false)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setSubmissionsError(messageOf(error, PAPER_ERROR_FALLBACK))
+        setSubmissionsLoading(false)
+      })
+    return () => controller.abort()
+  }, [tab, submissionsPage, submissionsPulse])
+
   // 换题 / 进入作答态：焦点落到题卡（读屏先读「第 i / N 题」，DESIGN §3-5）。
   useEffect(() => {
     if (view === 'running') cardRef.current?.focus()
@@ -188,6 +231,15 @@ export default function PracticePage() {
 
   const total = paper ? paper.questions.length : 0
   const current = paper && index < paper.questions.length ? paper.questions[index] : null
+  const currentId = current ? current.id : ''
+  const currentKind = current ? current.kind : ''
+  const currentTemplate = current ? current.code_template : ''
+
+  // 代码题换题时把编辑器重置为该题模板（客观题清空编辑器，避免残留上一题代码）。
+  useEffect(() => {
+    setCode(currentKind === 'code' ? currentTemplate : '')
+  }, [currentId, currentKind, currentTemplate])
+
   // r52：熟练过滤事实由服务端算（`filtered_count`），前端只解释不重算（与笔试 filteredNotice 同一份）。
   const filteredHint = paper ? filteredNotice(paper.filtered_count) : null
   const correctCount = Object.values(answers).filter(Boolean).length
@@ -195,8 +247,9 @@ export default function PracticePage() {
   const wrongTotal = stats ? stats.wrong_total : 0
   const bankEmpty = stats !== null && stats.total === 0
   const firstLoading = stats === null && statsLoading
-  /** 本轮已有进度（答过题或当前题已勾选）：离开会丢卷面，值得拦一道。 */
-  const hasProgress = answeredCount > 0 || selected.length > 0
+  /** 本轮已有进度（答过题 / 已勾选 / 代码改动）：离开会丢卷面，值得拦一道。 */
+  const hasProgress =
+    answeredCount > 0 || selected.length > 0 || (currentKind === 'code' && code !== currentTemplate)
 
   /**
    * 作答中离开保护：卷面进度只在页面 state（已提交的对错已落服务端并计入熟练度），
@@ -230,6 +283,7 @@ export default function PracticePage() {
       setPaper(next)
       setIndex(0)
       setSelected([])
+      setCode('')
       setFeedback(null)
       setAnswers({})
       setAnswerError(null)
@@ -247,6 +301,32 @@ export default function PracticePage() {
 
   const submitAnswer = async () => {
     if (!paper || !current) return
+    if (current.kind === 'code') {
+      if (code.trim() === '') {
+        setNeedAnswer(true)
+        window.requestAnimationFrame(() => needRef.current?.focus())
+        return
+      }
+      setSubmitting(true)
+      setAnswerError(null)
+      setNeedAnswer(false)
+      try {
+        const result = await api.practiceCodeAnswer({
+          session_id: paper.session_id,
+          question_id: current.id,
+          code,
+        })
+        setFeedback(result)
+        setAnswers((previous) => ({ ...previous, [current.id]: result.correct }))
+        notifyActivityChanged()
+      } catch {
+        // 保留已写代码：失败后重试复用同一份编辑内容，不重开题单。
+        setAnswerError(ANSWER_ERROR_MESSAGE)
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     if (selected.length === 0) {
       // 不禁用按钮（避免死按钮），给红字并把焦点移过去（DESIGN §0.3）。
       setNeedAnswer(true)
@@ -283,6 +363,7 @@ export default function PracticePage() {
     }
     setIndex((value) => value + 1)
     setSelected([])
+    setCode('')
     setFeedback(null)
     setAnswerError(null)
     setNeedAnswer(false)
@@ -292,6 +373,7 @@ export default function PracticePage() {
     setView('setup')
     setPaper(null)
     setSelected([])
+    setCode('')
     setFeedback(null)
     setAnswers({})
     setAnswerError(null)
@@ -300,9 +382,10 @@ export default function PracticePage() {
   }
 
   const changeTab = (key: string) => {
-    if (key !== 'practice' && key !== 'wrong') return
+    if (key !== 'practice' && key !== 'wrong' && key !== 'submissions') return
     setTab(key)
     if (key === 'wrong') setWrongPulse((value) => value + 1)
+    if (key === 'submissions') setSubmissionsPulse((value) => value + 1)
   }
 
   const retrainWrong = () => {
@@ -334,9 +417,47 @@ export default function PracticePage() {
             <span className={feedback.correct ? 'sc-qa-mark is-correct' : 'sc-qa-mark is-wrong'}>
               {feedback.correct ? '✓ 正确' : '✗ 错误'}
             </span>
-            <span className="sc-qa-answer-label">正确答案：</span>
-            <span className="sc-mono sc-qa-answer">{answerText(feedback.correct_answer)}</span>
+            {'score' in feedback ? (
+              <span className="sc-qa-answer-label">
+                通过 {feedback.passed} / {feedback.total} 个用例（{feedback.score}%）
+              </span>
+            ) : (
+              <>
+                <span className="sc-qa-answer-label">正确答案：</span>
+                <span className="sc-mono sc-qa-answer">{answerText(feedback.correct_answer)}</span>
+              </>
+            )}
           </div>
+          {'score' in feedback && feedback.cases.length > 0 ? (
+            <ul className="sc-sandbox-cases">
+              {feedback.cases.map((item) => (
+                <li className="sc-sandbox-case" key={`case-${item.index}`}>
+                  <div className="sc-sandbox-case-head">
+                    <span className="sc-sandbox-label">用例 {item.index}</span>
+                    <span className={`sc-sandbox-status ${item.ok ? 'is-ok' : 'is-bad'}`}>
+                      {item.ok ? '通过' : '未通过'}
+                    </span>
+                  </div>
+                  {item.error ? <p className="sc-sandbox-error">{item.error}</p> : null}
+                  {!item.ok ? (
+                    <div className="sc-sandbox-case-fields">
+                      <div>
+                        <p className="sc-sandbox-label">期望输出</p>
+                        <pre className="sc-sandbox-output">{item.expected || '（空）'}</pre>
+                      </div>
+                      <div>
+                        <p className="sc-sandbox-label">实际输出</p>
+                        <pre className="sc-sandbox-output">{item.actual || '（空）'}</pre>
+                      </div>
+                    </div>
+                  ) : null}
+                  {item.stderr ? (
+                    <pre className="sc-sandbox-output is-error">{item.stderr}</pre>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <Explanation text={feedback.explanation} />
         </div>
         {answerError ? (
@@ -348,7 +469,7 @@ export default function PracticePage() {
   const needFooter =
     !feedback && needAnswer ? (
       <p className="sc-qa-need" tabIndex={-1} ref={needRef}>
-        {NEED_ANSWER_MESSAGE}
+        {currentKind === 'code' ? NEED_CODE_MESSAGE : NEED_ANSWER_MESSAGE}
       </p>
     ) : null
 
@@ -398,24 +519,44 @@ export default function PracticePage() {
           <ExamQuestionCard
             index={index}
             question={current}
-            value={selected}
+            value={current.kind === 'code' ? code : selected}
             onChange={(value) => {
               if (feedback) return
-              setSelected(Array.isArray(value) ? value : [value])
+              if (current.kind === 'code') {
+                setCode(typeof value === 'string' ? value : '')
+              } else {
+                setSelected(Array.isArray(value) ? value : [value])
+              }
               setNeedAnswer(false)
             }}
             review={
-              feedback
+              feedback && !('score' in feedback)
                 ? {
                     question_id: feedback.question_id,
                     correct: feedback.correct,
                     your_answer: selected,
                     correct_answer: feedback.correct_answer,
+                    cases: [],
                   }
                 : null
             }
-            locked={submitting}
-            footer={cardFooter}
+            locked={submitting || (current.kind === 'code' && feedback !== null)}
+            footer={
+              current.kind === 'code' && feedback === null ? (
+                <>
+                  <CodeSampleRunner
+                    runtime={current.runtime}
+                    code={code}
+                    inputJson={current.sample_input_json}
+                    expectedStdout={current.sample_expected_stdout}
+                    disabled={submitting}
+                  />
+                  {cardFooter}
+                </>
+              ) : (
+                cardFooter
+              )
+            }
           />
         </div>
         <div className="sc-qa-actions">
@@ -423,7 +564,7 @@ export default function PracticePage() {
             <Button onClick={advance}>{index + 1 >= total ? '查看本轮结果' : '下一题'}</Button>
           ) : (
             <Button onClick={() => void submitAnswer()} loading={submitting}>
-              {submitting ? '判分中…' : '提交答案'}
+              {submitting ? '判分中…' : current.kind === 'code' ? '运行判分' : '提交答案'}
             </Button>
           )}
         </div>
@@ -546,6 +687,47 @@ export default function PracticePage() {
     )
   }
 
+  const renderSubmissions = () => {
+    if (submissionsLoading && submissions === null) {
+      return (
+        <PhaseLoader
+          title="正在读取代码提交记录"
+          phases={['读取提交记录', '按时间倒序']}
+          active={0}
+        />
+      )
+    }
+    if (submissionsError !== null && submissions === null) {
+      return (
+        <InlineError
+          message={submissionsError}
+          onRetry={() => setSubmissionsPulse((value) => value + 1)}
+        />
+      )
+    }
+    return (
+      <CodeSubmissionHistory
+        items={submissions ? submissions.items : []}
+        total={submissions ? submissions.total : 0}
+        page={submissionsPage}
+        pageSize={SUBMISSION_PAGE_SIZE}
+        onPageChange={(next) => {
+          setSubmissionsPage(next)
+          setExpandedSubmissionId(null)
+        }}
+        expandedId={expandedSubmissionId}
+        onToggle={(id) =>
+          setExpandedSubmissionId((previous) => (previous === id ? null : id))
+        }
+        onStartPractice={() => {
+          resetToSetup()
+          changeTab('practice')
+          reloadStats()
+        }}
+      />
+    )
+  }
+
   return (
     <section>
       <PageHero
@@ -566,14 +748,19 @@ export default function PracticePage() {
             tabs={[
               { key: 'practice', label: '练习' },
               { key: 'wrong', label: wrongTabLabel(wrongTotal) },
+              { key: 'submissions', label: '提交记录' },
             ]}
             active={tab}
             onChange={changeTab}
-            ariaLabel="练习与错题本切换"
+            ariaLabel="练习、错题本与提交记录切换"
           />
         </div>
 
-        {tab === 'practice' ? renderPractice() : renderWrong()}
+        {tab === 'practice'
+          ? renderPractice()
+          : tab === 'wrong'
+            ? renderWrong()
+            : renderSubmissions()}
 
         {/* 出题失败 / 挑题中都放在三视图共享区：完成态与错题本发起新一轮同样能看到反馈。 */}
         {paperError ? (

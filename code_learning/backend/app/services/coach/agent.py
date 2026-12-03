@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from functools import partial
@@ -23,6 +24,8 @@ from uuid import uuid4
 from langgraph.graph import END, START, StateGraph
 
 from app.core import repository
+from app.core.config import get_settings
+from app.core.context import get_access_token
 from app.schemas import (
     CoachAgentRun,
     CoachBriefDraft,
@@ -30,6 +33,7 @@ from app.schemas import (
     CoachPlanDraft,
     CoachReflectDraft,
 )
+from app.services import nexusflow
 from app.services.ai.ai import AIClient
 from app.services.retrieval.hybrid import search_chunks
 
@@ -121,40 +125,88 @@ def _read_shortfalls(_args: dict[str, str]) -> ToolOutcome:
     }
 
 
-def _search_tutorials(args: dict[str, str]) -> ToolOutcome:
-    """教程语义检索：直连 r100 的 RAG 混合检索（教程 chunk 闭集）。"""
-    query = _clip(args.get("query") or "", 80)
-    if not query:
-        return _empty("教程检索", "缺少 query 参数")
-    payload = search_chunks(query, mode="hybrid", top_k=MAX_ITEMS, kinds=["tutorial"])
-    hits = list(payload["items"])[:MAX_ITEMS]
-    if not hits:
-        return _empty("教程检索", payload.get("notice") or "没有命中教程小节")
+def _tutorial_outcome(
+    entries: list[tuple[str, str, str, str]], engine: str
+) -> ToolOutcome | None:
+    """把 (title, snippet, ref_id, section_id) 统一整理成 t1/t2… 引用条目。"""
     items: list[dict[str, str]] = []
     lines: list[str] = []
-    for index, hit in enumerate(hits, start=1):
-        href = "/learn/" + str(hit["ref_id"])
+    for index, (title, snippet, ref_id, section_id) in enumerate(entries[:MAX_ITEMS], start=1):
+        href = "/learn/" + ref_id if ref_id else "/learn"
         # r103：小节被切分时 section_id 带 `#n` 后缀，锚点只取前半段。
-        anchor = str(hit.get("section_id") or "").split("#")[0]
+        anchor = str(section_id or "").split("#")[0]
         if anchor:
             href += "#tutorial-" + anchor
         items.append(
             {
                 "ref": f"t{index}",
-                "title": _clip(hit["title"] or hit["snippet"], 48),
-                "snippet": _clip(hit["snippet"], 160),
+                "title": _clip(title or snippet, 48),
+                "snippet": _clip(snippet, 160),
                 "href": href,
                 "kind": "tutorial",
             }
         )
         lines.append(f"{items[-1]['title']}：{items[-1]['snippet']}")
+    if not items:
+        return None
     return {
         "ok": True,
         "label": "教程检索",
-        "summary": f"{len(items)} 条教程小节（{payload.get('engine') or 'hybrid'}）",
+        "summary": f"{len(items)} 条教程小节（{engine}）",
         "items": items,
         "lines": lines[:MAX_RESULT_LINES],
     }
+
+
+def _search_tutorials(args: dict[str, str]) -> ToolOutcome:
+    """教程语义检索（单机）：直连 r100 的 RAG 混合检索（教程 chunk 闭集）。"""
+    query = _clip(args.get("query") or "", 80)
+    if not query:
+        return _empty("教程检索", "缺少 query 参数")
+    payload = search_chunks(query, mode="hybrid", top_k=MAX_ITEMS, kinds=["tutorial"])
+    entries = [
+        (
+            str(hit.get("title") or hit.get("snippet") or ""),
+            str(hit.get("snippet") or ""),
+            str(hit.get("ref_id") or ""),
+            str(hit.get("section_id") or ""),
+        )
+        for hit in list(payload["items"])[:MAX_ITEMS]
+    ]
+    outcome = _tutorial_outcome(entries, str(payload.get("engine") or "hybrid"))
+    return outcome or _empty("教程检索", payload.get("notice") or "没有命中教程小节")
+
+
+async def _search_tutorials_remote(args: dict[str, str]) -> ToolOutcome:
+    """教程语义检索（融合态）：走平台 `/v1/search`，失败不连坐整场编排。"""
+    query = _clip(args.get("query") or "", 80)
+    if not query:
+        return _empty("教程检索", "缺少 query 参数")
+    try:
+        hits = await nexusflow.search(
+            get_access_token(), query, kb_id=nexusflow.SYS_TUTORIAL_KB, top_k=MAX_ITEMS
+        )
+    except Exception as exc:  # 平台检索失败退化为空结果
+        logger.warning("coach.nexusflow_search_failed error=%s", type(exc).__name__)
+        hits = []
+    entries = [
+        (
+            str((hit.get("metadata") or {}).get("title") or ""),
+            str(hit.get("content") or ""),
+            str((hit.get("metadata") or {}).get("ref_id") or ""),
+            str((hit.get("metadata") or {}).get("section_id") or ""),
+        )
+        for hit in hits
+    ]
+    outcome = _tutorial_outcome(entries, "nexusflow")
+    return outcome or _empty("教程检索", "没有命中教程小节")
+
+
+def _search_tutorials_dispatch(args: dict[str, str]) -> Any:
+    """工具入口：融合态返回待 await 的平台检索，单机直接返回本地结果。"""
+    if get_settings().nexusflow_enabled and get_access_token():
+        return _search_tutorials_remote(args)
+    return _search_tutorials(args)
 
 
 def _search_questions(args: dict[str, str]) -> ToolOutcome:
@@ -273,7 +325,7 @@ def _read_leap_archive(_args: dict[str, str]) -> ToolOutcome:
 #: 工具名 → 执行函数（闭集；规划器给出的闭集外工具一律不执行）。
 TOOLS: dict[str, Any] = {
     "read_shortfalls": _read_shortfalls,
-    "search_tutorials": _search_tutorials,
+    "search_tutorials": _search_tutorials_dispatch,
     "search_questions": _search_questions,
     "read_plan": _read_plan,
     "read_leap_archive": _read_leap_archive,
@@ -411,7 +463,10 @@ async def _act_node(state: AgentState, client: AIClient) -> dict[str, Any]:
             continue
         fn = TOOLS[step["tool"]]
         try:
-            outcome: ToolOutcome = fn(step.get("args") or {})
+            outcome = fn(step.get("args") or {})
+            # 教程检索在融合态是 async（平台 /v1/search），其余工具保持同步。
+            if inspect.isawaitable(outcome):
+                outcome = await outcome
         except Exception as exc:  # 单个工具失败不连坐整场编排
             logger.warning("coach.tool_failed tool=%s error=%s", step["tool"], type(exc).__name__)
             outcome = _empty(step["tool"], "工具执行失败，已跳过")

@@ -33,7 +33,9 @@ from typing import Any
 from uuid import uuid4
 
 from app.core import repository
+from app.core.config import get_settings
 from app.core.errors import NOT_FOUND, VALIDATION_ERROR, AppError
+from app.services import sandbox_judge
 from app.services.assessment import exam, proficiency, question_bank
 from app.services.report import rules
 
@@ -60,9 +62,20 @@ _NOTICE_PROFICIENT_EMPTY = "该组合下的题目都已熟练掌握，可切到�
 _NEED_SELECTION = "先选一个答案，再提交"
 _NOT_GRADABLE = "该题不支持练习判分"
 _QUESTION_MISSING = "题目不存在或已下线"
+_NOT_CODE = "该题不是代码题，请直接选择选项提交"
+_NO_CASES = "该题缺少测试用例，暂无法判分"
 
 
 # --- 作答索引 --------------------------------------------------------------
+
+
+def _practice_pool() -> list[dict[str, Any]]:
+    """练习池读取的唯一出口：单机模式（未启用 NexusFlow）不出代码题。
+
+    与笔试 `exam_pool(include_code=...)` 同口径：没有沙箱就判不了代码题，
+    组卷 / 统计 / 错题本 / 清空错题本必须共用这一份池子，避免「出得了题、判不了分」。
+    """
+    return question_bank.practice_pool(include_code=get_settings().nexusflow_enabled)
 
 
 def attempt_index(rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
@@ -238,7 +251,10 @@ def _filtered(
 
 
 def _paper_question(question: dict[str, Any]) -> dict[str, Any]:
-    """题单行：**不含** `answer` / `explanation`（答案只在判分响应里回显，题智隔离）。"""
+    """题单行：**不含** `answer` / `explanation` / 全部用例（答案只在判分响应里回显）。"""
+    sample = next(
+        (case for case in question.get("code_cases") or [] if isinstance(case, dict)), {}
+    )
     return {
         "id": str(question.get("id") or ""),
         "kind": str(question.get("kind") or ""),
@@ -252,6 +268,11 @@ def _paper_question(question: dict[str, Any]) -> dict[str, Any]:
             for item in question.get("options") or []
             if isinstance(item, dict)
         ],
+        # 代码题专属：客观题恒为 `python` / `""`（schema 默认值），不改变既有题单形状。
+        "runtime": str(question.get("runtime") or "python"),
+        "code_template": str(question.get("code_template") or ""),
+        "sample_input_json": str(sample.get("input_json") or ""),
+        "sample_expected_stdout": str(sample.get("expected_stdout") or ""),
     }
 
 
@@ -296,7 +317,7 @@ def _compose_paper(
     limit = int(limit)
 
     session_id = SESSION_PREFIX + uuid4().hex[:8]
-    pool = question_bank.practice_pool()
+    pool = _practice_pool()
     if not pool:
         return {
             "session_id": session_id,
@@ -525,7 +546,63 @@ def submit_answer(
     }
 
 
+async def submit_code_answer(
+    session_id: str, question_id: str, code: str, *, access_token: str
+) -> dict[str, Any]:
+    """代码题判定 + 落库：按题库用例在 NexusFlow 沙箱里逐条运行，全部通过才算答对。
+
+    与客观题的差别只有判分方式（沙箱比对 stdout），作答事件仍写同一张
+    `question_attempts`（`source="practice"`），熟练度 / 错题本 / 统计零改动。
+    错误矩阵（零新增码）：题目不存在 → 404；非代码题 → 400；缺用例 → 400。
+    """
+    target = str(question_id or "").strip()
+    question = question_bank.find_question(target)
+    if question is None:
+        raise AppError(NOT_FOUND, _QUESTION_MISSING, status=404)
+    if not rules.is_code_kind(str(question.get("kind") or "")):
+        raise AppError(VALIDATION_ERROR, _NOT_CODE, status=400)
+    cases = [case for case in question.get("code_cases") or [] if isinstance(case, dict)]
+    if not cases:
+        raise AppError(VALIDATION_ERROR, _NO_CASES, status=400)
+
+    runtime = str(question.get("runtime") or "python")
+    result = await sandbox_judge.judge(
+        access_token, runtime=runtime, code=code, cases=cases, timeout_s=10
+    )
+    correct = bool(result["total"]) and result["passed"] == result["total"]
+    run_id = _run_id(session_id)
+    _write_attempt(run_id, str(question.get("id") or ""), correct)
+    repository.insert_code_submission(
+        {
+            "id": uuid4().hex,
+            "question_id": str(question.get("id") or ""),
+            "run_id": run_id,
+            "source": ATTEMPT_SOURCE,
+            "runtime": runtime,
+            "code": code,
+            "passed": int(result["passed"]),
+            "total": int(result["total"]),
+            "correct": correct,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    return {
+        "question_id": str(question.get("id") or ""),
+        "correct": correct,
+        "passed": int(result["passed"]),
+        "total": int(result["total"]),
+        "score": int(result["score"]),
+        "cases": result["cases"],
+        "explanation": str(question.get("explanation") or ""),
+    }
+
+
 # --- 统计与错题本 ----------------------------------------------------------
+
+
+def code_submissions(limit: int = 20, page: int = 1, question_id: str = "") -> dict[str, Any]:
+    """当前账号的代码提交历史（只读；练习 / 笔试正式判分都会落一行）。"""
+    return repository.list_code_submissions(limit, page, question_id)
 
 
 def stats(
@@ -552,7 +629,7 @@ def stats(
     scope = _choices(scope)
     sub_direction = _subs(sub_direction)
 
-    pool = question_bank.practice_pool()
+    pool = _practice_pool()
     # r134：与组卷同口径——作答行只读一次，熟练度直接复用，不再扫第二遍全表。
     attempt_rows = repository.list_attempts()
     index = attempt_index(attempt_rows)
@@ -603,7 +680,7 @@ def wrong_book(
     # r129：已移出的题不再列出——但只掩盖「移出前」的错，之后再答错会重新进错题本。
     dismissals = repository.wrong_dismissal_map()
     items: list[dict[str, Any]] = []
-    for question in question_bank.practice_pool():
+    for question in _practice_pool():
         question_id = str(question.get("id") or "")
         entry = index.get(question_id)
         if entry is None or entry["last_correct"] is not False:
@@ -623,11 +700,16 @@ def wrong_book(
                     for option in question.get("options") or []
                     if isinstance(option, dict)
                 ],
-                "correct_answer": question.get("answer") or [],
+                "correct_answer": None
+                if rules.is_code_kind(str(question.get("kind") or ""))
+                else (question.get("answer") or []),
                 "explanation": str(question.get("explanation") or ""),
                 "language": current,
                 "direction": str(question.get("direction") or ""),
                 "difficulty": str(question.get("difficulty") or ""),
+                # 代码题在展开态显示初始模板；客观题恒为 python / ""（不影响既有回显）。
+                "runtime": str(question.get("runtime") or "python"),
+                "code_template": str(question.get("code_template") or ""),
                 "last_wrong_at": str(entry["last_answered_at"] or ""),
                 "wrong_count": int(entry["wrong_count"]),
             }
@@ -683,8 +765,12 @@ def clear_wrong_book() -> int:
     """
     index = attempt_index()
     dismissals = repository.wrong_dismissal_map()
+    # 清空口径与错题本列表一致：只处理当前练习池里可见的题（单机模式不含代码题）。
+    available_ids = {str(question.get("id") or "") for question in _practice_pool()}
     count = 0
     for question_id, entry in index.items():
+        if question_id not in available_ids:
+            continue
         if entry.get("last_correct") is not False:
             continue
         if _dismissed_after_wrong(dismissals, question_id, entry):

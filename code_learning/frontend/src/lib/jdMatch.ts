@@ -7,11 +7,13 @@
 import type {
   JdGapItem,
   JdInterviewPreset,
+  JdKbEvidenceItem,
   JdKeywordItem,
   JdKeywordStatus,
   JdMatchResult,
 } from '../api/types'
 import { DIRECTIONS, subDirectionsOf } from './questionDirections'
+import { practiceHref } from './studyPlan'
 
 export const KEYWORD_STATUS_LABEL: Record<JdKeywordStatus, string> = {
   evidence: '有证据',
@@ -83,4 +85,20 @@ export function isJdEmpty(result: JdMatchResult | null): boolean {
     result === null ||
     (result.keywords.length === 0 && result.gaps.length === 0 && result.preset === null)
   )
+}
+
+/**
+ * 知识库补课材料 → 站内深链：教程按章节 + 小节锚点，题目按方向预筛。
+ * 推不出章节 / 方向时返回空串或 `/practice`，绝不生成死链。
+ */
+export function kbEvidenceHref(item: JdKbEvidenceItem): string {
+  if (item.kind === 'tutorial') {
+    const chapter = item.ref_id.trim()
+    if (chapter === '') return ''
+    const section = item.section_id.trim()
+    return section === '' ? `/learn/${chapter}` : `/learn/${chapter}#tutorial-${section}`
+  }
+  const direction = item.direction.trim()
+  if (!DIRECTIONS.includes(direction)) return '/practice'
+  return practiceHref({ direction })
 }

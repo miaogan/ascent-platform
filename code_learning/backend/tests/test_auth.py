@@ -9,6 +9,11 @@
 - `shared` 模式只开 light，并按日配额拦截（429 AI_QUOTA_EXCEEDED）。
 """
 
+import base64
+import hashlib
+import hmac
+import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -23,7 +28,7 @@ from tests.conftest import (
     TEST_USER_PASSWORD,
 )
 
-from app.core import repository
+from app.core import nf_auth, repository
 from app.core.auth import COOKIE_NAME, hash_password, new_session_token, session_expiry
 from app.core.config import get_settings
 from app.core.context import reset_current_user_id, set_current_user_id
@@ -31,6 +36,53 @@ from app.core.errors import AI_KEY_REQUIRED, AI_QUOTA_EXCEEDED
 from app.main import app
 from app.services import login_guard
 from app.services.ai import user_ai
+
+JWT_SECRET = "test-secret"
+
+
+def _jwt(**overrides: object) -> str:
+    """与 NexusFlow 同口径的 HS256 访问令牌（测试只关心 claims 与验签）。"""
+    claims: dict[str, object] = {
+        "tenant_id": "code_learning",
+        "user_id": "nf-user-1",
+        "roles": ["student"],
+        "permissions": ["search:use", "kb:read", "usage:read"],
+        "jti": "jti-pwd",
+        "exp": int(time.time()) + 300,
+        "pwd_v": 1,
+        "must_change_password": False,
+        "email": "nf-pwd@example.com",
+        "token_type": "access",
+    }
+    claims.update(overrides)
+    header = (
+        base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode("ascii")
+    signature = hmac.new(
+        JWT_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256
+    ).digest()
+    return f"{header}.{payload}.{base64.urlsafe_b64encode(signature).rstrip(b'=').decode('ascii')}"
+
+
+@pytest.fixture()
+def unified(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """切到统一身份档：改密应代理 NexusFlow，而不是改本地 SQLite 口令。"""
+    monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
+    monkeypatch.setenv("AUTH_MODE", "jwt")
+    monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    monkeypatch.setenv("NEXUSFLOW_BASE_URL", "http://nexusflow-gateway:8080")
+    get_settings.cache_clear()
+    monkeypatch.setattr(nf_auth, "is_revoked", lambda _jti: False)
+
+    async def identity_valid(_token: str) -> bool:
+        return True
+
+    monkeypatch.setattr(nf_auth, "validate_access_token", identity_valid)
+    yield
+    get_settings.cache_clear()
 
 RESUME_TEXT = (
     "教育经历\n2019-2023 计算机科学与技术\n"
@@ -123,6 +175,101 @@ def test_logout_invalidates_session(client: TestClient) -> None:
     after = client.get("/api/me")
     assert after.status_code == 401
     assert after.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_logout_forwards_refresh_token(
+    client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """统一身份登出必须把 refresh token 一并交给上游吊销。"""
+    calls: dict[str, object] = {}
+
+    async def fake_logout(access: str, refresh: str = "") -> None:
+        calls["args"] = (access, refresh)
+
+    monkeypatch.setattr(nf_auth, "logout", fake_logout)
+    token = _jwt()
+    client.cookies.set("nf_at", token)
+    client.cookies.set("nf_rt", "refresh-1")
+
+    assert client.post("/api/auth/logout").status_code == 204
+    assert calls["args"] == (token, "refresh-1")
+
+
+def test_new_identity_user_is_provisioned_locally(
+    client: TestClient, unified: None
+) -> None:
+    """NexusFlow 新建、尚未迁移的用户：首次请求补本地档案，AI 设置才能落库。"""
+    token = _jwt(user_id="nf-new", email="new-user@example.com")
+    client.cookies.set("nf_at", token)
+
+    assert client.get("/api/me").status_code == 200
+    user = repository.get_user_by_id("nf-new")
+    assert user is not None
+    assert user["email"] == "new-user@example.com"
+    assert user["role"] == "member"
+
+    # 幂等：第二次请求不会重复创建或报错。
+    assert client.get("/api/me").status_code == 200
+
+
+def test_unified_identity_revokes_changed_or_disabled_token(
+    client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """改密/停用后，即使本地 JWT 验签仍成功，前店也必须立即拒绝。"""
+    client.cookies.set("nf_at", _jwt())
+
+    async def identity_invalid(_token: str) -> bool:
+        return False
+
+    monkeypatch.setattr(nf_auth, "validate_access_token", identity_invalid)
+
+    for method, path in (
+        ("GET", "/api/me"),
+        ("PUT", "/api/me/ai"),
+    ):
+        response = client.request(method, path, json={})
+        assert response.status_code == 401, f"{method} {path}: {response.text}"
+        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_me_uses_current_claims_for_admin_gate(
+    client: TestClient, unified: None
+) -> None:
+    client.cookies.set(
+        "nf_at",
+        _jwt(
+            email=TEST_USER_EMAIL,
+            user_id=TEST_USER_ID,
+            roles=["admin"],
+            permissions=["*"],
+        ),
+    )
+    me = client.get("/api/me")
+    assert me.status_code == 200, me.text
+    body = me.json()
+    assert body["role"] == "admin"
+    assert body["permissions"] == ["*"]
+    assert body["is_admin"] is True
+
+
+def test_revocation_outage_allows_reads_but_blocks_writes(
+    client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.cookies.set("nf_at", _jwt())
+    monkeypatch.setattr(nf_auth, "is_revoked", lambda _jti: None)
+
+    assert client.get("/api/me").status_code == 200
+    blocked = client.put(
+        "/api/me/ai",
+        json={
+            "base_url": "https://api.example.test/v1",
+            "model": "user-model",
+            "api_key": "sk-test",
+            "json_mode": "json_object",
+        },
+    )
+    assert blocked.status_code == 503, blocked.text
+    assert blocked.json()["error"]["code"] == "AUTH_UNAVAILABLE"
 
 
 def test_saving_key_never_echoes_plaintext(client: TestClient, tmp_db: Path) -> None:
@@ -309,6 +456,54 @@ def test_password_change_revokes_other_sessions(
     assert anonymous.get("/api/me").status_code == 401
 
 
+def test_me_password_delegates_to_unified_identity(
+    client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """统一身份下设置页的改密表单必须代理到 NexusFlow，并清 Cookie 强制重新登录。"""
+    calls: dict[str, object] = {}
+
+    async def fake_change(token: str, old_password: str, new_password: str) -> None:
+        calls["args"] = (token, old_password, new_password)
+
+    monkeypatch.setattr(nf_auth, "change_password", fake_change)
+    token = _jwt()
+    client.cookies.set("nf_at", token)
+
+    changed = client.patch(
+        "/api/me/password",
+        json={"old_password": "OldPass123", "new_password": "NewPass456!"},
+    )
+
+    assert changed.status_code == 204, changed.text
+    assert calls["args"] == (token, "OldPass123", "NewPass456!")
+    cleared = changed.headers.get_list("set-cookie")
+    assert any(cookie.startswith("nf_at=") and "Max-Age=0" in cookie for cookie in cleared), cleared
+
+
+def test_must_change_password_permits_only_change_endpoints(
+    client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """首登强制改密：业务接口 403 PASSWORD_CHANGE_REQUIRED，改密接口本身必须放行。"""
+    called = {"value": False}
+
+    async def fake_change(_token: str, _old_password: str, _new_password: str) -> None:
+        called["value"] = True
+
+    monkeypatch.setattr(nf_auth, "change_password", fake_change)
+    client.cookies.set("nf_at", _jwt(must_change_password=True))
+
+    blocked = client.get("/api/history")
+    assert blocked.status_code == 403, blocked.text
+    assert blocked.json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
+
+    changed = client.patch(
+        "/api/me/password",
+        json={"old_password": "OldPass123", "new_password": "NewPass456!"},
+    )
+    assert changed.status_code == 204, changed.text
+    assert called["value"] is True
+
+
 def test_me_exposes_shared_quota(tmp_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """设置页要展示内置 Key 今日余量，故 `/api/me` 必须回传已用 / 上限。"""
     monkeypatch.setenv("AI_PROVIDER", "")
@@ -415,6 +610,57 @@ def test_adopt_default_data_moves_legacy_rows(tmp_db: Path) -> None:
         assert repository.get_run("legacy-run") is not None
     finally:
         reset_current_user_id()
+
+
+def test_rewrite_user_id_moves_account_and_business_rows(tmp_db: Path) -> None:
+    """数据收口：本地 id 与业务行同事务改挂到统一身份 id，并写入迁移台账。"""
+    repository.create_user(
+        user_id="legacy-merge",
+        email="merge@example.com",
+        password_hash=hash_password("merge-password-123"),
+        display_name="待收口",
+        role="member",
+        key_mode="own",
+    )
+    set_current_user_id("legacy-merge")
+    try:
+        repository.insert_run("merge-run", "interview", "profile-x", {"plan": []})
+    finally:
+        reset_current_user_id()
+
+    counts = repository.count_user_rows("legacy-merge")
+    assert counts["users"] == 1
+    assert counts["runs"] == 1
+
+    migrated = repository.rewrite_user_id("legacy-merge", "identity-merge")
+    assert migrated["users"] == 1
+    assert migrated["runs"] == 1
+
+    assert repository.get_user_by_id("legacy-merge") is None
+    identity_user = repository.get_user_by_id("identity-merge")
+    assert identity_user is not None
+    assert identity_user["email"] == "merge@example.com"
+    assert repository.list_nf_user_map() == {"legacy-merge": "identity-merge"}
+
+    set_current_user_id("identity-merge")
+    try:
+        assert repository.get_run("merge-run") is not None
+    finally:
+        reset_current_user_id()
+
+    # 已收口（legacy == identity）是幂等空操作，不重写台账。
+    assert repository.rewrite_user_id("identity-merge", "identity-merge") == {}
+    # 目标 id 已有本地账号行时拒绝合并，避免静默丢掉其中一份配置。
+    repository.create_user(
+        user_id="conflict-target",
+        email="conflict@example.com",
+        password_hash=hash_password("conflict-password-123"),
+        display_name="冲突",
+        role="member",
+        key_mode="own",
+    )
+    with pytest.raises(ValueError):
+        repository.rewrite_user_id("identity-merge", "conflict-target")
 
 
 def test_login_is_rate_limited_after_repeated_failures(

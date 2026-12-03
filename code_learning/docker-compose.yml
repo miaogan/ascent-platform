@@ -79,8 +79,17 @@ services:
       # 连接串用服务名而非 127.0.0.1：容器内回环不是 PG。
       # 口令与 postgres 服务同源（同一个 ${POSTGRES_PASSWORD}），改一处即可。
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-sc_app}
-      - REDIS_URL=redis://redis:6379/0
+      # 业务缓存 / 限流窗口 / 分布式锁统一走 DB1；NexusFlow 令牌吊销列表由
+      # nf_auth 显式 db=0 连接，两条通道互不覆盖（见 core/nf_auth.py）。
+      - REDIS_URL=redis://redis:6379/1
       - SQLITE_PATH=/data/app-fallback.db
+      # OpenTelemetry：默认关闭；融合部署由 fusion overlay 打开并指向 otel-collector。
+      - OTEL_ENABLED=${OTEL_ENABLED:-false}
+      - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-code-learning}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
+      # epic/blend 融合开关：NEXUSFLOW_* 与 JWT_SECRET 只从 backend/.env 注入（默认关闭）。
+      # 这里刻意不写 environment 覆盖 —— compose 的 ${VAR} 只读宿主 shell / 根 .env，
+      # 写进来会把 backend/.env 的显式值冲成空；接入 NexusFlow 内网与端口收敛属于阶段 5。
     volumes:
       # 含业务完整副本和未回放的离线日志，容器重建必须保留；仅限单 worker。
       - skillcoach-sqlite:/data
@@ -119,7 +128,8 @@ services:
           export AI_PROVIDER=deepseek
         fi
         # SQLite 副本与进程内缓存依赖同一进程的锁和协调器，禁止增加 --workers / 副本数。
-        exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+        # 访问日志由应用中间件输出 JSON（app.http）；关闭 uvicorn 纯文本 access log。
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
 
   # r104 本地 embedding 服务（可选档，默认**不启动**：必须显式 --profile embed）。
   # 形态：HF text-embeddings-inference（Rust + CPU 推理），OpenAI 兼容 /v1/embeddings，

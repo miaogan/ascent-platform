@@ -90,7 +90,7 @@ def list_closed_sets() -> dict[str, Any]:
         },
         "difficulties": list(rules.DIFFICULTIES),
         "essentialities": list(rules.ESSENTIALITIES),
-        "kinds": list(rules.OBJECTIVE_KINDS),
+        "kinds": list(rules.QUESTION_KINDS),
         "languages": list(rules.LANGUAGES),
         "sources": list(question_merge.SOURCES),
         "id_prefixes": dict(question_merge.ID_PREFIX),
@@ -136,10 +136,16 @@ def search_questions(
     rows = [row for row in _rows() if matched(row)]
     items: list[dict[str, Any]] = []
     for row in rows[offset : offset + limit]:
-        item = {key: value for key, value in row.items() if key not in ("answer", "explanation")}
+        item = {
+            key: value
+            for key, value in row.items()
+            if key not in ("answer", "explanation", "code_cases")
+        }
         if include_answer:
             item["answer"] = row.get("answer")
             item["explanation"] = row.get("explanation", "")
+            if _text(row.get("kind")) == rules.CODE_KIND:
+                item["code_cases"] = row.get("code_cases") or []
         items.append(item)
     return {
         "total": len(rows),
@@ -159,6 +165,7 @@ def get_question(question_id: str, *, include_answer: bool = False) -> dict[str,
             if not include_answer:
                 item.pop("answer", None)
                 item.pop("explanation", None)
+                item.pop("code_cases", None)
             return {"found": True, "question": item}
     return {"found": False, "question_id": target}
 
@@ -211,8 +218,8 @@ def validate_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     if not explanation:
         errors.append("explanation 不能为空")
     kind = _text(candidate.get("kind"))
-    if kind not in rules.OBJECTIVE_KINDS:
-        errors.append(f"kind 必须是 {list(rules.OBJECTIVE_KINDS)} 之一")
+    if kind not in rules.QUESTION_KINDS:
+        errors.append(f"kind 必须是 {list(rules.QUESTION_KINDS)} 之一")
     difficulty = _text(candidate.get("difficulty")) or rules.DIFFICULTIES[0]
     if difficulty not in rules.DIFFICULTIES:
         errors.append(f"difficulty 必须是 {list(rules.DIFFICULTIES)} 之一")
@@ -228,13 +235,40 @@ def validate_candidate(candidate: dict[str, Any]) -> dict[str, Any]:
     if sub_direction and not rules.is_valid_sub_direction(direction, sub_direction):
         errors.append("sub_direction 不属于该 direction")
 
-    options = candidate.get("options")
-    if not isinstance(options, list):
-        errors.append("options 必须是数组")
+    if kind == rules.CODE_KIND:
+        runtime = _text(candidate.get("runtime")) or "python"
+        if runtime not in ("python", "node"):
+            errors.append("runtime 必须是 python / node 之一")
+        template = candidate.get("code_template")
+        if template is not None and not isinstance(template, str):
+            errors.append("code_template 必须是字符串")
+        cases = candidate.get("code_cases")
+        if not isinstance(cases, list) or not cases:
+            errors.append("code_cases 必须是非空数组")
+        elif len(cases) > 8:
+            errors.append("code_cases 最多 8 条")
+        else:
+            for index, case in enumerate(cases, start=1):
+                if (
+                    not isinstance(case, dict)
+                    or not isinstance(case.get("input_json"), str)
+                    or not isinstance(case.get("expected_stdout"), str)
+                ):
+                    errors.append(
+                        f"code_cases 第 {index} 条需包含字符串 input_json / expected_stdout"
+                    )
     else:
-        keys = [_text(option.get("key")).upper() for option in options if isinstance(option, dict)]
-        if len(keys) != len(options) or not 2 <= len(keys) <= 6:
-            errors.append("options 需 2–6 项且每项都有唯一 key")
+        options = candidate.get("options")
+        if not isinstance(options, list):
+            errors.append("options 必须是数组")
+        else:
+            keys = [
+                _text(option.get("key")).upper()
+                for option in options
+                if isinstance(option, dict)
+            ]
+            if len(keys) != len(options) or not 2 <= len(keys) <= 6:
+                errors.append("options 需 2–6 项且每项都有唯一 key")
 
     normalized = question_merge.normalize_record(candidate, _VALIDATION_SOURCE, 1)
     if normalized is None:
@@ -254,6 +288,25 @@ def format_candidate_for_staging(candidate: dict[str, Any]) -> dict[str, Any]:
     if not result["ok"]:
         return {"ok": False, "errors": result["errors"], "staging": None}
     row = result["normalized"] or {}
+    if row.get("kind") == rules.CODE_KIND:
+        staging: dict[str, Any] = {
+            "direction": row.get("direction"),
+            "sub_direction": row.get("sub_direction", ""),
+            "language": row.get("language", ""),
+            "kind": rules.CODE_KIND,
+            "difficulty": row.get("difficulty"),
+            "essentiality": row.get("essentiality"),
+            "stem": row.get("prompt"),
+            "runtime": row.get("runtime") or "python",
+            "code_template": row.get("code_template") or "",
+            "code_cases": row.get("code_cases") or [],
+            "explanation": row.get("explanation"),
+        }
+        return {
+            "ok": True,
+            "staging": staging,
+            "note": "入库还需维护者在 question_merge 登记 source/文件/前缀并刷新门禁常量。",
+        }
     answer = list(row.get("answer") or [])
     if row.get("kind") == "judge":
         answer_text = "正确" if answer == ["A"] else "错误"

@@ -62,6 +62,7 @@ SOURCES: tuple[str, ...] = (
     "fullstack-adv",
     "multimodal",
     "retrieval",
+    "code",
 )
 
 #: 来源 → 素材文件名（`docs/question-bank-staging/` 下的可复现输入，必须随仓库提交）。
@@ -86,6 +87,7 @@ STAGING_FILES: dict[str, str] = {
     "fullstack-adv": "18-fullstack-advanced.json",
     "multimodal": "19-multimodal-models.json",
     "retrieval": "20-retrieval-vectors.json",
+    "code": "21-code-sandbox.json",
 }
 
 #: 来源 → 种子 id 前缀（避开 legacy `fe-/be-/al-/cs-` 与 r11 九个语言前缀，保证
@@ -128,6 +130,7 @@ ID_PREFIX: dict[str, str] = {
     "fullstack-adv": "fsadv-",
     "multimodal": "mm-",
     "retrieval": "ret-",
+    "code": "code-",
 }
 
 #: 近重复口径：字符 n-gram 的 Jaccard 下界（常量只在这里，别处不得再写一个阈值）。
@@ -279,6 +282,60 @@ def _split_answer(raw_answer: Any) -> list[str]:
     return [part for part in parts if part]
 
 
+def _normalize_code_record(
+    raw: dict[str, Any], source: str, index: int
+) -> dict[str, Any] | None:
+    """代码题素材 → 种子行：只校验运行语言 / 初始模板 / 逐条用例，不要求选项与固定答案。"""
+    prompt = str(raw.get("stem") or "").strip()
+    explanation = str(raw.get("explanation") or "").strip()
+    if not prompt or not explanation:
+        return None
+    difficulty = str(raw.get("difficulty") or "").strip()
+    if difficulty not in rules.DIFFICULTIES:
+        return None
+    runtime = str(raw.get("runtime") or "python").strip()
+    if runtime not in ("python", "node"):
+        return None
+    raw_cases = raw.get("code_cases")
+    if not isinstance(raw_cases, list) or not raw_cases:
+        return None
+    cases: list[dict[str, str]] = []
+    for item in raw_cases:
+        if not isinstance(item, dict):
+            return None
+        input_json = item.get("input_json")
+        expected = item.get("expected_stdout")
+        if not isinstance(input_json, str) or not isinstance(expected, str):
+            return None
+        cases.append({"input_json": input_json, "expected_stdout": expected})
+    language = str(raw.get("language") or "").strip()
+    if language not in rules.LANGUAGES:
+        return None
+    direction = rules.direction_of_language(language) or str(raw.get("direction") or "").strip()
+    if direction not in rules.DIRECTIONS:
+        return None
+    row: dict[str, Any] = {
+        "id": f"{ID_PREFIX[source]}{index:03d}",
+        "direction": direction,
+        "kind": rules.CODE_KIND,
+        "difficulty": difficulty,
+        "essentiality": rules.essentiality_of(raw),
+        "language": language,
+        "prompt": prompt,
+        "options": [],
+        "answer": [],
+        "runtime": runtime,
+        "code_template": str(raw.get("code_template") or ""),
+        "code_cases": cases,
+        "explanation": explanation,
+        "source": source,
+    }
+    declared = str(raw.get("sub_direction") or "").strip()
+    if declared and rules.is_valid_sub_direction(direction, declared):
+        row["sub_direction"] = declared
+    return row
+
+
 def normalize_record(raw: dict[str, Any], source: str, index: int) -> dict[str, Any] | None:
     """素材条目 → 种子行（键序与 seed 一致）；越界 / 不可归一的条目返回 `None`。
 
@@ -287,7 +344,9 @@ def normalize_record(raw: dict[str, Any], source: str, index: int) -> dict[str, 
     与 `ID_PREFIX[source]` 一起构成确定性 id（`%03d` 保证同源内字典序 == 原序）。
     """
     kind = str(raw.get("kind") or "").strip()
-    if kind not in rules.OBJECTIVE_KINDS:  # 本批素材全是客观题，text 一律不合法
+    if kind == rules.CODE_KIND:
+        return _normalize_code_record(raw, source, index)
+    if kind not in rules.OBJECTIVE_KINDS:  # 其余素材全是客观题，text 一律不合法
         return None
 
     prompt = str(raw.get("stem") or "").strip()
@@ -592,6 +651,23 @@ def _entry_lines(row: dict[str, Any]) -> list[str]:
 
     answer = ", ".join(_quote(item) for item in list(row.get("answer") or []))
     lines.append(f'    "answer": [{answer}],')
+
+    if str(row.get("kind") or "") == rules.CODE_KIND:
+        lines.append(f'    "runtime": {_quote(row.get("runtime") or "python")},')
+        lines.append(f'    "code_template": {_quote(row.get("code_template") or "")},')
+        cases = [case for case in row.get("code_cases") or [] if isinstance(case, dict)]
+        if cases:
+            rendered = [
+                f'      {{ "input_json": {_quote(case.get("input_json"))}, '
+                f'"expected_stdout": {_quote(case.get("expected_stdout"))} }}'
+                for case in cases
+            ]
+            lines.append('    "code_cases": [')
+            lines.extend(f"{item}," for item in rendered[:-1])
+            lines.append(rendered[-1])
+            lines.append("    ],")
+        else:
+            lines.append('    "code_cases": [],')
 
     source = str(row.get("source") or "")
     explanation = f'    "explanation": {_quote(row.get("explanation") or "")}'

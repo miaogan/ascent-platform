@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import type { ExamResult, ExamRun } from '../api/types'
 import { ExamQuestionCard } from '../components/exam/ExamQuestionCard'
+import { CodeSampleRunner } from '../components/exam/CodeSampleRunner'
 import { ExamResultPanel } from '../components/exam/ExamResultPanel'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -60,8 +61,13 @@ function isAnswered(value: string[] | string | undefined): boolean {
   return value.trim() !== ''
 }
 
+/** 代码题作答只可能是字符串；选项数组 / 未作答一律落空串。 */
+function codeAnswerOf(value: string[] | string | undefined): string {
+  return typeof value === 'string' ? value : ''
+}
+
 /**
- * 科考（AC-4）：出卷 → 计时作答（三种题型）→ 提交判分 → 结果面板 + 逐题复核。
+ * 科考（AC-4）：出卷 → 计时作答（客观题 / 简答 / 代码题混排）→ 提交判分 → 结果面板 + 逐题复核。
  * 判分完全在服务端本地完成（不调 AI），所以展示层不做任何分数推算：
  * 总分 / 用时 / 客观题数 / 逐题对错一律以 `POST /api/exams/{run_id}/submit` 的响应为唯一真值。
  */
@@ -171,7 +177,12 @@ export default function ExamPage() {
   }, [stage])
 
   const total = run ? run.questions.length : 0
-  const objectiveTotal = run ? run.questions.filter((item) => item.kind !== 'text').length : 0
+  const objectiveTotal = run
+    ? run.questions.filter(
+        (item) => item.kind === 'single' || item.kind === 'multiple' || item.kind === 'judge',
+      ).length
+    : 0
+  const codeTotal = run ? run.questions.filter((item) => item.kind === 'code').length : 0
   const answeredCount = run
     ? run.questions.filter((item) => isAnswered(answers[item.id])).length
     : 0
@@ -307,10 +318,10 @@ export default function ExamPage() {
       <PageHero
         index="04"
         kicker="EXAM / 科考"
-        title={<>用客观题，验证<HeroEm>真实功底</HeroEm></>}
+        title={<>用客观题和代码题，验证<HeroEm>真实功底</HeroEm></>}
         lead={
           <>
-          客观题本地判分，提交后 10 秒内出总分、用时与逐题对错；失败不会清空你的选择
+          客观题本地判分，代码题在沙箱里逐用例运行；提交后给出总分、用时与逐题对错，失败不会清空你的作答
           </>
         }
       />
@@ -426,7 +437,7 @@ export default function ExamPage() {
               </div>
             </div>
             <p className="sc-exam-filter-note">
-              方向 / 子方向 / 难度都可多选，勾满全部具体项会自动回到「不限」；方向变化后需重新选择子方向。单选、多选与简答混排，计时从出卷后开始。
+              方向 / 子方向 / 难度都可多选，勾满全部具体项会自动回到「不限」；方向变化后需重新选择子方向。单选、多选、判断、简答与代码题混排，计时从出卷后开始。
             </p>
 
             {createError ? (
@@ -493,8 +504,12 @@ export default function ExamPage() {
               ariaLabel={`本卷已用时 ${formatElapsed(Math.min(runElapsed, TIMER_DISPLAY_MAX_S))}`}
             />
             <span className="sc-meta-line">
-              {`${total} 题 · 客观 ${objectiveTotal} · 已答 ${answeredCount} / ${total}`}
-              {submitting ? ' · 判分中，10 秒内出分' : ''}
+              {`${total} 题 · 客观 ${objectiveTotal}${codeTotal > 0 ? ` · 代码 ${codeTotal}` : ''} · 已答 ${answeredCount} / ${total}`}
+              {submitting
+                ? codeTotal > 0
+                  ? ' · 判分中，代码题需在沙箱运行，请稍候'
+                  : ' · 判分中，10 秒内出分'
+                : ''}
             </span>
           </div>
 
@@ -513,9 +528,20 @@ export default function ExamPage() {
               key={question.id}
               index={slot}
               question={question}
-              value={answers[question.id] ?? (question.kind === 'text' ? '' : [])}
+              value={answers[question.id] ?? (question.kind === 'text' || question.kind === 'code' ? '' : [])}
               onChange={(value) => setAnswer(question.id, value)}
               locked={submitting}
+              footer={
+                question.kind === 'code' ? (
+                  <CodeSampleRunner
+                    runtime={question.runtime}
+                    code={codeAnswerOf(answers[question.id])}
+                    inputJson={question.sample_input_json}
+                    expectedStdout={question.sample_expected_stdout}
+                    disabled={submitting}
+                  />
+                ) : null
+              }
             />
           ))}
 
@@ -559,7 +585,7 @@ export default function ExamPage() {
               key={question.id}
               index={slot}
               question={question}
-              value={answers[question.id] ?? (question.kind === 'text' ? '' : [])}
+              value={answers[question.id] ?? (question.kind === 'text' || question.kind === 'code' ? '' : [])}
               onChange={() => undefined}
               review={result.per_question.find((item) => item.question_id === question.id) ?? null}
             />

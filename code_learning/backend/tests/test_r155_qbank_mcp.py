@@ -9,6 +9,7 @@ from pathlib import Path
 from qbank_mcp import tools
 
 from app.services.assessment import question_bank
+from app.services.report import rules
 
 CANDIDATE = {
     "direction": "AI 工程",
@@ -26,6 +27,23 @@ CANDIDATE = {
     "explanation": "气隙口径要求运行期零出网，题库 MCP 的所有工具都在本地进程完成。",
 }
 
+CODE_CANDIDATE = {
+    "direction": "后端",
+    "sub_direction": "python",
+    "language": "python",
+    "kind": "code",
+    "difficulty": "basic",
+    "essentiality": "must_know",
+    "stem": "读取 /tmp/input.json 中的 nums 数组，输出所有元素之和。",
+    "runtime": "python",
+    "code_template": "import json\n\nwith open('/tmp/input.json', encoding='utf-8') as f:\n    data = json.load(f)\n",
+    "code_cases": [
+        {"input_json": "{\"nums\": [1, 2]}", "expected_stdout": "3"},
+        {"input_json": "{\"nums\": []}", "expected_stdout": "0"},
+    ],
+    "explanation": "把数组元素逐个累加后输出即可；沙箱没有标准输入，必须读 /tmp/input.json。",
+}
+
 
 def test_stats_uses_authoritative_seed() -> None:
     stats = tools.question_stats()
@@ -40,7 +58,8 @@ def test_closed_sets_expose_single_source() -> None:
     sets = tools.list_closed_sets()
     assert "AI 工程" in sets["directions"]
     assert "LLM 与 RAG" in sets["sub_directions"]["AI 工程"]
-    assert sets["kinds"] == ["single", "multiple", "judge"]
+    assert sets["kinds"] == list(rules.QUESTION_KINDS)
+    assert "code" in sets["kinds"]
     assert "retrieval" in sets["sources"]
 
 
@@ -76,6 +95,42 @@ def test_validate_and_format_candidate() -> None:
     bad = tools.validate_candidate({**CANDIDATE, "kind": "text"})
     assert bad["ok"] is False
     assert any("kind" in error for error in bad["errors"])
+
+
+def test_validate_and_format_code_candidate() -> None:
+    """代码题投稿：校验 runtime/code_cases，staging 形状不再带 options/answer。"""
+    result = tools.validate_candidate(CODE_CANDIDATE)
+    assert result["ok"] is True, result["errors"]
+    assert result["normalized"]["kind"] == "code"
+    assert len(result["normalized"]["code_cases"]) == 2
+
+    formatted = tools.format_candidate_for_staging(CODE_CANDIDATE)
+    assert formatted["ok"] is True
+    staging = formatted["staging"]
+    assert staging["runtime"] == "python"
+    assert len(staging["code_cases"]) == 2
+    assert "options" not in staging and "answer" not in staging
+
+    bad_runtime = tools.validate_candidate({**CODE_CANDIDATE, "runtime": "ruby"})
+    assert bad_runtime["ok"] is False
+    assert any("runtime" in error for error in bad_runtime["errors"])
+
+    bad_cases = tools.validate_candidate({**CODE_CANDIDATE, "code_cases": []})
+    assert bad_cases["ok"] is False
+    assert any("code_cases" in error for error in bad_cases["errors"])
+
+
+def test_search_and_get_code_question_hide_cases_by_default() -> None:
+    plain = tools.search_questions(kind="code", limit=3)
+    assert plain["total"] > 0
+    assert all("code_cases" not in item for item in plain["items"])
+
+    full = tools.search_questions(kind="code", limit=3, include_answer=True)
+    assert all("code_cases" in item for item in full["items"])
+
+    first_id = plain["items"][0]["id"]
+    assert "code_cases" not in tools.get_question(first_id)["question"]
+    assert "code_cases" in tools.get_question(first_id, include_answer=True)["question"]
 
 
 def test_duplicate_scan_detects_literal_copy() -> None:

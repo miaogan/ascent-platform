@@ -20,6 +20,12 @@ AUTH_REQUIRED = "AUTH_REQUIRED"
 AUTH_INVALID = "AUTH_INVALID"
 AUTH_DISABLED = "AUTH_DISABLED"
 AUTH_RATE_LIMITED = "AUTH_RATE_LIMITED"
+#: 统一身份服务（NexusFlow）不可达 / 未启用：明确 503，绝不回退成本地新登录。
+AUTH_UNAVAILABLE = "AUTH_UNAVAILABLE"
+#: 融合能力（检索 / 知识库 / 沙箱 / 工作流）不可达或返回异常：明确 503，不回退本地 AI。
+NEXUSFLOW_UNAVAILABLE = "NEXUSFLOW_UNAVAILABLE"
+#: JWT claims 标记 must_change_password=true 时，除改密 / 登出 / me 外的接口统一拒绝。
+PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
 #: 按客户端 IP 的请求限流（r70）：与 `AUTH_RATE_LIMITED`（按邮箱的登录锁定）口径不同。
 RATE_LIMITED = "RATE_LIMITED"
 #: 熔断打开 / 在飞请求过载（r70）：快速失败，调用方可按 `Retry-After` 重试。

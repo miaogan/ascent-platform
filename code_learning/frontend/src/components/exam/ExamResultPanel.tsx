@@ -67,6 +67,9 @@ export function ExamResultPanel({ result, questions }: ExamResultPanelProps) {
             </p>
             <p className="sc-qcard-hint">
               {`用时 ${formatElapsed(result.elapsed_s)} · 客观题答对 ${result.correct_count} / ${result.objective_total}`}
+              {result.code_total > 0
+                ? ` · 代码题通过 ${result.code_passed} / ${result.code_total}`
+                : ''}
             </p>
           </div>
         </div>
@@ -76,6 +79,23 @@ export function ExamResultPanel({ result, questions }: ExamResultPanelProps) {
           {questions.map((question, index) => {
             const graded = byId.get(question.id)
             const correct = graded?.correct
+            if (question.kind === 'code') {
+              return (
+                <p key={question.id} className="sc-meta-line">
+                  <span className="sc-mono">{`Q${index + 1}`}</span>
+                  <span className={correct === true ? 'sc-delta-up' : correct === false ? 'sc-delta-down' : undefined}>
+                    {correct === true ? '✔ 正确' : correct === false ? '✗ 错误' : '· 未作答'}
+                  </span>
+                  <span>
+                    {correct === true
+                      ? '代码题全部用例通过'
+                      : correct === false
+                        ? '代码题未全部通过'
+                        : '本题未记录判分'}
+                  </span>
+                </p>
+              )
+            }
             if (correct === true) {
               return (
                 <p key={question.id} className="sc-meta-line">

@@ -360,7 +360,8 @@ def test_whole_direction_proficient_still_creates_paper(client: Any, profile_fac
     """
     profile = profile_factory()
     repository.insert_profile(profile)
-    questions = repository.list_questions()
+    # 测试环境没有沙箱，出卷侧会排除代码题；熟练过滤口径必须按同一份笔试卷池构造。
+    questions = question_bank.exam_pool(include_code=False)
     victims = [q["id"] for q in questions if q["direction"] == rules.DIRECTIONS[0]]
     assert len(victims) >= 20, f"种子题库每方向应至少 20 题，实际 {len(victims)}"
     repository.insert_attempts(_attempt_rows(victims, days_ago=2))
@@ -388,7 +389,8 @@ def test_recent_papers_covering_most_of_bank_still_creates_paper(
     """
     profile = profile_factory()
     repository.insert_profile(profile)
-    questions = repository.list_questions()
+    # 组卷只从笔试卷池取题；测试环境没有沙箱，出卷侧会排除代码题，这里用同一口径构造历史覆盖。
+    questions = question_bank.exam_pool(include_code=False)
     # 预留 MIN_EXAM_QUESTIONS-1 道不覆盖，保证 L1 凑不出卷、必然落到 L4 退回历史题。
     # 3 卷覆盖量取「总量 − 预留」后三等分，余数摊进首卷，使剩题恒为预留值
     #（与题库总量 / N mod 3 无关，避免题库增长后剩题回弹到 >= MIN_EXAM_QUESTIONS）。

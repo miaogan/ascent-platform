@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef } from 'react'
-import { Link, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AiKeyModal } from './components/ui/AiKeyModal'
 import { Button } from './components/ui/Button'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
@@ -11,6 +11,7 @@ import { StreakBadge } from './components/ui/StreakBadge'
 import { GITHUB_AVATAR_URL, GITHUB_OWNER, GITHUB_REPO_URL, PRODUCT_NAME, PRODUCT_TAGLINE } from './lib/brand'
 import { TOOL_GROUPS, TOOL_ITEMS, isRouteActive } from './lib/navGroups'
 import { resetResumePrompt } from './lib/resumePrompt'
+import { setPasswordChangeRequiredHandler } from './api/client'
 import { logout, startAuth, useAuth } from './state/auth'
 import { dismissKeyRequired } from './state/aiGate'
 import { useFlowState } from './state/flow'
@@ -32,6 +33,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const PioneerPage = lazy(() => import('./pages/PioneerPage'))
 const PolishPage = lazy(() => import('./pages/PolishPage'))
 const PracticePage = lazy(() => import('./pages/PracticePage'))
+const SandboxPage = lazy(() => import('./pages/SandboxPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const ReportPage = lazy(() => import('./pages/ReportPage'))
 const SearchPage = lazy(() => import('./pages/SearchPage'))
@@ -40,6 +42,7 @@ const TutorialPage = lazy(() => import('./pages/TutorialPage'))
 const UploadPage = lazy(() => import('./pages/UploadPage'))
 const VersionsPage = lazy(() => import('./pages/VersionsPage'))
 const ArchivePage = lazy(() => import('./pages/ArchivePage'))
+const AdminConsolePage = lazy(() => import('./pages/AdminConsolePage'))
 
 const STEP_BASE = [
   { key: 'upload', label: '投卷', to: '/' },
@@ -59,6 +62,7 @@ const SETTINGS_ITEMS = [
 /** 全局壳：顶栏 56 + 侧栏 240（<1024 收为顶部横向步骤条），主区 max 1080。 */
 export default function App() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const flow = useFlowState()
   const auth = useAuth()
 
@@ -66,6 +70,16 @@ export default function App() {
   useEffect(() => {
     void startAuth()
   }, [])
+
+  // 首登强制改密：任何接口返回 PASSWORD_CHANGE_REQUIRED，都统一引到设置页的改密表单。
+  // 已在设置页时不再跳转（避免同一页反复 navigate 触发重渲染）。
+  useEffect(() => {
+    setPasswordChangeRequiredHandler(() => {
+      if (pathname === '/settings') return
+      navigate('/settings', { state: { passwordChangeRequired: true } })
+    })
+    return () => setPasswordChangeRequiredHandler(null)
+  }, [navigate, pathname])
 
   // r148：切页签回到页首。页签间内容高度差很大，保留旧 scrollY 会被新页面的高度
   // clamp 到顶部/中部，看起来像整页抖动。带 hash 的深链不重置——学堂「继续学习」
@@ -172,6 +186,18 @@ export default function App() {
           </nav>
         </div>
         <div className="sc-topbar-right">
+          {/* 管理壳入口只对管理员渲染；普通学员连「存在管理台」这一信息都看不到。
+              Nginx 侧 /_admin_gate 还会再校验一次 `*` 权限，前端隐藏不是唯一防线。 */}
+          {me.is_admin ? (
+            <Link
+              className={pathname.startsWith('/admin') ? 'sc-settings-btn is-active' : 'sc-settings-btn'}
+              to="/admin/console"
+              title="引擎控制台（NexusFlow）"
+              aria-current={pathname.startsWith('/admin') ? 'true' : undefined}
+            >
+              引擎
+            </Link>
+          ) : null}
           {/* r127 迭代二：设置不再做下拉层级——就是一个普通按钮（链接到典制页）。
               点击后侧栏「流程」位置切换为三个设置页（由路由推导，见下方 sidebar）；
               回到流程：点 logo / 任一工具页即可。<1024 由横条平铺承接。 */}
@@ -243,6 +269,7 @@ export default function App() {
                 <Route path="/jd" element={<JdPage />} />
                 <Route path="/leap" element={<LeapPage />} />
                 <Route path="/practice" element={<PracticePage />} />
+                <Route path="/sandbox" element={<SandboxPage />} />
                 <Route path="/pioneer" element={<PioneerPage />} />
                 <Route path="/guozijian" element={<GuozijianPage />} />
                 <Route path="/search" element={<SearchPage />} />
@@ -250,6 +277,10 @@ export default function App() {
                 <Route path="/learn" element={<LearnPage />} />
                 <Route path="/learn/:chapterId" element={<TutorialPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route
+                  path="/admin/console"
+                  element={me.is_admin ? <AdminConsolePage /> : <NotFoundPage />}
+                />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
               </Suspense>

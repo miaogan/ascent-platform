@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from app.core import repository
 from app.schemas import Evidence, JdMatchRequest, Profile, ProfileSkill
 from app.services import jd_match
@@ -148,3 +150,94 @@ def test_service_is_user_isolated(tmp_db: Any) -> None:
         assert "还没有画像" in str(other.notice)
     finally:
         context.reset_current_user_id()
+
+
+def test_fusion_attaches_kb_evidence_to_gap_keywords(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """融合模式按「画像没证据」的技术词补教程 / 题库材料，并原样保留可跳转字段。"""
+    from app.core.config import get_settings
+    from app.routers import jd as jd_router
+
+    monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    monkeypatch.setenv("NEXUSFLOW_BASE_URL", "http://nexusflow-gateway:8080")
+    get_settings.cache_clear()
+    monkeypatch.setattr(jd_router.nf_auth, "token_from_request", lambda _request: "jwt")
+    calls: dict[str, Any] = {}
+
+    async def fake_evidence(
+        token: str, terms: list[str], **_kwargs: Any
+    ) -> dict[str, list[dict[str, Any]]]:
+        calls["token"] = token
+        calls["terms"] = list(terms)
+        return {
+            terms[0]: [
+                {
+                    "chunk_id": "c1",
+                    "content": "# 事件循环\n正文",
+                    "score": 0.9,
+                    "metadata": {
+                        "source_type": "tutorial",
+                        "chapter_id": "fe-event-loop",
+                        "section_id": "why",
+                    },
+                },
+                {
+                    "chunk_id": "c2",
+                    "content": "# 题目 q-1\n题干",
+                    "score": 0.8,
+                    "metadata": {
+                        "source_type": "question",
+                        "question_id": "q-1",
+                        "direction": "前端",
+                    },
+                },
+                {
+                    "chunk_id": "c3",
+                    "content": "个人简历",
+                    "score": 0.7,
+                    "metadata": {"source_type": "resume"},
+                },
+            ]
+        }
+
+    monkeypatch.setattr(jd_router.nexusflow, "jd_evidence", fake_evidence)
+    body = client.post("/api/jd-match", json={"jd_text": JD}).json()
+
+    assert calls["token"] == "jwt"
+    assert calls["terms"]
+    assert all(item["status"] != "evidence" for item in body["keywords"])
+    target = next(item for item in body["keywords"] if item["name"] == calls["terms"][0])
+    # 简历类命中不进入 JD 证据；教程 / 题目的跳转字段完整。
+    assert [hit["kind"] for hit in target["kb_evidence"]] == ["tutorial", "question"]
+    assert target["kb_evidence"][0]["ref_id"] == "fe-event-loop"
+    assert target["kb_evidence"][0]["section_id"] == "why"
+    assert target["kb_evidence"][1]["ref_id"] == "q-1"
+    assert target["kb_evidence"][1]["direction"] == "前端"
+    assert all(
+        item["kb_evidence"] == [] for item in body["keywords"] if item["name"] != calls["terms"][0]
+    )
+
+
+def test_fusion_without_token_never_calls_upstream(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """dual / local 档没有 JWT 时保持本地纯函数结果，不发后厂请求。"""
+    from app.core.config import get_settings
+    from app.routers import jd as jd_router
+
+    monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    get_settings.cache_clear()
+    called = {"value": False}
+
+    async def fake_evidence(
+        _token: str, _terms: list[str], **_kwargs: Any
+    ) -> dict[str, list[dict[str, Any]]]:
+        called["value"] = True
+        return {}
+
+    monkeypatch.setattr(jd_router.nexusflow, "jd_evidence", fake_evidence)
+    body = client.post("/api/jd-match", json={"jd_text": JD}).json()
+
+    assert called["value"] is False
+    assert all(item["kb_evidence"] == [] for item in body["keywords"])

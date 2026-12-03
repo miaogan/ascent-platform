@@ -121,13 +121,20 @@ def rebuild_seed(dry_run: bool = True, confirm: bool = False) -> dict:
 def candidate_schema() -> str:
     return json.dumps(
         {
-            "required": ["stem", "options", "answer", "explanation"],
+            "required": ["stem", "explanation", "kind", "difficulty"],
+            "required_by_kind": {
+                "single/multiple/judge": ["options", "answer"],
+                "code": ["runtime", "code_cases"],
+            },
             "fields": {
                 "stem": "题干，至少 8 字",
                 "explanation": "解析，不能为空",
-                "kind": "single / multiple / judge",
-                "options": "[{key: 'A'..'F', text: '...'}]，2–6 项",
-                "answer": "单选 'A'；多选 'A,B,D'；判断 '正确'/'错误'",
+                "kind": "single / multiple / judge / code",
+                "options": "[{key: 'A'..'F', text: '...'}]，2–6 项（仅客观题）",
+                "answer": "单选 'A'；多选 'A,B,D'；判断 '正确'/'错误'（仅客观题）",
+                "runtime": "python / node（仅 code）",
+                "code_template": "初始代码模板，可省略（仅 code）",
+                "code_cases": "[{input_json: '...', expected_stdout: '...'}]，1–8 条（仅 code）",
                 "direction": "list_closed_sets().directions 之一，可由 language 推导",
                 "sub_direction": "对应 direction 的闭集值，可省略",
                 "difficulty": "basic / intermediate / challenge",

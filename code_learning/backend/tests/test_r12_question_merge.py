@@ -106,7 +106,8 @@ R13_SEED_SHA256 = "f8c1392ea25abab595e04115cc7b68bfacf6e010cbdbb31cedbaf4bc01f22
 #: 70 道（熟练后端 + 熟悉前端进阶），总量 1434 → 1554。
 #: r141 追加 19 号素材 `multimodal` 40 道（多模态模型工程四块），总量 1554 → 1594。
 #: r143 追加 20 号素材 `retrieval` 40 道（检索向量化与混合检索五块），总量 1594 → 1634。
-EXPECTED_TOTAL = 1634
+#: 21 号素材 `code` 追加 9 道代码题（Python / Node，NexusFlow 沙箱判分），总量 1634 → 1643。
+EXPECTED_TOTAL = 1643
 EXPECTED_SOURCES = {
     "seed": 260,
     "tiji": 20,
@@ -129,6 +130,7 @@ EXPECTED_SOURCES = {
     "fullstack-adv": 70,
     "multimodal": 40,
     "retrieval": 40,
+    "code": 9,
 }
 
 _EXPLANATION = "这是一段足够长的解析文本，用于满足解析非空与长度门槛的断言。"
@@ -475,8 +477,8 @@ def test_merge_is_idempotent_byte_identical() -> None:
     """`--write` 可重复：每次重算都得到同一串字节，且与磁盘上的 seed 一致（`--check` 成立）。"""
     first, stats = qm.build_seed()
     assert qm.dumps(first).encode("utf-8") == qm.SEED_PATH.read_bytes(), "重算结果与磁盘 seed 不一致"
-    assert stats["total"]["added"] == 1374, "按素材重算应恒报 1374 条新增（上一批不当作存量）"
-    assert stats["total"]["read"] == 1374
+    assert stats["total"]["added"] == 1383, "按素材重算应恒报 1383 条新增（上一批不当作存量）"
+    assert stats["total"]["read"] == 1383
     assert stats["total"]["literal_dup"] == 0
     assert stats["total"]["near_dup"] == 0
     assert stats["total"]["out_of_range"] == 0
@@ -560,14 +562,15 @@ def test_seed_source_enum_and_counts() -> None:
     for source in qm.SOURCES:
         batch = [row for row in rows if str(row.get("source") or "") == source]
         assert len(batch) == EXPECTED_SOURCES[source], f"{source} 条数不符"
-        assert all(str(row["kind"]) in rules.OBJECTIVE_KINDS for row in batch), (
-            f"{source} 混入了非客观题（本批素材全为 single/multiple/judge）"
+        allowed = (*rules.OBJECTIVE_KINDS, rules.CODE_KIND)
+        assert all(str(row["kind"]) in allowed for row in batch), (
+            f"{source} 混入了非客观题 / 非代码题（本批素材只允许 single/multiple/judge/code）"
         )
 
 
 # --- ⑨ 回滚 -----------------------------------------------------------------
 def test_rollback_deletes_only_batch_sources(tmp_db: Path) -> None:
-    """回滚只删 20 个已登记来源（1634 → 260），且幂等（再跑一次删 0 行）。绝不碰存量行。"""
+    """回滚只删 21 个已登记来源（1643 → 260），且幂等（再跑一次删 0 行）。绝不碰存量行。"""
     total = question_bank.ensure_seeded()
     assert total == EXPECTED_TOTAL, f"导入后总量 {total} ≠ {EXPECTED_TOTAL}"
 
@@ -580,7 +583,7 @@ def test_rollback_deletes_only_batch_sources(tmp_db: Path) -> None:
     assert len(legacy_ids) == EXPECTED_SOURCES["seed"]
 
     removed = qm.rollback()
-    assert removed == EXPECTED_TOTAL - EXPECTED_SOURCES["seed"], "回滚删除的必须是素材 1374 行"
+    assert removed == EXPECTED_TOTAL - EXPECTED_SOURCES["seed"], "回滚删除的必须是素材 1383 行"
     assert repository.count_questions() == EXPECTED_SOURCES["seed"]
     assert qm.rollback() == 0, "回滚必须幂等（未导入 / 已删过 → 0）"
 

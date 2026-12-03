@@ -11,7 +11,9 @@ import logging
 from collections.abc import Callable
 
 from app.core.config import get_settings
+from app.core.context import get_access_token
 from app.core.errors import AI_UNAVAILABLE, UNSUPPORTED_TYPE, VALIDATION_ERROR, AppError
+from app.services.ai import nexusflow_ai
 from app.services.ai.ai import AIClient
 from app.services.resume.parser import ParsedResume, build_parsed
 
@@ -116,6 +118,9 @@ async def extract_resume_text(
         )
     mimes = [sniff_or_raise(raw) for raw in images]
 
+    if client is None:
+        # 融合模式优先走后厂网关（与文本同一上游，原样透传 image_url）。
+        client = nexusflow_ai.vision_client_for_token(get_access_token())
     if client is None:
         runtime = get_settings().resolve_vision()
         if not runtime.ready:

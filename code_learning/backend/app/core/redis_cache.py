@@ -7,7 +7,8 @@
 
 三档形态由 `REDIS_URL` 决定：
 
-- 正常：`redis://host:6379/0` 或 `rediss://…`（TLS）；
+- 正常：`redis://host:6379/1` 或 `rediss://…`（TLS）；
+  DB1 是业务缓存；统一身份令牌吊销固定连 DB0（见 `nf_auth`），两者互不覆盖；
 - 显式单副本：`memory://` —— 不建连接，全部走进程内兜底（部署文档里的单机选项）；
 - 未配置：与 `memory://` 同义，生产档会被 `production_blockers` 拦下。
 

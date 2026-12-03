@@ -291,9 +291,23 @@ def is_standalone() -> bool:
     return _standalone
 
 
+def replica_enabled() -> bool:
+    """是否维护 SQLite 兜底副本（`DB_REPLICA_ENABLED`，默认开启）。
+
+    关闭时 PostgreSQL 是唯一权威库：不建副本、不镜像写、不重放离线日志。融合部署与
+    NexusFlow 共用 PG，本地再存一份 SQLite 只会产生可漂移的第二份业务数据。
+    """
+    return bool(get_settings().db_replica_enabled)
+
+
 def runtime_state() -> dict[str, Any]:
     with _STATE_LOCK:
-        return {"backend": active_backend(), "standalone": _standalone, **_STATE}
+        return {
+            "backend": active_backend(),
+            "standalone": _standalone,
+            "replica_enabled": replica_enabled(),
+            **_STATE,
+        }
 
 
 #: 连接池是进程级的：`get_settings()` 被测试改写后必须 `close_pool()`，否则旧 DSN 的连接
@@ -463,6 +477,9 @@ CREATE TABLE IF NOT EXISTS questions (
     source       TEXT NOT NULL,   -- 'seed'（本轮唯一取值，为将来题库管理 UI 留位）
     language     TEXT NOT NULL DEFAULT '',   -- '' = 通用/算法
     explanation  TEXT NOT NULL DEFAULT '',   -- 逐题解析
+    runtime      TEXT NOT NULL DEFAULT 'python',  -- 代码题运行语言：python | node
+    code_template TEXT NOT NULL DEFAULT '',  -- 代码题初始模板（客观题恒空串）
+    code_cases   TEXT NOT NULL DEFAULT '[]', -- JSON: [{"input_json","expected_stdout"}]（代码题判分用例）
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
 );
@@ -900,6 +917,28 @@ CREATE TABLE IF NOT EXISTS wrong_book_dismissals (
 );
 """
 
+#: 代码提交历史：每次正式判分（练习 / 笔试）追加一行，保存用户代码与用例结果。
+#: 与 `question_attempts` 分工：attempts 只存对错（熟练度事实源），这里存「提交了什么代码」。
+CODE_SUBMISSION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS code_submissions (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL DEFAULT 'default',
+    question_id TEXT NOT NULL,
+    run_id      TEXT NOT NULL,
+    source      TEXT NOT NULL DEFAULT 'practice',  -- practice | exam
+    runtime     TEXT NOT NULL DEFAULT 'python',
+    code        TEXT NOT NULL,
+    passed      INTEGER NOT NULL DEFAULT 0,
+    total       INTEGER NOT NULL DEFAULT 0,
+    correct     INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_code_submissions_user
+    ON code_submissions (user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_code_submissions_question
+    ON code_submissions (user_id, question_id, created_at);
+"""
+
 #: r146 先锋学习清单：按账号收藏技术条目（与 radar_jobs 一样带 user_id，按账号隔离）。
 #: `UNIQUE (user_id, tech_slug)` 让重复收藏是幂等的；删除是硬删（清单不是历史，不留痕）。
 R146_SCHEMA = """
@@ -932,6 +971,47 @@ CREATE TABLE IF NOT EXISTS nl2sql_queries (
     created_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_nl2sql_user_created ON nl2sql_queries (user_id, created_at);
+"""
+
+#: epic/blend 阶段 5：NexusFlow `task.completed` 事件的幂等落库。
+#: `task_id` 是契约里的幂等键——同一解析任务重复投递（webhook 重试 / 死信重放）
+#: 只保留第一份，不重复触发业务副作用。
+EPIC_BLEND_SCHEMA = """
+CREATE TABLE IF NOT EXISTS nf_task_events (
+    task_id     TEXT PRIMARY KEY,
+    event       TEXT NOT NULL,
+    kb_id       TEXT NOT NULL DEFAULT '',
+    doc_id      TEXT NOT NULL DEFAULT '',
+    file_name   TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL,
+    error       TEXT NOT NULL DEFAULT '',
+    metadata    TEXT NOT NULL DEFAULT '{}',
+    completed_at TEXT NOT NULL DEFAULT '',
+    received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_nf_task_events_status ON nf_task_events (status, received_at);
+-- 简历 → NexusFlow 解析任务映射：上传时落库，状态查询优先读 webhook 事件、
+-- 未收到事件时回落到 /v1/tasks/:id 轮询（含个人库 kb_id，后厂按库校验权限）。
+CREATE TABLE IF NOT EXISTS nf_resume_tasks (
+    resume_id  TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL DEFAULT '',
+    task_id    TEXT NOT NULL,
+    kb_id      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_nf_resume_tasks_task ON nf_resume_tasks (task_id);
+"""
+
+#: epic/blend 数据收口：本地账号 id → NexusFlow 统一身份 id 的迁移台账。
+#: 只增不改（审计与回滚依据）；`legacy_user_id` 唯一，`identity_user_id` 允许一对多
+#: （存量 `default` 与真实账号合并到同一身份时会出现两条 legacy → 同一 identity）。
+NF_USER_MAP_SCHEMA = """
+CREATE TABLE IF NOT EXISTS nf_user_map (
+    legacy_user_id   TEXT PRIMARY KEY,
+    identity_user_id TEXT NOT NULL,
+    migrated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_nf_user_map_identity ON nf_user_map (identity_user_id);
 """
 
 
@@ -1109,6 +1189,9 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("questions", "language", "TEXT NOT NULL DEFAULT ''"),
     ("questions", "explanation", "TEXT NOT NULL DEFAULT ''"),
     ("questions", "sub_direction", "TEXT"),
+    ("questions", "runtime", "TEXT NOT NULL DEFAULT 'python'"),
+    ("questions", "code_template", "TEXT NOT NULL DEFAULT ''"),
+    ("questions", "code_cases", "TEXT NOT NULL DEFAULT '[]'"),
     ("question_attempts", "source", "TEXT NOT NULL DEFAULT 'exam'"),
 )
 
@@ -1424,7 +1507,10 @@ def connection(*, force_pg: bool = False) -> Iterator[Connection]:
 
                     raise database_unavailable() from exc
             return
-        token = _pending_sqlite.set([])
+        # 副本关闭时不建镜像缓冲：既省掉逐条语句的记录开销，也不会留下一个
+        # 永远没有消费者的操作列表。
+        mirror_on = replica_enabled()
+        token = _pending_sqlite.set([]) if mirror_on else None
         try:
             try:
                 with _raw_pg() as raw:
@@ -1437,7 +1523,7 @@ def connection(*, force_pg: bool = False) -> Iterator[Connection]:
                         _current_transaction.reset(transaction_token)
             except psycopg.errors.IntegrityError as exc:
                 raise IntegrityError(str(exc)) from exc
-            operations = _pending_sqlite.get() or []
+            operations = (_pending_sqlite.get() or []) if mirror_on else []
             if operations and _STATE["replica_ready"]:
                 try:
                     with _SQLITE_LOCK:
@@ -1455,7 +1541,8 @@ def connection(*, force_pg: bool = False) -> Iterator[Connection]:
                     len(operations),
                 )
         finally:
-            _pending_sqlite.reset(token)
+            if token is not None:
+                _pending_sqlite.reset(token)
     finally:
         _ACTIVE_TRANSACTIONS -= 1
         _WRITER_LOCK.release()
@@ -1515,6 +1602,10 @@ def activate_sqlite() -> None:
     """
     global _active_backend, _standalone
     with _WRITER_LOCK:
+        if not replica_enabled():
+            raise RuntimeError(
+                "DB_REPLICA_ENABLED=false：SQLite 副本已禁用，拒绝用它接管业务写入"
+            )
         _STATE["ready"] = False
         with _SQLITE_LOCK:
             initialize_sqlite()
@@ -1634,6 +1725,14 @@ def bootstrap() -> str:
             "DB_MODE=postgres 但 PostgreSQL 连不上；拒绝降级到 SQLite"
         )
 
+    if not replica_enabled():
+        # 禁用副本 = PG 是唯一权威库。此时既不能接管旧副本（可能已过期），更不能新建
+        # 一个空的本地库顶替共享主库；让故障进入重试循环，由上层如实报 degraded。
+        raise RuntimeError(
+            "DB_REPLICA_ENABLED=false 但 PostgreSQL 连不上；已禁用 SQLite 副本，"
+            "不会降级到本地库。请恢复 PostgreSQL 连接，或显式设置 DB_MODE=sqlite"
+        )
+
     marker_complete = sqlite_marker("complete")
     if marker_complete == "1":
         activate_sqlite()
@@ -1741,6 +1840,10 @@ def replay_pending() -> dict[str, int]:
     - 重放中途失败 / 约束冲突：副本里仍有未落到 PG 的操作，必须 fail-stop 等人工对账，
       否则后续写入会在无法对账的分叉上继续累积。
     """
+    if not replica_enabled():
+        # 副本关闭时没有「离线落脚点」这回事，也不去碰旧的 SQLite 文件。
+        logger.debug("db.replay.skipped replica_disabled")
+        return {"replayed": 0, "conflicts": 0}
     try:
         operations = pending_operations()
     except sqlite3.Error as exc:
@@ -1931,8 +2034,8 @@ def initialize_sqlite() -> None:
             SCHEMA, R23_SCHEMA, SCHEMA_INDEXES, R23_INDEXES, R42_SCHEMA, R42_INDEXES,
             R51_SCHEMA, R61_SCHEMA, radar_schema, R67_INDEXES, R77_SCHEMA, R77_INDEXES,
             R80_SCHEMA, R81_SCHEMA, R81_INDEXES, R100_SCHEMA, COACH_RUNS_SCHEMA,
-            RAG_FEEDBACK_SCHEMA, MIRROR_SCHEMA, WRONG_BOOK_SCHEMA, SYNC_SCHEMA,
-            r146_schema, NL2SQL_SCHEMA,
+            RAG_FEEDBACK_SCHEMA, MIRROR_SCHEMA, WRONG_BOOK_SCHEMA, CODE_SUBMISSION_SCHEMA,
+            SYNC_SCHEMA, r146_schema, NL2SQL_SCHEMA, EPIC_BLEND_SCHEMA, NF_USER_MAP_SCHEMA,
         ):
             conn.executescript(script)
         for columns in (
@@ -2028,6 +2131,10 @@ def _copy_rows(
 def sync_sqlite_from_pg() -> dict[str, int]:
     """首次或回切后整库重建副本；只在切库写锁内调用，不接受并发离线写。"""
     global _SYNC_TABLES
+    if not replica_enabled():
+        # 融合部署：PG 是唯一权威库，没有副本要建；也不能拿 PG 数据去碰本地文件。
+        logger.debug("db.replica.disabled_sync_skipped")
+        return {}
     if _standalone:
         # 单机模式下 SQLite 是权威库而不是副本：整库重建会用 PG 数据把它覆盖掉，
         # 而 PG 在这个环境里根本不该被访问。
@@ -2107,6 +2214,10 @@ def reset_runtime() -> None:
         _standalone = False
         _active_backend = "postgresql"
         _STATE.update(ready=True, mode="starting", sync_pending=0, conflicts=0, last_sync_at="")
+        if not replica_enabled():
+            # 副本关闭时不读也不建 SQLite 文件：连一个空库都不该在融合容器里留下。
+            _STATE["replica_ready"] = False
+            return
         # 文件是持久化副本，进程重启后先验证 complete 标记再允许接管。
         # 副本损坏 / 不可读时只记「不可接管」，不能把重置运行态变成异常出口。
         try:
@@ -2215,9 +2326,12 @@ def _init_pg_schema() -> None:
         conn.executescript(RAG_FEEDBACK_SCHEMA)       # 26. 召回反馈（点赞 / 点踩）
         conn.executescript(MIRROR_SCHEMA)             # 27. 镜试复盘卡（r125，反向面试）
         conn.executescript(WRONG_BOOK_SCHEMA)         # 28. 错题本移出标记（r129）
+        conn.executescript(CODE_SUBMISSION_SCHEMA)    # 28b. 代码提交历史
         conn.executescript(SYNC_SCHEMA)               # 29. SQLite 副本 / 离线重放回执
         conn.executescript(R146_SCHEMA)               # 30. 先锋学习清单（r146）
         conn.executescript(NL2SQL_SCHEMA)             # 31. nl2sql 审计（r152）
+        conn.executescript(EPIC_BLEND_SCHEMA)         # 32. NexusFlow task.completed 幂等落库
+        conn.executescript(NF_USER_MAP_SCHEMA)        # 33. 本地账号 → 统一身份 id 迁移台账
         # 28. ID 游标按现有最大 id 播种，每次启动都校正。`INSERT … SELECT … ON CONFLICT`
         #     是 PG 形态，SQLite 语法上不接受 —— 所以这里天然不能进副本镜像日志，
         #     由 `init_db()` 的 `suppress_mirror()` 保证（副本侧靠 `_sync_id_allocations()` 对齐）。

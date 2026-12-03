@@ -61,6 +61,9 @@ copy .env.example .env                              # macOS/Linux: cp .env.examp
 #   存量数据（r23 之前的数据都在 user_id='default'）：建号时加 --id default 直接接管，
 #   或对已有账号执行 adopt-default --email me@example.com 把旧数据改挂过去
 
+# 1.6) 可选：写入内置体验数据（示例简历 + 画像，幂等；正文中的手机号与邮箱已脱敏）
+.venv/Scripts/python -m app.admin_cli seed-demo-resume --email me@example.com
+
 # 2) 前端（另开终端）
 cd frontend
 npm install

@@ -70,6 +70,7 @@ async def chat(payload: TaifuChatRequest, user: CurrentUser) -> TaifuReply:
     # 页面与焦点都只用于消解指代 / 提示模型去哪读，不进引用白名单。
     page = policy.sanitize_page(payload.page)
     focus = policy.sanitize_focus(payload.focus)
+    # 融合模式下由 `user_ai.client_for` 统一切到后厂（保留 tools / 多轮 tool 消息）。
     client = user_ai.client_for(user, "light")
     reply = await graph.run_collect(checked.text, page=page, focus=focus, client=client)
     guarded = guardrails.guard_output(reply.reply, surface="taifu.chat")
@@ -98,6 +99,7 @@ async def chat_stream(payload: TaifuChatRequest, user: CurrentUser) -> Streaming
         return _stream(_notice_stream(encoder, checked.notice, "guardrail"))
     if not _has_any_record():
         return _stream(_notice_stream(encoder, policy.EMPTY_BRIEF_NOTICE, "no_records"))
+    # 融合模式下由 `user_ai.client_for` 统一切到后厂（保留 tools / 多轮 tool 消息）。
     client = user_ai.client_for(user, "light")
 
     async def events() -> AsyncIterator[str]:

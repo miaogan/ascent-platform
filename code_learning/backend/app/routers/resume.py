@@ -12,13 +12,18 @@ import time
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 
-from app.core import repository
+from app.core import nf_auth, repository
 from app.core.config import get_settings
-from app.core.context import get_current_user_id, set_current_user_id
+from app.core.context import (
+    get_current_user_id,
+    set_access_token,
+    set_current_user_id,
+)
 from app.core.errors import (
     AI_UNAVAILABLE,
+    AUTH_REQUIRED,
     EMPTY_FILE,
     INTERNAL_ERROR,
     NOT_FOUND,
@@ -34,12 +39,14 @@ from app.schemas import (
     PolishSaveVersionRequest,
     PolishSaveVersionResponse,
     Profile,
+    ResumeIndexStatus,
     ResumeJobStarted,
     ResumeJobStatus,
     ResumeMeta,
     ResumeVersionDetail,
     ResumeVersionSummary,
 )
+from app.services import nexusflow
 from app.services.ai import user_ai
 from app.services.ai.ai import AIClient
 from app.services.resume import image_resume, resume_polish, versions as resume_versions
@@ -57,8 +64,50 @@ logger = logging.getLogger("app.resume_job")
 MAX_TARGET_ROLE_CHARS = 40
 
 
+async def _index_resume_to_nexusflow(
+    access_token: str,
+    file_name: str,
+    raw: bytes,
+    meta: ResumeMeta,
+    content_type: str,
+) -> tuple[str, str]:
+    """把简历同步到 NexusFlow 的个人知识库 `kb_user_<user_id>`。
+
+    只在 `NEXUSFLOW_ENABLED=true` 时由调用方触发；开关关闭时不会建立任何连接。
+    个人库由后厂首次创建并授予本人 kb:admin，简历以 `metadata.source_type=resume`
+    入库，供后续证据卡片按 resume_id 回溯。
+
+    `access_token` 由调用方在请求/任务上下文里取好：后台识别任务不能依赖
+    Request 生命周期，但仍必须透传学员 JWT，不能拿服务身份越权写个人库。
+
+    返回 `(task_id, kb_id)`：调用方据此落「简历 → 解析任务」映射，
+    后续用 `task.completed` 或 `/v1/tasks/:id` 查询入库状态。
+    """
+    access = (access_token or "").strip()
+    if not access:
+        raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
+    kb = await nexusflow.ensure_personal_kb(access, get_current_user_id())
+    kb_id = str(kb.get("id") or "")
+    if not kb_id:
+        raise nexusflow.unavailable()
+    uploaded = await nexusflow.upload_file(
+        access,
+        kb_id,
+        file_name,
+        raw,
+        metadata={
+            "source_type": "resume",
+            "resume_id": meta.resume_id,
+            "provenance": "self",
+        },
+        content_type=content_type or "application/octet-stream",
+    )
+    return str(uploaded.get("task_id") or ""), kb_id
+
+
 @router.post("", response_model=ResumeMeta, summary="上传简历并抽取正文（PDF / DOCX / TXT）")
 async def upload_resume(
+    request: Request,
     file: Annotated[UploadFile, File(description="简历文件（PDF / DOCX / TXT，体积上限可配置）")],
 ) -> ResumeMeta:
     # 只多读 1 字节用于「是否超限」判断；体积校验的唯一出口在 services.parser。
@@ -82,7 +131,99 @@ async def upload_resume(
         parsed.text,
         mime=file.content_type or "application/octet-stream",
     )
+    if get_settings().nexusflow_enabled:
+        task_id, kb_id = await _index_resume_to_nexusflow(
+            nf_auth.token_from_request(request),
+            file_name,
+            raw,
+            meta,
+            file.content_type or "",
+        )
+        if task_id:
+            repository.save_nf_resume_task(
+                resume_id, get_current_user_id(), task_id, kb_id
+            )
     return meta
+
+
+#: NexusFlow 任务状态（大写状态机）→ 对外闭集；`task.completed` 用小写 succeeded/failed。
+_NF_TASK_STATUS: dict[str, Literal["queued", "processing", "succeeded", "failed"]] = {
+    "pending": "queued",
+    "fetched": "queued",
+    "parsing": "processing",
+    "parsed": "processing",
+    "chunked": "processing",
+    "embedded": "processing",
+    "reindexing": "processing",
+    "indexed": "succeeded",
+    "completed": "succeeded",
+    "succeeded": "succeeded",
+    "failed": "failed",
+    "error": "failed",
+}
+
+
+def _normalized_task_status(raw: str) -> Literal["queued", "processing", "succeeded", "failed"]:
+    return _NF_TASK_STATUS.get(raw.strip().lower(), "processing")
+
+
+@router.get(
+    "/{resume_id}/index-status",
+    response_model=ResumeIndexStatus,
+    summary="简历在 NexusFlow 个人知识库的解析/入库状态（webhook 优先，轮询兜底）",
+)
+async def read_resume_index_status(resume_id: str, request: Request) -> ResumeIndexStatus:
+    mapping = repository.get_nf_resume_task(resume_id)
+    # 映射表不按用户查询，必须显式校验归属，避免枚举他人简历的解析状态。
+    if mapping is not None and str(mapping.get("user_id") or "") != get_current_user_id():
+        raise AppError(NOT_FOUND, "没有找到这份简历，请重新上传后重试", status=404)
+    if mapping is None:
+        # 本地没有这份简历才是 404；有简历但没同步到后厂 → 如实返回 not_synced。
+        if repository.get_document(resume_id) is None:
+            raise AppError(NOT_FOUND, "没有找到这份简历，请重新上传后重试", status=404)
+        return ResumeIndexStatus()
+    task_id = str(mapping.get("task_id") or "")
+    kb_id = str(mapping.get("kb_id") or "")
+    event = repository.get_nf_task_event(task_id)
+    if event is not None:
+        return ResumeIndexStatus(
+            synced=True,
+            task_id=task_id,
+            kb_id=kb_id,
+            status=_normalized_task_status(str(event.get("status") or "")),
+            error=str(event.get("error") or ""),
+            status_source="webhook",
+            updated_at=str(event.get("completed_at") or event.get("received_at") or ""),
+        )
+    settings = get_settings()
+    if settings.nexusflow_enabled:
+        access = nf_auth.token_from_request(request)
+        if access:
+            try:
+                task = await nexusflow.get_task(access, task_id, kb_id=kb_id)
+            except AppError as exc:
+                # 轮询失败不把状态接口打成 5xx：保留「处理中」并回显原因，前端可稍后重试。
+                return ResumeIndexStatus(
+                    synced=True,
+                    task_id=task_id,
+                    kb_id=kb_id,
+                    status="processing",
+                    error=exc.message,
+                    status_source="poll",
+                )
+            raw = str(task.get("status") or "")
+            return ResumeIndexStatus(
+                synced=True,
+                task_id=task_id,
+                kb_id=kb_id,
+                status="queued" if raw == "" else _normalized_task_status(raw),
+                error=str(task.get("error_msg") or ""),
+                status_source="poll",
+                updated_at=str(task.get("completed_at") or task.get("created_at") or ""),
+            )
+    return ResumeIndexStatus(
+        synced=True, task_id=task_id, kb_id=kb_id, status="processing", status_source="none"
+    )
 
 
 # --- 版本对比（r60）-----------------------------------------------------------
@@ -159,6 +300,12 @@ def _image_file_name(files: list[UploadFile]) -> str:
     return f"照片简历（{len(files)} 张）"
 
 
+def _image_text_name(file_name: str) -> str:
+    """个人知识库的上传名：图片不在网关白名单里，统一按识别后的 `.txt` 入库。"""
+    stem = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
+    return f"{stem or 'resume'}.txt"
+
+
 def _image_meta(file_name: str, parsed_chars: int, parsed_sections: int, count: int) -> ResumeMeta:
     return ResumeMeta(
         resume_id=uuid.uuid4().hex,
@@ -176,6 +323,7 @@ def _image_meta(file_name: str, parsed_chars: int, parsed_sections: int, count: 
     summary="上传简历照片 / 截图并抽取正文（1–3 张，JPG / PNG / WebP）",
 )
 async def upload_resume_images(
+    request: Request,
     files: Annotated[list[UploadFile], File(description="简历图片，按顺序拼成一份简历（最多 3 张）")],
 ) -> ResumeMeta:
     """同步版（r41 既有契约，保留不动）：手机接口弱网时长等待仍可能断，新客户端应走 `/images/async`。
@@ -183,10 +331,27 @@ async def upload_resume_images(
     多图共用同一个 `resume_id`；图片字节只在内存里流转，`repository` 只收到抽取正文。
     """
     images, mimes = await _read_images(files)
+    access = nf_auth.token_from_request(request)
+    if get_settings().nexusflow_enabled and access:
+        # 本地会话模式下没有经过 JWT 依赖：显式把令牌放进上下文，视觉抽取才走融合。
+        set_access_token(access)
     parsed = await image_resume.extract_resume_text(images)
     file_name = _image_file_name(files)
     meta = _image_meta(file_name, parsed.chars, parsed.sections, len(images))
     repository.insert_document(meta, parsed.text, mime=mimes[0])
+    # 图片本身不在网关上传白名单里，个人知识库同步的是**识别后的正文**（.txt）。
+    if get_settings().nexusflow_enabled:
+        task_id, kb_id = await _index_resume_to_nexusflow(
+            access,
+            _image_text_name(file_name),
+            parsed.text.encode("utf-8"),
+            meta,
+            "text/plain",
+        )
+        if task_id:
+            repository.save_nf_resume_task(
+                meta.resume_id, get_current_user_id(), task_id, kb_id
+            )
     return meta
 
 
@@ -215,8 +380,9 @@ async def _run_resume_job(
     image_count: int,
     images: list[bytes],
     mime_first: str,
-    client: AIClient,
+    client: AIClient | None,
     user_id: str,
+    access_token: str,
 ) -> None:
     """后台识别：逐页抽取（每页落心跳）→ 入库 → 写终态；任何失败都落中文原因。"""
     set_current_user_id(user_id)
@@ -235,6 +401,23 @@ async def _run_resume_job(
         )
         meta = _image_meta(file_name, parsed.chars, parsed.sections, image_count)
         repository.insert_document(meta, parsed.text, mime=mime_first)
+        # 图片识别结果同步个人知识库（上传识别后的 .txt）。失败只记日志：
+        # 识别正文已落库，索引状态接口会如实显示 not_synced，不让整轮识别白费。
+        if get_settings().nexusflow_enabled and access_token:
+            try:
+                task_id, kb_id = await _index_resume_to_nexusflow(
+                    access_token,
+                    _image_text_name(file_name),
+                    parsed.text.encode("utf-8"),
+                    meta,
+                    "text/plain",
+                )
+                if task_id:
+                    repository.save_nf_resume_task(meta.resume_id, user_id, task_id, kb_id)
+            except AppError as exc:
+                logger.warning(
+                    "resume_job.index_failed job_id=%s code=%s", job_id, exc.code
+                )
         repository.finish_resume_job(job_id, meta.model_dump_json(), user_id=user_id)
         logger.info(
             "resume_job.finish job_id=%s elapsed_ms=%s chars=%s",
@@ -269,12 +452,20 @@ async def _run_resume_job(
     summary="上传简历照片并后台识别（幂等：同一批图片在途时复用同一任务）",
 )
 async def upload_resume_images_async(
+    request: Request,
     files: Annotated[list[UploadFile], File(description="简历图片，按顺序拼成一份简历（最多 3 张）")],
 ) -> ResumeJobStarted:
     images, mimes = await _read_images(files)
-    runtime = get_settings().resolve_vision()
-    if not runtime.ready:
+    settings = get_settings()
+    access = nf_auth.token_from_request(request)
+    # 融合模式下视觉走网关，不再要求本地 AI_VISION_* 配置。
+    fused = bool(settings.nexusflow_enabled and access)
+    if fused:
+        set_access_token(access)
+    runtime = settings.resolve_vision()
+    if not fused and not runtime.ready:
         raise AppError(AI_UNAVAILABLE, runtime.reason, status=503)
+    client = None if fused else AIClient(runtime=runtime)
 
     content_hash = hashlib.sha256(b"".join(images)).hexdigest()
     repository.expire_stale_resume_jobs(_RESUME_JOB_STALE_SECONDS)
@@ -293,8 +484,9 @@ async def upload_resume_images_async(
                     len(images),
                     images,
                     mimes[0],
-                    AIClient(runtime=runtime),
+                    client,
                     get_current_user_id(),
+                    nf_auth.token_from_request(request),
                 )
             )
             _RESUME_PENDING_JOBS.add(task)

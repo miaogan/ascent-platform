@@ -1,6 +1,5 @@
-import { useId, useRef } from 'react'
 import { Button } from './Button'
-import { useModalFocus } from '../../lib/useModalFocus'
+import { Modal } from './Modal'
 
 export interface NoticeModalProps {
   open: boolean
@@ -30,44 +29,22 @@ export function NoticeModal({
   closeLabel = '知道了',
   onClose,
 }: NoticeModalProps) {
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-  const messageId = useId()
-
-  useModalFocus(open, dialogRef, onClose)
-
-  if (!open) return null
-
   return (
-    <div
-      className="sc-modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div
-        ref={dialogRef}
-        className="sc-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-      >
-        <h2 className="sc-modal-title" id={titleId}>
-          {title}
-        </h2>
-        <p className="sc-modal-message" id={messageId}>
-          {message}
-        </p>
-        <div className="sc-modal-actions">
+    <Modal
+      open={open}
+      title={title}
+      message={message}
+      onClose={onClose}
+      actions={
+        <>
           <Button variant="primary" onClick={onPrimary}>
             {primaryLabel}
           </Button>
           <Button variant="ghost" onClick={onClose}>
             {closeLabel}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   )
 }

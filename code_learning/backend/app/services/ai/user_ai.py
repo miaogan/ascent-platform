@@ -21,6 +21,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from app.core import repository
 from app.core.config import DEFAULT_JSON_MODE, JSON_MODES, AiRuntime, get_settings
+from app.core.context import get_access_token
 from app.core.errors import (
     AI_KEY_REQUIRED,
     AI_KEY_STORE_UNAVAILABLE,
@@ -28,6 +29,7 @@ from app.core.errors import (
     VALIDATION_ERROR,
     AppError,
 )
+from app.services.ai import nexusflow_ai
 from app.services.ai.ai import AIClient
 
 KEY_MODE_OWN = "own"
@@ -222,6 +224,9 @@ def runtime_for_user(user: dict[str, Any]) -> AiRuntime:
 
 
 def capability_of(user: dict[str, Any]) -> Capability:
+    # 融合模式下后厂统一持有模型 Key：能力档直接视为 full，本地 Key / 配额不再参与判定。
+    if nexusflow_ai.available():
+        return CAP_FULL
     runtime = runtime_for_user(user)
     if not runtime.ready:
         return CAP_NONE
@@ -266,7 +271,15 @@ def consume_shared_quota(user: dict[str, Any]) -> None:
 
 
 def client_for(user: dict[str, Any], level: Level) -> AIClient:
-    """能力闸门：full 全开；light 只开 light；none 全禁。内置 Key 通过后计入配额。"""
+    """能力闸门：full 全开；light 只开 light；none 全禁。内置 Key 通过后计入配额。
+
+    融合模式（`NEXUSFLOW_ENABLED=true` 且本次请求带 NexusFlow 令牌）优先走后厂：
+    模型 Key、限流与配额统一由 NexusFlow llm-gateway 治理，本地 Key 闸门与
+    每日配额都不再参与 —— 用户不必再为「没配 Key」被挡在功能之外。
+    """
+    fused = nexusflow_ai.client_for_token(get_access_token())
+    if fused is not None:
+        return fused
     runtime = runtime_for_user(user)
     capability = capability_of(user)
     if capability == CAP_NONE or (capability == CAP_LIGHT and level == "heavy"):

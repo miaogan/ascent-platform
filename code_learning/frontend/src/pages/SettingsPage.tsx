@@ -1,6 +1,7 @@
 import { HeroEm, PageHero } from '../components/ui/PageHero'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import type { AiCapability, JsonMode, KeyMode } from '../api/types'
 import { Button } from '../components/ui/Button'
@@ -17,7 +18,7 @@ import {
   providerLabelOf,
   providerOptions,
 } from '../lib/aiProviders'
-import { applyMe, useAuth } from '../state/auth'
+import { applyMe, reloadAuth, useAuth } from '../state/auth'
 import { dismissKeyRequired } from '../state/aiGate'
 
 const PROVIDER_OPTIONS = providerOptions()
@@ -39,6 +40,13 @@ const KEY_MODE_TEXT: Record<KeyMode, string> = {
  */
 export default function SettingsPage() {
   const { me } = useAuth()
+  const location = useLocation()
+  /** 首登强制改密：壳层拦截 `PASSWORD_CHANGE_REQUIRED` 后带着这个标记跳过来。 */
+  const [mustChange, setMustChange] = useState(() =>
+    Boolean(
+      (location.state as { passwordChangeRequired?: boolean } | null)?.passwordChangeRequired,
+    ),
+  )
   // 空配置默认 DeepSeek；已有配置原样保留，并按地址反查它属于哪家（认不出就是自定义）。
   const [seed] = useState(() =>
     initialProviderValues(me?.ai_base_url ?? '', me?.ai_model ?? ''),
@@ -163,6 +171,11 @@ export default function SettingsPage() {
       setOldPassword('')
       setNewPassword('')
       setPwdNotice('密码已更新，下次登录使用新密码')
+      if (mustChange) {
+        // 强制改密完成：统一身份的旧 Cookie 已被服务端清掉，回读一次会话自然落到登录页。
+        setMustChange(false)
+        void reloadAuth()
+      }
     } catch (err) {
       setPwdError(err instanceof ApiError ? err.message : '修改失败，请稍后重试')
     } finally {
@@ -183,7 +196,33 @@ export default function SettingsPage() {
         }
       />
 
+      {mustChange ? (
+        <p className="sc-settings-banner" role="alert">
+          当前使用的是初始密码：请先在下方「修改密码」中设置新密码，完成前其他功能暂不可用。
+        </p>
+      ) : null}
+
       <div className="sc-settings-grid">
+        {me.nexusflow_enabled ? (
+          <Card>
+            <h2 className="sc-settings-title">AI 由 NexusFlow 统一提供</h2>
+            <dl className="sc-kv">
+              <dt>AI 能力</dt>
+              <dd>{CAPABILITY_TEXT[me.ai_capability]}</dd>
+              <dt>模型服务</dt>
+              <dd>平台统一配置</dd>
+              <dt>用量与调用记录</dt>
+              <dd>由平台用量看板统计</dd>
+            </dl>
+            <p className="sc-settings-hint">
+              融合部署下模型配置、用量统计与调用记录都由 NexusFlow 平台统一管理，
+              本页不再保存个人 Key 或模型地址。如需调整模型、额度或查看明细，请联系平台管理员。
+            </p>
+          </Card>
+        ) : null}
+
+        {me.nexusflow_enabled ? null : (
+          <>
         <Card>
           <h2 className="sc-settings-title">当前状态</h2>
           <dl className="sc-kv">
@@ -315,6 +354,8 @@ export default function SettingsPage() {
             </div>
           </form>
         </Card>
+          </>
+        )}
 
         <Card>
           <h2 className="sc-settings-title">修改密码</h2>

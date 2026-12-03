@@ -8,9 +8,11 @@
 
 import { HeroEm, PageHero } from '../components/ui/PageHero'
 import { Link } from 'react-router-dom'
+import { useState } from 'react'
 
 import { api } from '../api/client'
-import type { LeapArchive, LeapExpressionItem } from '../api/types'
+import type { LeapArchive, LeapDiagnosis, LeapExpressionItem } from '../api/types'
+import { Button } from '../components/ui/Button'
 import { RoleFitCard } from '../components/report/RoleFitCard'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -67,7 +69,19 @@ function ExpressionRow({ item }: { item: LeapExpressionItem }) {
   )
 }
 
-function LeapBody({ archive }: { archive: LeapArchive }) {
+function LeapBody({
+  archive,
+  diagnosis,
+  diagnosisLoading,
+  diagnosisError,
+  onDiagnose,
+}: {
+  archive: LeapArchive
+  diagnosis: LeapDiagnosis | null
+  diagnosisLoading: boolean
+  diagnosisError: string
+  onDiagnose: () => void
+}) {
   if (isLeapEmpty(archive)) {
     return (
       <EmptyState
@@ -190,6 +204,37 @@ function LeapBody({ archive }: { archive: LeapArchive }) {
           </Card>
         )}
       </section>
+
+      <section className="sc-leap-block">
+        <SectionHead
+          index="04"
+          title="跃迁诊断"
+          note="把这份档案交给后厂诊断工作流生成行动建议；工作流未配置时只显示提示，不影响上面三块事实。"
+        />
+        <Card className="sc-coach-block">
+          {diagnosis?.text ? (
+            <pre className="sc-leap-diagnosis">{diagnosis.text}</pre>
+          ) : diagnosis?.notice ? (
+            <p className="sc-coach-note">{diagnosis.notice}</p>
+          ) : (
+            <p className="sc-coach-note">
+              诊断只依据站内档案，不虚构经历；每次运行都会把当前档案交给工作流重新分析。
+            </p>
+          )}
+          {diagnosisError ? <p className="sc-coach-note">{diagnosisError}</p> : null}
+          <div className="sc-btn-row">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={diagnosisLoading}
+              onClick={onDiagnose}
+            >
+              {diagnosis?.text ? '重新生成诊断' : '生成跃迁诊断'}
+            </Button>
+          </div>
+        </Card>
+      </section>
     </div>
   )
 }
@@ -197,6 +242,22 @@ function LeapBody({ archive }: { archive: LeapArchive }) {
 export default function LeapPage() {
   const dataAsync = useAsync<LeapArchive>((signal) => api.leapArchive(signal), [])
   const archive = dataAsync.data
+  const [diagnosis, setDiagnosis] = useState<LeapDiagnosis | null>(null)
+  const [diagnosisLoading, setDiagnosisLoading] = useState(false)
+  const [diagnosisError, setDiagnosisError] = useState('')
+
+  const runDiagnose = async (): Promise<void> => {
+    setDiagnosisLoading(true)
+    setDiagnosisError('')
+    try {
+      setDiagnosis(await api.leapDiagnose())
+    } catch (error) {
+      const message = (error as { message?: string }).message
+      setDiagnosisError(message ?? '跃迁诊断失败，请稍后重试')
+    } finally {
+      setDiagnosisLoading(false)
+    }
+  }
 
   return (
     <div className="sc-leap">
@@ -222,7 +283,15 @@ export default function LeapPage() {
           onRetry={dataAsync.reload}
         />
       ) : null}
-      {archive ? <LeapBody archive={archive} /> : null}
+      {archive ? (
+        <LeapBody
+          archive={archive}
+          diagnosis={diagnosis}
+          diagnosisLoading={diagnosisLoading}
+          diagnosisError={diagnosisError}
+          onDiagnose={() => void runDiagnose()}
+        />
+      ) : null}
     </div>
   )
 }

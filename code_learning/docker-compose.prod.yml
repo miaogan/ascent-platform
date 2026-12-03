@@ -23,6 +23,8 @@ services:
       # r98：`DATABASE_URL` / `REDIS_URL` 已由基础文件的 environment 拼好（服务名 postgres / redis），
       # 这里不再覆盖——覆盖会丢掉基础文件里的 `${POSTGRES_PASSWORD}` 变量展开。
       - APP_ENV=production
+      # epic/blend 融合开关同样只读 backend/.env；默认 NEXUSFLOW_ENABLED=false 时
+      # 生产启动校验与现状完全一致（多一条 nexusflow_blockers，但关闭时恒为空）。
     logging:
       driver: json-file
       options:

@@ -1,0 +1,126 @@
+{
+  "skills": [
+    {
+      "name": "RAG 全链路（解析 / 分块 / 向量化 / 检索 / 重排）",
+      "source_quote": "AI 工程：熟悉 RAG 全链路（文档解析 / 分块 / 向量化 / 检索 / 重排），熟练使用 LangChain、LangGraph 进行 Agent 编排，有 Milvus 向量库、LightRAG 知识图谱、Llama-Index、MinerU 的生产落地经验。"
+    },
+    {
+      "name": "LangChain / LangGraph Agent 编排",
+      "source_quote": "熟练使用 LangChain、LangGraph 进行 Agent 编排"
+    },
+    {
+      "name": "Milvus / LightRAG / Llama-Index / MinerU 生产落地",
+      "source_quote": "有 Milvus 向量库、LightRAG 知识图谱、Llama-Index、MinerU 的生产落地经验。"
+    },
+    {
+      "name": "Java / Spring Cloud 微服务",
+      "source_quote": "Java 后端：熟练使用 SpringBoot、Spring Cloud（Netflix）、MyBatis 进行微服务开发，了解 Kotlin"
+    },
+    {
+      "name": "Python / Django / Flask / Celery",
+      "source_quote": "Python 后端：熟练使用 Django / DRF、Flask 构建 RESTful API，熟练使用 Celery 做异步与分布式任务"
+    },
+    {
+      "name": "MySQL / PostgreSQL / MongoDB / Redis",
+      "source_quote": "数据库与中间件：熟练使用 MySQL、PostgreSQL、MongoDB、Redis，理解事务、索引优化与缓存策略"
+    },
+    {
+      "name": "Docker / Nginx 与生产运维",
+      "source_quote": "运维与容器化：熟练使用 Docker 与 Docker Compose 部署服务，有 Nginx 配置、大规模数据迁移、生产环境故障恢复与跨服务器迁移的一线经验。"
+    },
+    {
+      "name": "Kafka / RabbitMQ 消息队列",
+      "source_quote": "熟悉 Kafka、RabbitMQ 消息队列。"
+    },
+    {
+      "name": "React / TypeScript（个人全栈项目）",
+      "source_quote": "技术栈：React 18 + TypeScript（strict）+ Vite、FastAPI、PostgreSQL、Redis、Docker Compose、GitHub Actions、腾讯云。"
+    }
+  ],
+  "tech_stack": [
+    "Java",
+    "Spring Boot",
+    "Spring Cloud",
+    "Kotlin",
+    "Python",
+    "Django",
+    "Flask",
+    "Celery",
+    "LangChain",
+    "LangGraph",
+    "DeepAgents",
+    "Llama-Index",
+    "MinerU",
+    "LightRAG",
+    "Milvus",
+    "MySQL",
+    "PostgreSQL",
+    "MongoDB",
+    "Redis",
+    "Kafka",
+    "RabbitMQ",
+    "Docker",
+    "Nginx",
+    "React",
+    "TypeScript",
+    "FastAPI"
+  ],
+  "years_experience": 3.0,
+  "projects": [
+    {
+      "name": "AI 能力中台 — RAG 服务与 Agent 编排平台",
+      "role": null,
+      "period": "2025.09 - 至今",
+      "bullets": [
+        "向量化任务分布式改造：将原有容器级的向量化任务重构为基于 Celery 的自动分布式任务链与任务组，向量化吞吐大幅提升，彻底消除了大文件向量化期间对平台其他接口的稳定性影响。",
+        "检索链路优化：接入 MinerU 与 Llama-Index，针对文件解析与分词策略做专项调优，检索召回率从 77% 提升至 92%。",
+        "Agent 能力落地：基于开源框架 DeepAgents 与代码沙箱快速搭建在线执行环境 Demo，为后续生产级产品上线抢占先机。",
+        "知识图谱建设：使用 LightRAG 完成知识图谱搭建，并向多个业务平台输出可用的图谱检索功能。"
+      ],
+      "source_quote": "AI 能力中台 — RAG 服务与 Agent 编排平台 ｜ 2025.09 - 至今"
+    },
+    {
+      "name": "故障单 AI 助手",
+      "role": null,
+      "period": "2026.08 - 至今",
+      "bullets": [
+        "从零完成项目搭建：包括技术选型、架构设计、核心链路开发与上线。",
+        "通过持续收集业务数据驱动助手自我迭代，将错误率从初期水平降至 0.1%，并以数据驱动的持续迭代保持线上稳定运行。"
+      ],
+      "source_quote": "故障单 AI 助手 ｜ 2026.08 - 至今"
+    },
+    {
+      "name": "PCB 在线设计平台",
+      "role": null,
+      "period": "2025.02 - 至今",
+      "bullets": [
+        "独立完成 QC 流程模块开发，以及数据导出接口、用量看板接口的开发与上线。",
+        "承担平台算法功能维护与全平台运维；主导处理黑天鹅故障事件，从零完成正式环境的快速恢复，将业务中断影响降到最低。"
+      ],
+      "source_quote": "PCB 在线设计平台 ｜ 2025.02 - 至今"
+    },
+    {
+      "name": "影像数据平台",
+      "role": null,
+      "period": "2024.07 - 2025.05",
+      "bullets": [
+        "主导 400TB+ 存量影像数据的迁移方案设计与执行，并完成跨业务数据同步。",
+        "完成平台容器化改造：由宿主机部署迁移至 Docker 部署，独立完成 3 次跨服务器迁移与 Nginx 配置调整，保障平台在迁移期间服务连续。"
+      ],
+      "source_quote": "影像数据平台 ｜ 2024.07 - 2025.05"
+    },
+    {
+      "name": "AI 技能提升平台（个人全栈项目）",
+      "role": "全栈开发",
+      "period": "2026.10 - 至今",
+      "bullets": [
+        "生产级部署：独立完成 4 容器架构（FastAPI / Nginx / PostgreSQL / Redis）的生产环境部署与 443 HTTPS 入口，Let's Encrypt 证书自动续期，上线至今持续稳定运行。",
+        "CI/CD 工程化：push 即触发 GitHub Actions 前后端双门禁（typecheck / lint / test / build + pytest / ruff），受限 deploy key 自动部署；master 保护分支 + 语义化版本 tag + release 分支 PR 的完整发版流程。",
+        "AI 集成与异步治理：集成 DeepSeek 实现简历解析、画像生成与模拟面试；针对长耗时 AI 调用自建异步任务框架（超时治理、失败可见性、断线重连、幂等去重）。",
+        "质量内建：后端 30+ 测试文件（pytest + ruff 门禁），前端 vitest + TypeScript strict，全量门禁通过方可合并发版。"
+      ],
+      "source_quote": "AI 技能提升平台（个人全栈项目）｜ 2026.10 - 至今"
+    }
+  ],
+  "target_role": "AI 工程师"
+}

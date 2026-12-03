@@ -278,7 +278,7 @@ def test_generated_bank_has_no_ai_placeholder(bank_rows: list[dict[str, Any]]) -
 #: r123 追加 `kb-expand`（16 号素材，八方向均衡的知识量扩充 100 道）。
 #: r124 追加 `ai-mastery`（17 号素材，AI 精通深化 50 道）与 `fullstack-adv`
 #: （18 号素材，熟练后端 + 熟悉前端进阶 70 道）。
-R12_SOURCES = ("tiji", "local100", "iq380", "fe-interview", "ai-eng", "mw", "sql", "algo", "devprac", "ai-adv", "ai-sys", "acp-eng", "sys-arch", "acp-official", "acp-ext", "kb-expand", "ai-mastery", "fullstack-adv", "multimodal", "retrieval")
+R12_SOURCES = ("tiji", "local100", "iq380", "fe-interview", "ai-eng", "mw", "sql", "algo", "devprac", "ai-adv", "ai-sys", "acp-eng", "sys-arch", "acp-official", "acp-ext", "kb-expand", "ai-mastery", "fullstack-adv", "multimodal", "retrieval", "code")
 #: 每来源条数：`seed` 是存量 260 行（种子不写 `source`，读侧缺省 `'seed'`）。
 R12_SOURCE_COUNTS = {
     "seed": 260,
@@ -302,10 +302,12 @@ R12_SOURCE_COUNTS = {
     "fullstack-adv": 70,
     "multimodal": 40,
     "retrieval": 40,
+    #: 21 号素材：NexusFlow 沙箱判分的代码题（Python / Node / 测试用例）。
+    "code": 9,
 }
-#: 合并后总量（= 存量 260 + 已登记素材 1374；含 r107 的 32+18、r123 的 100、r124 的 50+70、
-#: r141 的 40 与 r143 的 40）。
-R12_TOTAL = 1634
+#: 合并后总量（= 存量 260 + 已登记素材 1383；含 r107 的 32+18、r123 的 100、r124 的 50+70、
+#: r141 的 40、r143 的 40 与 21 号素材的 9 道代码题）。
+R12_TOTAL = 1643
 
 
 def test_r12_source_enum_and_per_source_counts(bank_rows: list[dict[str, Any]]) -> None:
@@ -321,14 +323,14 @@ def test_r12_source_enum_and_per_source_counts(bank_rows: list[dict[str, Any]]) 
             )
 
 
-def test_r12_total_after_merge_is_1634(bank_rows: list[dict[str, Any]]) -> None:
-    """合并后总量恰 1634（260 存量 + 1374 素材题），且素材题全是客观题。"""
+def test_r12_total_after_merge_matches_inventory(bank_rows: list[dict[str, Any]]) -> None:
+    """合并后总量恰等于登记库存（260 存量 + 1377 素材题），素材题都是客观题或代码题。"""
     assert len(bank_rows) == R12_TOTAL, f"题库总量 {len(bank_rows)} ≠ {R12_TOTAL}"
     merged = [row for row in bank_rows if str(row.get("source") or "") in R12_SOURCES]
     assert len(merged) == R12_TOTAL - R12_SOURCE_COUNTS["seed"]
-    assert all(str(row["kind"]) in rules.OBJECTIVE_KINDS for row in merged), (
-        "本批素材全为客观题，出现 text 说明归一化越界放行了"
-    )
+    assert all(
+        str(row["kind"]) in (*rules.OBJECTIVE_KINDS, rules.CODE_KIND) for row in merged
+    ), "素材题只允许客观题与代码题，出现 text 说明归一化越界放行了"
     assert len(_new_rows(bank_rows)) == len(NEW_ID_LANGUAGE) * LANGUAGE_QUOTA, (
         "r11 的 180 道语言题不得被合并逻辑吞掉（id 前缀判定口径不变）"
     )

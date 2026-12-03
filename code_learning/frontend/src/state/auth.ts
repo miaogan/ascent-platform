@@ -73,6 +73,19 @@ export async function login(email: string, password: string): Promise<void> {
   emit({ status: 'authed', me })
 }
 
+/**
+ * 改密后回读一次 `/api/me`：统一身份的旧令牌因 `pwd_v` 变化已失效（Cookie 也被清掉），
+ * 这里会自然落到登录页；本地会话不受影响，仍保持登录。
+ */
+export async function reloadAuth(): Promise<void> {
+  try {
+    const me = await api.me()
+    emit({ status: 'authed', me })
+  } catch {
+    emit({ status: 'anonymous', me: null })
+  }
+}
+
 export async function logout(): Promise<void> {
   try {
     await api.logout()

@@ -102,7 +102,11 @@ EXAM_EXCLUDED_KINDS: tuple[str, ...] = ()
 QUESTION_KINDS: tuple[str, ...] = tuple(get_args(ExamKind))
 #: 简答题 kind（不计分、不写熟练度事件）：闭集里不属于客观题的那一档。
 #: 别处引用本常量，不要就地写 `"text"`（闭集改档时字面量副本会静默失效，见 QA D-4）。
-TEXT_KIND: str = next(kind for kind in QUESTION_KINDS if kind not in OBJECTIVE_KINDS)
+TEXT_KIND: str = "text"
+#: 代码题 kind：题库只存题目与测试用例，判分在 NexusFlow 沙箱里逐条运行（不存固定答案）。
+CODE_KIND: str = "code"
+#: 练习池可判分闭集：客观题 + 代码题（简答题没有唯一答案，仍不进练习）。
+PRACTICE_KINDS: tuple[str, ...] = (*OBJECTIVE_KINDS, CODE_KIND)
 #: 必备度最高档（`ESSENTIALITIES` 首档）：组卷 L2 只回这一档，L3 才放开其余档。
 MUST_KNOW: str = ESSENTIALITIES[0]
 
@@ -165,6 +169,16 @@ def is_challenge_kind(kind: str) -> bool:
 def is_objective_kind(kind: str) -> bool:
     """笔试客观题判定（闭集 `OBJECTIVE_KINDS`，r11 起含 `judge`）：`text` 不判分、不写熟练度事件。"""
     return kind in OBJECTIVE_KINDS
+
+
+def is_code_kind(kind: str) -> bool:
+    """代码题判定：判分走 NexusFlow 沙箱（不参加客观题集合相等判分）。"""
+    return kind == CODE_KIND
+
+
+def is_practice_kind(kind: str) -> bool:
+    """练习池可判分闭集：客观题 + 代码题（`text` 恒不进练习）。"""
+    return kind in PRACTICE_KINDS
 
 
 def is_exam_objective_kind(kind: str) -> bool:

@@ -14,13 +14,13 @@ from contextlib import asynccontextmanager, suppress
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core import db, redis_cache, repository
+from app.core import db, metrics, redis_cache, repository
 from app.core.config import Settings, get_settings
 from app.core.db import close_pool, init_db
 from app.core.errors import (
@@ -42,6 +42,7 @@ from app.core.observability import (
     reset_request_id,
     set_request_id,
 )
+from app.core.tracing import setup_tracing
 from app.routers import (
     activity,
     auth,
@@ -63,9 +64,11 @@ from app.routers import (
     rag,
     report,
     resume,
+    sandbox,
     search,
     taifu,
     timeline,
+    webhooks,
 )
 from app.schemas import HealthResponse
 from app.services import radar as radar_service, rate_limit
@@ -116,6 +119,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     blockers = settings.production_blockers()
     if blockers:
         raise RuntimeError("生产环境配置不安全，已拒绝启动：" + "；".join(blockers))
+    # 融合开关显式开启时才校验 NexusFlow 连接配置；默认关闭时该方法恒返回空，
+    # 单机与 CI 的启动路径完全不受影响。
+    nexusflow_blockers = settings.nexusflow_blockers()
+    if nexusflow_blockers:
+        raise RuntimeError("NexusFlow 融合配置不完整，已拒绝启动：" + "；".join(nexusflow_blockers))
     for warning in settings.production_warnings():
         logging.getLogger(__name__).warning("production.config_warning=%s", warning)
     # 主动放宽的安全策略必须留在启动日志里（与 `[数据层]` / `[缓存层]` 同一口径）：
@@ -312,6 +320,8 @@ def _db_label() -> tuple[str, str]:
     """数据层这一项的 `(key, 中文说明)`；异常由调用方降级，不在内层兜。"""
     backend = db.active_backend()
     if backend == "postgresql":
+        if not db.replica_enabled():
+            return "postgresql", "PostgreSQL 权威主库（未启用 SQLite 副本）"
         replica = bool(db.runtime_state()["replica_ready"])
         replica_label = "SQLite 完整副本就绪" if replica else "副本未就绪"
         return "postgresql", f"PostgreSQL 权威主库（{replica_label}）"
@@ -398,7 +408,8 @@ async def _recover_database(ready: asyncio.Event | None = None) -> None:
             if (
                 db.active_backend() != "postgresql"
                 or runtime["mode"] != "online"
-                or not runtime["replica_ready"]
+                # 副本关闭时 PG 在线即健康，不必等一个永远不会出现的副本。
+                or (db.replica_enabled() and not runtime["replica_ready"])
             ):
                 # 先分清「缺的是什么」，再决定 `/health` 说什么 —— 这两件事的严重程度不同：
                 #   · 主库还在、只是兜底副本没建 / 过期：业务一条都没受影响，只该体现在
@@ -482,19 +493,29 @@ async def _recover_database(ready: asyncio.Event | None = None) -> None:
                 # 运行中 PG 故障：只能按**已存在的副本**接管。绝不在这里新建单机库 ——
                 # 启动时 `db.bootstrap()` 已经做过一次决策，那时没有 PG 就已经选了单机；
                 # 运行中再建一个新单机库，等于把正在服务的 PG 数据换成另一份，必然分叉。
-                try:
-                    if db.active_backend() != "sqlite" or not db.is_standalone():
-                        await asyncio.to_thread(db.activate_sqlite)
+                if not db.replica_enabled():
+                    # 副本关闭：没有可接管的本地库，只能如实报降级并持续重试 PG。
                     _DB_STATE.update(
-                        state="degraded", initialized=True,
-                        checked_at=time.monotonic(), probe_state="up",
+                        state="degraded", initialized=False, probe_state="degraded",
+                        checked_at=time.monotonic(),
                     )
-                    db_logger.warning("db.sqlite_fallback.ready error=%s", reason)
-                except Exception as fallback_exc:  # noqa: BLE001 - 无完整副本时明确拒绝业务写
-                    _DB_STATE.update(state="degraded", initialized=False, probe_state="degraded")
-                    db_logger.warning(
-                        "db.sqlite_fallback.unavailable error=%s", _exc_brief(fallback_exc)
-                    )
+                    db_logger.warning("db.postgres.unavailable replica_disabled error=%s", reason)
+                else:
+                    try:
+                        if db.active_backend() != "sqlite" or not db.is_standalone():
+                            await asyncio.to_thread(db.activate_sqlite)
+                        _DB_STATE.update(
+                            state="degraded", initialized=True,
+                            checked_at=time.monotonic(), probe_state="up",
+                        )
+                        db_logger.warning("db.sqlite_fallback.ready error=%s", reason)
+                    except Exception as fallback_exc:  # noqa: BLE001 - 无完整副本时明确拒绝业务写
+                        _DB_STATE.update(
+                            state="degraded", initialized=False, probe_state="degraded"
+                        )
+                        db_logger.warning(
+                            "db.sqlite_fallback.unavailable error=%s", _exc_brief(fallback_exc)
+                        )
             if ready is not None:
                 ready.set()
             now = time.monotonic()
@@ -636,7 +657,8 @@ def _embedder_probe_state() -> str:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
+    setup_tracing(settings)
     app = FastAPI(
         title="逃跑计划 API",
         version=APP_VERSION,
@@ -648,6 +670,23 @@ def create_app() -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
         lifespan=lifespan,
     )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics_endpoint() -> Response:
+        """Prometheus 抓取入口：只含聚合计数，不含业务数据。"""
+        body, content_type = metrics.render()
+        return Response(content=body, media_type=content_type)
+
+    if settings.otel_enabled:
+        try:
+            from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+            FastAPIInstrumentor.instrument_app(
+                app, excluded_urls="/health,/metrics"
+            )
+        except ImportError:
+            logging.getLogger("app.otel").warning("otel.fastapi_instrument_missing")
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -686,7 +725,7 @@ def create_app() -> FastAPI:
         `X-Request-Id` 并进访问日志。`/health` 与 CORS 预检完全放行：前者是探活（熔断期间
         也必须能探，否则容器会被误判不健康而重启）；后者由浏览器高频发起且不触达业务。
         """
-        if request.method == "OPTIONS" or request.url.path == "/health":
+        if request.method == "OPTIONS" or request.url.path in ("/health", "/metrics"):
             return await call_next(request)
         cfg = get_settings()
         if cfg.rate_limit_enabled:
@@ -724,12 +763,30 @@ def create_app() -> FastAPI:
         try:
             response = await call_next(request)
             elapsed_ms = int((time.perf_counter() - started) * 1000)
-            _log_access(
-                request.method, request.url.path, response.status_code, elapsed_ms, request_id
-            )
+            # 探活与 Prometheus 抓取不打访问日志，避免 Loki 被高频噪声淹没。
+            if request.url.path not in ("/health", "/metrics"):
+                _log_access(
+                    request.method, request.url.path, response.status_code, elapsed_ms, request_id
+                )
         finally:
             reset_request_id(token)
         response.headers[REQUEST_ID_HEADER] = request_id
+        return response
+
+    @app.middleware("http")
+    async def observe_metrics(request: Request, call_next):
+        """记录 HTTP 请求计数与耗时；route 用注册模板避免路径参数造成高基数。"""
+        if request.url.path == "/metrics":
+            return await call_next(request)
+        started = time.perf_counter()
+        response = await call_next(request)
+        route = getattr(request.scope.get("route"), "path", "") or "unmatched"
+        metrics.HTTP_REQUESTS.labels(
+            request.method, route, str(response.status_code)
+        ).inc()
+        metrics.HTTP_DURATION.labels(request.method, route).observe(
+            time.perf_counter() - started
+        )
         return response
 
     @app.exception_handler(AppError)
@@ -855,6 +912,7 @@ def create_app() -> FastAPI:
     app.include_router(learn.router)
     # r108：跃迁档案看板（岗位差距 / 工程证据 / 面试表达，只读聚合零 AI）。
     app.include_router(leap.router)
+    app.include_router(sandbox.router)
     # r110：JD 岗位对位（零 AI 关键词证据 / 缺口清单 / 召对预设，登录态按账号隔离）。
     app.include_router(jd.router)
     # r65：AI 学习教练（检索增强 + 引用白名单校验，材料由前端组装后随请求上传）。
@@ -866,6 +924,7 @@ def create_app() -> FastAPI:
     app.include_router(rag.router)
     app.include_router(evidence.router)
     app.include_router(jobs.router)
+    app.include_router(webhooks.router)
 
     @app.get("/health", response_model=HealthResponse, tags=["ops"], summary="探活（AC-8）")
     def health() -> HealthResponse:
@@ -888,9 +947,10 @@ def create_app() -> FastAPI:
             redis_status=redis_state,
             # ready / stale / na：stale 表示主库在服务、但副本坏了或需要重建（失去兜底）；
             # na 表示**没有副本这个概念** —— 单机模式下 SQLite 就是权威库本身，
-            # 报 ready 会假装有兜底、报 stale 会假装兜底坏了，两者都是误导。
+            # 或融合部署显式关闭了副本（DB_REPLICA_ENABLED=false），两种都不该报 ready/stale。
             db_replica=(
-                "na" if runtime_db["standalone"]
+                "na"
+                if runtime_db["standalone"] or not runtime_db["replica_enabled"]
                 else ("ready" if runtime_db["replica_ready"] else "stale")
             ),
             # r105：本地 embedder 探活（哈希档恒为 na；远程档 60s 缓存探活一次）。

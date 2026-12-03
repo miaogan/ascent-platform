@@ -42,7 +42,7 @@ from uuid import uuid4
 
 from app.core import repository
 from app.core.config import get_settings
-from app.core.errors import NOT_FOUND, VALIDATION_ERROR, AppError
+from app.core.errors import NEXUSFLOW_UNAVAILABLE, NOT_FOUND, VALIDATION_ERROR, AppError
 from app.schemas import (
     ExamKind,
     ExamOption,
@@ -51,6 +51,7 @@ from app.schemas import (
     ExamRun,
     PerQuestionResult,
 )
+from app.services import sandbox_judge
 from app.services.assessment import exam_selector, proficiency, question_bank
 from app.services.report import rules, timeline
 
@@ -83,7 +84,8 @@ def create_run(
     proficient = proficiency.proficient_ids(now=now)
     recent = repository.list_recent_exam_question_ids(settings.recent_paper_exclude)
     paper = exam_selector.select_paper(
-        question_bank.exam_pool(),
+        # 单机模式没有沙箱：卷面不放代码题，避免出得了卷却判不了分。
+        question_bank.exam_pool(include_code=settings.nexusflow_enabled),
         profile,
         proficient=proficient,
         recent=recent,
@@ -124,18 +126,25 @@ def create_run(
 
 
 def _public(question: dict[str, Any]) -> ExamQuestion:
-    """响应题面：**绝不带 answer / difficulty**（题智隔离，AC-4）。"""
+    """响应题面：**绝不带 answer / difficulty / 全部用例**（题智隔离，AC-4）。"""
     options = [
         ExamOption(key=str(item.get("key") or ""), text=str(item.get("text") or ""))
         for item in question.get("options") or []
         if isinstance(item, dict)
     ]
+    sample = next(
+        (case for case in question.get("code_cases") or [] if isinstance(case, dict)), {}
+    )
     return ExamQuestion(
         id=str(question.get("id") or ""),
         kind=cast(ExamKind, str(question.get("kind") or "")),
         direction=str(question.get("direction") or ""),
         prompt=str(question.get("prompt") or ""),
         options=options,
+        runtime=str(question.get("runtime") or "python"),
+        code_template=str(question.get("code_template") or ""),
+        sample_input_json=str(sample.get("input_json") or ""),
+        sample_expected_stdout=str(sample.get("expected_stdout") or ""),
     )
 
 
@@ -230,11 +239,35 @@ def _attempt_rows(
     return rows
 
 
-def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
-    """提交判分：服务端算 `elapsed_s`、回写逐题结果、重复提交 400、写客观题作答事件。
+def has_code_question(run_id: str) -> bool:
+    """本卷是否含代码题（提交路由据此决定要不要拿沙箱令牌，单机卷不碰 NexusFlow）。
 
-    判分块与 r5 逐字一致（零 AI、确定性、10s 预算）。事件写入严格排在
-    `save_run()` 之后：卷面先落成 `completed`，再单事务落事件，异常不存在半条记录。
+    卷不存在 / 非笔试卷 / 已提交一律返回 `False`，让 `submit_run` 自己给出 404 / 400。
+    """
+    run = repository.get_run(run_id)
+    if run is None or str(run.get("kind") or "") != EXAM_KIND:
+        return False
+    if str(run.get("status") or "") == repository.RUN_COMPLETED:
+        return False
+    payload = run.get("payload") or {}
+    questions = payload.get("questions") if isinstance(payload, dict) else None
+    if not isinstance(questions, list):
+        return False
+    return any(
+        rules.is_code_kind(str(question.get("kind") or ""))
+        for question in questions
+        if isinstance(question, dict)
+    )
+
+
+async def submit_run(
+    run_id: str, answers: dict[str, list[str] | str], *, access_token: str = ""
+) -> ExamResult:
+    """提交判分：服务端算 `elapsed_s`、回写逐题结果、重复提交 400、写客观题 / 代码题作答事件。
+
+    客观题判分与 r5 逐字一致（确定性、本地）。代码题在 NexusFlow 沙箱里按题库用例逐条运行，
+    全部通过才算答对；`access_token` 由路由在卷内含代码题时提供（单机卷不解析令牌）。
+    事件写入严格排在 `save_run()` 之后：卷面先落成 `completed`，再单事务落事件。
     """
     run = repository.get_run(run_id)
     if run is None or str(run.get("kind") or "") != EXAM_KIND:
@@ -259,6 +292,9 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
     per_question: list[PerQuestionResult] = []
     correct_count = 0
     objective_total = 0
+    code_total = 0
+    code_passed = 0
+    code_submissions: list[dict[str, Any]] = []
     for question in questions:
         qid = str(question.get("id") or "")
         if not qid:
@@ -266,7 +302,64 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
         raw = answers.get(qid) if isinstance(answers, dict) else None
         if qid in answers:
             echoed[qid] = _echo_answer(raw)
-        if not rules.is_objective_kind(str(question.get("kind") or "")):
+        kind = str(question.get("kind") or "")
+        if rules.is_code_kind(kind):
+            cases = [
+                case for case in question.get("code_cases") or [] if isinstance(case, dict)
+            ]
+            code = raw.strip() if isinstance(raw, str) else ""
+            if code and cases and not access_token:
+                raise AppError(
+                    NEXUSFLOW_UNAVAILABLE,
+                    "本卷含代码题，但当前没有可用的代码沙箱令牌，请检查融合配置后重试",
+                    status=503,
+                    retryable=True,
+                )
+            passed = 0
+            total_cases = len(cases)
+            case_results: list[dict[str, Any]] = []
+            if code and cases:
+                judged = await sandbox_judge.judge(
+                    access_token,
+                    runtime=str(question.get("runtime") or "python"),
+                    code=code,
+                    cases=cases,
+                    timeout_s=10,
+                )
+                passed = int(judged["passed"])
+                total_cases = int(judged["total"])
+                case_results = [
+                    case for case in judged.get("cases") or [] if isinstance(case, dict)
+                ]
+            correct = bool(total_cases) and passed == total_cases
+            code_total += 1
+            code_passed += 1 if correct else 0
+            if code:
+                code_submissions.append(
+                    {
+                        "id": uuid4().hex,
+                        "question_id": qid,
+                        "run_id": run_id,
+                        "source": EXAM_KIND,
+                        "runtime": str(question.get("runtime") or "python"),
+                        "code": code,
+                        "passed": passed,
+                        "total": total_cases,
+                        "correct": correct,
+                        "created_at": submitted_at.isoformat(),
+                    }
+                )
+            per_question.append(
+                PerQuestionResult(
+                    question_id=qid,
+                    correct=correct,
+                    your_answer=_echo_answer(raw),
+                    correct_answer=None,
+                    cases=case_results,
+                )
+            )
+            continue
+        if not rules.is_objective_kind(kind):
             continue  # 简答题不计分、不进 per_question（前端只展示客观题对错）
         objective_total += 1
         correct = grade_objective(question, raw)
@@ -280,7 +373,8 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
             )
         )
 
-    total = round(correct_count / objective_total * 100, 1) if objective_total else 0.0
+    scored_total = objective_total + code_total
+    total = round((correct_count + code_passed) / scored_total * 100, 1) if scored_total else 0.0
 
     payload.update(
         {
@@ -289,6 +383,8 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
             "per_question": [item.model_dump() for item in per_question],
             "correct_count": correct_count,
             "objective_total": objective_total,
+            "code_total": code_total,
+            "code_passed": code_passed,
             "total": total,
             "elapsed_s": elapsed_s,
         }
@@ -297,6 +393,7 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
     attempt_rows = _attempt_rows(run_id, per_question, submitted_at)
     repository.save_run(run_id, payload, repository.RUN_COMPLETED)
     repository.insert_attempts(attempt_rows)
+    repository.insert_code_submissions(code_submissions)
     # 时间线是旁路：写失败自行返回 None，绝不打断提交判分（r3 AC-1/AC-3）。
     timeline.record_run_event(
         {"id": run_id, "kind": EXAM_KIND, "payload": payload, "status": repository.RUN_COMPLETED}
@@ -306,6 +403,8 @@ def submit_run(run_id: str, answers: dict[str, list[str] | str]) -> ExamResult:
         total=total,
         correct_count=correct_count,
         objective_total=objective_total,
+        code_total=code_total,
+        code_passed=code_passed,
         elapsed_s=elapsed_s,
         per_question=per_question,
     )

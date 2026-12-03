@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import type { PracticeLanguageFilter, PracticeWrongItem } from '../../api/types'
 import {
   DIFFICULTY_LABEL,
+  KIND_LABEL,
   LANGUAGE_LABEL,
   WRONG_BOOK_EMPTY_REASON,
   answerText,
@@ -177,10 +178,28 @@ export function WrongBookList({
                         })}
                       </div>
                     ) : null}
+                    {item.kind === 'code' ? (
+                      <div className="sc-upload-summary">
+                        <p className="sc-qcard-hint">
+                          代码题：判分在沙箱里逐用例运行，全部通过才算答对；下面是从头再练时的初始模板。
+                        </p>
+                        <pre className="sc-sandbox-output">
+                          {item.code_template || '（本题没有初始模板）'}
+                        </pre>
+                      </div>
+                    ) : null}
                     <div className="sc-qa-feedback">
                       <div className="sc-qa-feedback-head">
-                        <span className="sc-qa-answer-label">正确答案：</span>
-                        <span className="sc-mono sc-qa-answer">{answerText(item.correct_answer)}</span>
+                        {item.kind === 'code' ? (
+                          <span className="sc-qa-answer-label">本题没有唯一选项答案</span>
+                        ) : (
+                          <>
+                            <span className="sc-qa-answer-label">正确答案：</span>
+                            <span className="sc-mono sc-qa-answer">
+                              {answerText(item.correct_answer)}
+                            </span>
+                          </>
+                        )}
                       </div>
                       <Explanation text={item.explanation} />
                     </div>
@@ -202,6 +221,7 @@ export function WrongBookList({
                 ) : null}
                 <div className="sc-qa-wrong-meta">
                   <Chip label={LANGUAGE_LABEL[item.language]} />
+                  {item.kind === 'code' ? <Chip label={KIND_LABEL[item.kind]} /> : null}
                   {item.direction ? <Chip label={item.direction} tone="direction" /> : null}
                   <Chip label={DIFFICULTY_LABEL[item.difficulty]} />
                   <span className="sc-mono sc-qa-wrong-time">

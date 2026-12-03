@@ -171,6 +171,8 @@ export default function SearchPage() {
         chunk_id: chunkId,
         verdict,
         surface: 'search',
+        // 融合模式下带 trace：后端据此把同一票回写 NexusFlow（本地投票行为不变）。
+        trace_id: ragCurrent?.trace_id,
       })
       setVoteState((prev) => ({
         ...prev,

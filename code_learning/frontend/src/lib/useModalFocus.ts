@@ -20,6 +20,7 @@ export function useModalFocus(
   open: boolean,
   dialogRef: RefObject<HTMLDivElement>,
   onEscape: () => void,
+  initialFocusRef?: RefObject<HTMLElement | null>,
 ): void {
   // 回调走 ref：父级内联箭头函数不会让下面的焦点/键盘 effect 反复重启（同 Toast 的写法）。
   const escapeRef = useRef(onEscape)
@@ -38,7 +39,8 @@ export function useModalFocus(
   useEffect(() => {
     if (!open) return undefined
     restoreRef.current = document.activeElement as HTMLElement | null
-    focusables()[0]?.focus()
+    const target = initialFocusRef?.current ?? focusables()[0]
+    target?.focus()
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -71,5 +73,5 @@ export function useModalFocus(
       restoreRef.current = null
       if (restore !== null && typeof restore.focus === 'function') restore.focus()
     }
-  }, [open, focusables, dialogRef])
+  }, [open, focusables, dialogRef, initialFocusRef])
 }

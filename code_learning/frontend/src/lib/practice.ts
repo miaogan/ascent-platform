@@ -90,12 +90,13 @@ export const LANGUAGE_LABEL: Record<QuestionLanguage, string> = {
   react: 'React',
 }
 
-/** 题型：`text` 是简答题（不进练习池），保留键只为让 Record 穷举、typecheck 在闭集变化时红。 */
+/** 题型：`text` 是简答题、`code` 是沙箱判分代码题；保留键只为让 Record 穷举、typecheck 在闭集变化时红。 */
 export const KIND_LABEL: Record<ExamKind, string> = {
   single: '单选',
   multiple: '多选',
   judge: '判断',
   text: '简答',
+  code: '代码',
 }
 
 export const DIFFICULTY_LABEL: Record<ExamDifficulty, string> = {

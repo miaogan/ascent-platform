@@ -25,6 +25,7 @@ import {
   interviewHref,
   isJdEmpty,
   jdSummary,
+  kbEvidenceHref,
   keywordGroups,
 } from '../lib/jdMatch'
 
@@ -59,6 +60,21 @@ function KeywordRow({ item }: { item: JdKeywordItem }) {
         画像档位 {item.user_level}/4 · 引用 {item.evidence_count} 条
         {item.role_required ? ' · 岗位模型要求' : ''}
       </p>
+      {item.kb_evidence.length > 0 ? (
+        <ul className="sc-jd-evidence">
+          {item.kb_evidence.map((hit) => {
+            const href = kbEvidenceHref(hit)
+            const label = `${hit.kind === 'tutorial' ? '补课教程' : '专项练习'}：${
+              hit.title || hit.ref_id
+            }`
+            return (
+              <li key={`${hit.kind}-${hit.chunk_id || hit.ref_id}`}>
+                {href === '' ? label : <Link to={href}>{label}</Link>}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
     </li>
   )
 }

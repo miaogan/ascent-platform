@@ -253,3 +253,20 @@ def test_resume_delete_keeps_history_runs(client: TestClient, profile_factory) -
 
     assert client.delete("/api/resumes/res-k").status_code == 204
     assert repository.get_run("run-keep") is not None
+
+
+def test_resume_delete_without_profile_still_204(client: TestClient) -> None:
+    """没生成过画像的简历也能删：不能用「删掉 0 条画像」反推 404。"""
+    repository.insert_document(
+        ResumeMeta(
+            resume_id="res-noprof",
+            file_name="简历.txt",
+            chars=4,
+            sections=0,
+            source_type="txt",
+        ),
+        "简历正文",
+    )
+
+    assert client.delete("/api/resumes/res-noprof").status_code == 204
+    assert repository.get_document("res-noprof") is None

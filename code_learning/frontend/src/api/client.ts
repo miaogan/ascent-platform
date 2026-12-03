@@ -9,6 +9,7 @@ import type {
   CoachAdviceRequest,
   Course,
   ClearResult,
+  CodeSubmissionList,
   EvalSummary,
   ExamAnswers,
   ExamCreateRequest,
@@ -25,6 +26,11 @@ import type {
   JdMatchResult,
   LearnProgress,
   LeapArchive,
+  LeapDiagnosis,
+  SandboxJudgeRequest,
+  SandboxJudgeResult,
+  SandboxRunRequest,
+  SandboxRunResult,
   LoginRequest,
   Me,
   MirrorAskRequest,
@@ -48,6 +54,8 @@ import type {
   PolishSaveVersionResult,
   PracticeAnswerRequest,
   PracticeAnswerResult,
+  PracticeCodeAnswerRequest,
+  PracticeCodeAnswerResult,
   PracticeLanguageFilter,
   PracticePaper,
   PracticePaperRequest,
@@ -140,6 +148,17 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   unauthorizedHandler = handler
 }
 
+type PasswordChangeRequiredHandler = () => void
+
+/** 壳层注册的钩子：统一身份返回 `PASSWORD_CHANGE_REQUIRED` 时引导去改密页。 */
+let passwordChangeRequiredHandler: PasswordChangeRequiredHandler | null = null
+
+export function setPasswordChangeRequiredHandler(
+  handler: PasswordChangeRequiredHandler | null,
+): void {
+  passwordChangeRequiredHandler = handler
+}
+
 async function rawRequest(path: string, init: RequestInit = {}): Promise<Response> {
   let response: Response
   try {
@@ -163,6 +182,8 @@ async function rawRequest(path: string, init: RequestInit = {}): Promise<Respons
     if (isErrorBody(body)) {
       // AI 能力不足（403）由壳层统一给「去设置」入口，页面无需逐处实现。
       if (body.error.code === 'AI_KEY_REQUIRED') reportKeyRequired(body.error.message)
+      // 首登强制改密（403）同理：壳层统一跳到设置页的改密表单，页面不必各自处理。
+      if (body.error.code === 'PASSWORD_CHANGE_REQUIRED') passwordChangeRequiredHandler?.()
       throw new ApiError(body.error.code, body.error.message, response.status, body.error.retryable)
     }
     throw new ApiError('HTTP_ERROR', `服务返回异常（HTTP ${response.status}）`, response.status, true)
@@ -260,6 +281,26 @@ export const api = {
   /** r108 跃迁档案：岗位差距 + 工程证据 + 面试表达，服务端一次聚合（零 AI、零重算）。 */
   leapArchive: (signal?: AbortSignal): Promise<LeapArchive> =>
     request<LeapArchive>('/api/leap-archive', { signal }),
+
+  /** epic/blend：把跃迁档案交给 NexusFlow 诊断工作流；未配置时返回 notice。 */
+  leapDiagnose: (): Promise<LeapDiagnosis> =>
+    request<LeapDiagnosis>('/api/leap-archive/diagnose', { method: 'POST' }),
+
+  /** epic/blend：在 NexusFlow 沙箱运行一段代码（不评分）。 */
+  sandboxExecute: (payload: SandboxRunRequest): Promise<SandboxRunResult> =>
+    request<SandboxRunResult>('/api/sandbox/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  /** epic/blend：按测试用例逐条判分，返回通过率与逐条结果。 */
+  sandboxJudge: (payload: SandboxJudgeRequest): Promise<SandboxJudgeResult> =>
+    request<SandboxJudgeResult>('/api/sandbox/judge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 
   /** r110 岗位对位：JD → 证据清单 / 缺口 / 召对预设（零 AI，只做字面对照）。 */
   matchJd: (payload: JdMatchRequest, signal?: AbortSignal): Promise<JdMatchResult> =>
@@ -685,9 +726,28 @@ export const api = {
   practiceAnswer: (body: PracticeAnswerRequest): Promise<PracticeAnswerResult> =>
     request<PracticeAnswerResult>('/api/practice/answer', jsonInit('POST', body)),
 
+  /** 代码题判分：服务端在 NexusFlow 沙箱里逐用例运行，全部通过才算答对。 */
+  practiceCodeAnswer: (
+    body: PracticeCodeAnswerRequest,
+  ): Promise<PracticeCodeAnswerResult> =>
+    request<PracticeCodeAnswerResult>('/api/practice/code', jsonInit('POST', body)),
+
   /** 统计：`hit` 与题单 `hit_count` 同源同值。 */
   practiceStats: (params: PracticeStatsParams, signal?: AbortSignal): Promise<PracticeStats> =>
     request<PracticeStats>(`/api/practice/stats?${queryString(params)}`, { signal }),
+
+  /** 代码提交历史：当前账号，按时间倒序分页。 */
+  practiceCodeSubmissions: (
+    options: { page?: number; limit?: number; questionId?: string; signal?: AbortSignal } = {},
+  ): Promise<CodeSubmissionList> =>
+    request<CodeSubmissionList>(
+      `/api/practice/code-submissions?${queryString({
+        page: options.page ?? 1,
+        limit: options.limit ?? 20,
+        question_id: options.questionId ?? '',
+      })}`,
+      { signal: options.signal },
+    ),
 
   /** 错题本：服务端已按最近答错时间倒序，前端不二次排序。 */
   practiceWrongBook: (

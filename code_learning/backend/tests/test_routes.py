@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -293,7 +294,17 @@ def test_exam_create_submit_and_resubmit_400(
     paper = created.json()
     assert len(paper["questions"]) >= rules.MIN_EXAM_QUESTIONS
     for question in paper["questions"]:
-        assert set(question) == {"id", "kind", "direction", "prompt", "options"}
+        assert set(question) == {
+            "id",
+            "kind",
+            "direction",
+            "prompt",
+            "options",
+            "runtime",
+            "code_template",
+            "sample_input_json",
+            "sample_expected_stdout",
+        }
 
     answers = {
         question["id"]: (
@@ -353,7 +364,7 @@ def _completed_runs(
     repository.save_run("run-interview", interview_payload, repository.RUN_COMPLETED)
 
     paper = exam_service.create_run(profile.id)
-    exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    asyncio.run(exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions}))
     return ["run-interview", paper.run_id]
 
 

@@ -73,7 +73,11 @@ def _prepare_runs(
     assert turns and turns[-1].next_question is None, "面试必须被推进到终态（r5：一次一问）"
 
     paper = exam_service.create_run(profile.id)
-    exam_service.submit_run(paper.run_id, {question.id: ["Z"] for question in paper.questions})
+    asyncio.run(
+        exam_service.submit_run(
+            paper.run_id, {question.id: ["Z"] for question in paper.questions}
+        )
+    )
 
     return repository.list_runs(limit=10)
 

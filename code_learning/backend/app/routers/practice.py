@@ -11,13 +11,17 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.core.errors import AppError
 from app.deps import current_user
 from app.schemas import (
     ClearResult,
+    CodeSubmissionList,
     PracticeAnswerRequest,
     PracticeAnswerResult,
+    PracticeCodeAnswerRequest,
+    PracticeCodeAnswerResult,
     PracticeDifficultyFilter,
     PracticeDirectionFilter,
     PracticeEssentialityFilter,
@@ -29,6 +33,7 @@ from app.schemas import (
     PracticeSubDirectionFilter,
     PracticeWrongBook,
 )
+from app.services import sandbox_judge
 from app.services.assessment import practice as practice_service
 
 router = APIRouter(prefix="/api/practice", tags=["practice"], dependencies=[Depends(current_user)])
@@ -63,7 +68,42 @@ def submit_answer(payload: PracticeAnswerRequest) -> PracticeAnswerResult:
     )
 
 
-@router.get("/stats", response_model=PracticeStats, summary="练习统计（命中/已练/错题）")
+@router.post(
+    "/code",
+    response_model=PracticeCodeAnswerResult,
+    summary="代码题：在 NexusFlow 沙箱里逐用例判分并写作答事件",
+)
+async def submit_code_answer(
+    payload: PracticeCodeAnswerRequest, request: Request
+) -> PracticeCodeAnswerResult:
+    token = sandbox_judge.resolve_access_token(request)
+    try:
+        result = await practice_service.submit_code_answer(
+            payload.session_id, payload.question_id, payload.code, access_token=token
+        )
+    except AppError as exc:
+        raise sandbox_judge.map_gateway_error(exc) from exc
+    return PracticeCodeAnswerResult(**result)
+
+
+@router.get(
+    "/code-submissions",
+    response_model=CodeSubmissionList,
+    summary="代码提交历史（当前账号，按时间倒序分页）",
+)
+def get_code_submissions(
+    limit: int = Query(default=20, ge=1, le=50, description="每页条数"),
+    page: int = Query(default=1, ge=1, description="页码，从 1 起"),
+    question_id: str = Query(default="", max_length=80, description="只看某道题"),
+) -> CodeSubmissionList:
+    return CodeSubmissionList(
+        **practice_service.code_submissions(limit, page, question_id)
+    )
+
+
+@router.get(
+    "/stats", response_model=PracticeStats, summary="练习统计（命中/已练/错题）"
+)
 def get_stats(
     language: Annotated[list[PracticeLanguageFilter], Query()] = _ALL_CHOICES,
     direction: Annotated[list[PracticeDirectionFilter], Query()] = _ALL_CHOICES,

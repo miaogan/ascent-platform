@@ -253,7 +253,7 @@ export type QuestionEssentiality = 'must_know' | 'advanced' | 'nice_to_know'
  * 题型闭集（r11 扩 `judge` 判断题）：与 `backend/app/schemas.py:ExamKind` 逐字一致，
  * 单一出处在 `backend/app/services/rules.py:OBJECTIVE_KINDS`。`text` 是简答题（不判分）。
  */
-export type ExamKind = 'single' | 'multiple' | 'judge' | 'text'
+export type ExamKind = 'single' | 'multiple' | 'judge' | 'text' | 'code'
 
 /**
  * 题干语言闭集（r11）。**`''` 是闭集成员**（通用 / 算法题），不是「全部」——
@@ -294,6 +294,13 @@ export interface ExamQuestion {
   direction: string
   prompt: string
   options: ExamOption[]
+  /** 代码题（`kind === 'code'`）的运行语言；客观题 / 简答题恒为 `python`。 */
+  runtime: 'python' | 'node'
+  /** 代码题初始模板；客观题 / 简答题恒为空串。 */
+  code_template: string
+  /** 公开示例用例（只暴露第一条，供「运行示例」）。 */
+  sample_input_json: string
+  sample_expected_stdout: string
 }
 
 export interface ExamRun {
@@ -327,17 +334,32 @@ export interface ExamAnswers {
   answers: Record<string, string[] | string>
 }
 
+export interface ExamCodeCaseResult {
+  index: number
+  ok: boolean
+  expected: string
+  actual: string
+  stderr: string
+  error: string
+}
+
 export interface PerQuestionResult {
   question_id: string
   correct: boolean | null
   your_answer: string[] | string | null
   correct_answer: string[] | string | null
+  /** 代码题逐用例结果；客观题 / 简答题恒为空数组。 */
+  cases: ExamCodeCaseResult[]
 }
 
 export interface ExamResult {
   total: number
   correct_count: number
   objective_total: number
+  /** 本卷代码题数（0 = 无代码题）；判分在 NexusFlow 沙箱里逐用例运行。 */
+  code_total: number
+  /** 全部用例通过的代码题数。 */
+  code_passed: number
   elapsed_s: number
   per_question: PerQuestionResult[]
 }
@@ -917,6 +939,13 @@ export interface PracticeQuestion {
   essentiality: QuestionEssentiality
   prompt: string
   options: ExamOption[]
+  /** 代码题（`kind === 'code'`）的运行语言；客观题恒为 `python`。 */
+  runtime: 'python' | 'node'
+  /** 代码题初始模板；客观题恒为空串。 */
+  code_template: string
+  /** 公开示例用例（只暴露第一条，供「运行示例」）。 */
+  sample_input_json: string
+  sample_expected_stdout: string
 }
 
 export interface PracticePaper {
@@ -948,6 +977,32 @@ export interface PracticeAnswerResult {
   explanation: string
 }
 
+/** 代码题提交：在 NexusFlow 沙箱里按题库用例逐条运行，全部通过才算答对。 */
+export interface PracticeCodeAnswerRequest {
+  session_id: string
+  question_id: string
+  code: string
+}
+
+export interface PracticeCodeCaseResult {
+  index: number
+  ok: boolean
+  actual: string
+  expected: string
+  stderr: string
+  error: string
+}
+
+export interface PracticeCodeAnswerResult {
+  question_id: string
+  correct: boolean
+  passed: number
+  total: number
+  score: number
+  cases: PracticeCodeCaseResult[]
+  explanation: string
+}
+
 export interface PracticeStats {
   total: number
   practiced: number
@@ -970,6 +1025,10 @@ export interface PracticeWrongItem {
   language: QuestionLanguage
   direction: string
   difficulty: ExamDifficulty
+  /** 代码题的运行语言；客观题恒为 `python`。 */
+  runtime: 'python' | 'node'
+  /** 代码题初始模板；客观题恒为空串。 */
+  code_template: string
   /** 最近一次答错时间（UTC ISO8601），展示时格式化为 `MM-dd HH:mm`。 */
   last_wrong_at: string
   wrong_count: number
@@ -977,6 +1036,29 @@ export interface PracticeWrongItem {
 
 export interface PracticeWrongBook {
   items: PracticeWrongItem[]
+  total: number
+}
+
+/** 一次代码提交（练习 / 笔试正式判分）。 */
+export interface CodeSubmissionItem {
+  id: string
+  question_id: string
+  run_id: string
+  source: 'practice' | 'exam'
+  runtime: 'python' | 'node'
+  code: string
+  passed: number
+  total: number
+  correct: boolean
+  created_at: string
+  prompt: string
+  direction: string
+  difficulty: string
+  kind: string
+}
+
+export interface CodeSubmissionList {
+  items: CodeSubmissionItem[]
   total: number
 }
 
@@ -994,6 +1076,9 @@ export interface Me {
   email: string
   display_name: string
   role: string
+  /** 当前统一身份令牌中的有效权限；管理入口只认 is_admin。 */
+  permissions: string[]
+  is_admin: boolean
   key_mode: KeyMode
   ai_capability: AiCapability
   ai_base_url: string
@@ -1005,6 +1090,8 @@ export interface Me {
   /** 内置 Key 今日已用 / 每日上限；非 `shared` 恒 0（上限 0 表示不限次数）。 */
   ai_quota_used: number
   ai_quota_limit: number
+  /** 融合部署：模型配置 / Key / 用量由 NexusFlow 平台统一提供。 */
+  nexusflow_enabled: boolean
 }
 
 export interface LoginRequest {
@@ -1433,6 +1520,8 @@ export interface RagSearchResponse {
   /** r119：本次结果是否经过交叉编码器精排（未配置 AI_RERANK_BASE_URL 或精排失败时为 false）。 */
   reranked: boolean
   notice: string
+  /** 融合模式下后厂的检索 trace；反馈回写 `/v1/feedback` 时作为幂等键。 */
+  trace_id?: string
 }
 
 /** 检索增强生成结果：citations 只含白名单内的 chunk。 */
@@ -1443,6 +1532,8 @@ export interface RagAnswerResponse {
   dropped_citations: number
   mode: string
   engine: string
+  /** 融合模式下后厂生成的 trace；反馈回写时作为幂等键。 */
+  trace_id?: string
   notice: string
 }
 
@@ -1523,6 +1614,8 @@ export interface RagFeedbackRequest {
   chunk_id: string
   verdict: 'up' | 'down'
   surface?: 'search' | 'answer' | 'coach'
+  /** 融合模式下检索返回的 trace；带上后同时回写 NexusFlow 反馈。 */
+  trace_id?: string
 }
 
 /** 投票后的该 chunk 票数（全局聚合）。 */
@@ -1619,6 +1712,61 @@ export interface LeapArchive {
   generated_at: string
 }
 
+/** 跃迁诊断工作流结果：未配置时只有 notice，看板三块事实不受影响。 */
+export interface LeapDiagnosis {
+  text: string
+  run_id: string
+  notice?: string | null
+}
+
+/** 代码沙箱：只执行，不评分。input_json 写入沙箱内 /tmp/input.json。 */
+export interface SandboxRunRequest {
+  runtime: 'python' | 'node'
+  code: string
+  input_json?: string
+  timeout_s?: number
+}
+
+export interface SandboxRunResult {
+  success: boolean
+  stdout: string
+  stderr: string
+  output_json: string
+  sandbox_id: string
+  error: string
+  notice?: string | null
+}
+
+/** 一条判分用例：输入写入 /tmp/input.json，标准输出与期望逐行比对。 */
+export interface SandboxCase {
+  input_json: string
+  expected_stdout: string
+}
+
+export interface SandboxJudgeRequest {
+  runtime: 'python' | 'node'
+  code: string
+  cases: SandboxCase[]
+  timeout_s?: number
+}
+
+export interface SandboxCaseResult {
+  index: number
+  ok: boolean
+  expected: string
+  actual: string
+  stderr: string
+  error: string
+}
+
+export interface SandboxJudgeResult {
+  passed: number
+  total: number
+  score: number
+  cases: SandboxCaseResult[]
+  notice?: string | null
+}
+
 /* ------------------------------------------------------------------ *
  * r110 岗位对位 · JD 证据清单（与 backend/app/schemas.py 逐字段镜像）
  * ------------------------------------------------------------------ */
@@ -1630,6 +1778,17 @@ export interface JdMatchRequest {
 
 export type JdKeywordStatus = 'evidence' | 'mentioned' | 'missing'
 
+export interface JdKbEvidenceItem {
+  chunk_id: string
+  kind: 'tutorial' | 'question'
+  ref_id: string
+  section_id: string
+  direction: string
+  title: string
+  snippet: string
+  score: number
+}
+
 export interface JdKeywordItem {
   name: string
   matched_alias: string
@@ -1639,6 +1798,7 @@ export interface JdKeywordItem {
   evidence: string[]
   status: JdKeywordStatus
   role_required: boolean
+  kb_evidence: JdKbEvidenceItem[]
 }
 
 export interface JdGapItem {

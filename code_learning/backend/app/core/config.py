@@ -21,6 +21,7 @@
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any, Literal, get_args
+from urllib.parse import urlparse
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -91,6 +92,8 @@ class AiRuntime:
     max_retries: int = 1
     ready: bool = False
     reason: str = ""
+    #: 出网附加请求头（融合模式的显式路由标记等）；空表示按默认头出网。
+    extra_headers: dict[str, str] | None = field(default=None, repr=False)
 
 
 def _resolve_json_mode(raw: str) -> tuple[str, str]:
@@ -195,6 +198,12 @@ class Settings(BaseSettings):
 
     #: 日志级别（DEBUG / INFO / WARNING / ERROR），非法值按 INFO 处理（不因配置错起不来）。
     log_level: str = "INFO"
+    #: 日志格式：`json`（默认，供 Loki 采集）或 `text`（本地人读）。
+    log_format: str = "json"
+    #: OpenTelemetry：默认关闭；融合部署开启后向 otel-collector 发送 trace。
+    otel_enabled: bool = False
+    otel_service_name: str = "code-learning"
+    otel_exporter_otlp_endpoint: str = "http://otel-collector:4317"
 
     # --- r100 RAG 检索（embedding 档位） --------------------------------------    #: embedding 模型名：留空 = 离线确定性 HashingEmbedder（零网络 / 零 Key，CI 可复跑）；
     #: 非空 = OpenAI 兼容 `/embeddings` 端点（LM Studio 本地模型或云端 embedding 服务）。
@@ -319,6 +328,11 @@ class Settings(BaseSettings):
     db_request_timeout_s: float = 0.25
     #: 持久化 SQLite 热副本；仅允许单进程后端写入，PG 恢复后重放离线日志。
     sqlite_path: str = "data/app-fallback.db"
+    #: 是否维护 SQLite 兜底副本（默认 true，独立部署的单机 / 容灾行为零变化）。
+    #: 融合部署里 PostgreSQL 与 NexusFlow 共用，再写一份本地 SQLite 只会产生第二份
+    #: 可漂移的业务数据：置 false 后不建副本、不镜像写、不重放离线日志，`/health`
+    #: 报 `db_replica=na`，且 `DB_MODE=auto` 也不再降级到 SQLite（PG 不可达按故障重试）。
+    db_replica_enabled: bool = True
     #: `DB_MODE=auto` 下允许**自动**新建单机库前的 PostgreSQL 宽限期（秒）。
     #:
     #: 自动降级只在这三个条件同时成立时发生：进程首次启动从未连上过 PG、SQLite 里没有
@@ -343,6 +357,51 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 10
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+
+    # --- epic/blend 阶段 1：NexusFlow 融合开关（默认关闭，单机行为零变化）--------
+    #: 总开关。false（默认）时不初始化任何 NexusFlow 客户端、不建立外网连接，
+    #: 全部走现有本地实现与 FakeAI；只有显式开启才会做下面的启动校验。
+    nexusflow_enabled: bool = False
+    #: 内网 gateway 地址，仅服务端使用（浏览器永远不直连）。
+    nexusflow_base_url: str = "http://nexusflow-gateway:8080"
+    #: `/admin/engine/` 的 Nginx 上游（阶段 5 才会真正接上）。
+    nexusflow_web_upstream: str = "http://nexusflow-web:80"
+    #: 与 NexusFlow **同值**的 HS256 签名密钥；`nexusflow_enabled=true` 时为空即拒绝启动。
+    jwt_secret: str = ""
+    #: 固定 HS256，与 NexusFlow 一致（保留配置项只为显式与部署审计）。
+    jwt_alg: str = "HS256"
+    #: 时钟偏移容忍（秒）。
+    jwt_leeway_s: int = 30
+    #: 迁移窗口认证模式：local（现状）/ dual（JWT 优先、回退本地会话）/ jwt（只认 JWT）。
+    auth_mode: Literal["local", "dual", "jwt"] = "local"
+    #: 普通请求超时（秒）。
+    nexusflow_timeout_s: float = 30.0
+    #: SSE / 长任务超时（秒），与现有 Nginx 读超时同档。
+    nexusflow_stream_timeout_s: float = 1300.0
+    #: 融合模式下的模型名（透传给 NexusFlow llm-gateway，由其主路由决定实际上游）。
+    nexusflow_ai_model: str = "deepseek-chat"
+    #: 跃迁诊断工作流的定义 ID；留空时 `/api/leap-archive/diagnose` 只返回未配置提示。
+    nexusflow_leap_workflow_id: str = ""
+    #: 系统级调用（知识库同步 / 沙箱 / 工作流）的服务令牌（可选）。
+    nexusflow_service_token: str = ""
+    #: NexusFlow `task.completed` Webhook 的 HMAC-SHA256 共享密钥；留空 = 不接收事件。
+    nexusflow_webhook_secret: str = ""
+
+    @field_validator("auth_mode", mode="before")
+    @classmethod
+    def _strip_auth_mode(cls, value: Any) -> Any:
+        """`AUTH_MODE= jwt `（复制带空格）不该因为空白被判成闭集外。"""
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _reject_conflicting_db_modes(self) -> "Settings":
+        """单机模式本身就是「SQLite 即权威库」，与「禁用副本」互斥，不能静默取其一。"""
+        if not self.db_replica_enabled and self.is_sqlite_mode:
+            raise ValueError(
+                "DB_MODE=sqlite 与 DB_REPLICA_ENABLED=false 互斥："
+                "单机模式以 SQLite 为权威库，不存在可禁用的兜底副本"
+            )
+        return self
 
     # --- r97 公网部署：运行环境 + 启动期安全校验 ------------------------------
     #: `development`（默认）| `production`。生产档启用启动前的安全校验（见下方两个方法）：
@@ -584,6 +643,27 @@ class Settings(BaseSettings):
         唯一判据（不要在别处再写一遍字符串比较）：大小写 / 前后空白都归一。
         """
         return str(self.db_mode or "").strip().lower() == "sqlite"
+
+    def nexusflow_blockers(self) -> list[str]:
+        """融合开关开启时必须满足的配置条件（与 APP_ENV 无关，默认关闭时恒为空）。
+
+        只在 `NEXUSFLOW_ENABLED=true` 时生效：开关关闭意味着所有 NexusFlow 调用都不会发生，
+        此时缺密钥 / 地址写错都不该拦住单机启动（阶段 1 的硬门禁是「默认关闭零影响」）。
+        """
+        if not self.nexusflow_enabled:
+            return []
+        problems: list[str] = []
+        if not self.jwt_secret.strip():
+            problems.append(
+                "NEXUSFLOW_ENABLED=true 时 JWT_SECRET 不能为空（必须与 NexusFlow 侧同值）"
+            )
+        base_url = self.nexusflow_base_url.strip()
+        parsed = urlparse(base_url) if base_url else None
+        if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
+            problems.append(
+                "NEXUSFLOW_ENABLED=true 时 NEXUSFLOW_BASE_URL 必须是合法的 http(s) 地址"
+            )
+        return problems
 
     def production_blockers(self) -> list[str]:
         """生产档下必须修掉才能启动的配置问题（中文，直接进启动异常信息）。"""

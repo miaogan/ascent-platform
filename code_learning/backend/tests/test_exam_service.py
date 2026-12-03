@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -97,7 +98,17 @@ def test_paper_never_leaks_answers(
 ) -> None:
     paper = _paper(tmp_db, profile_factory)
     for question in paper.questions:
-        assert set(question.model_dump()) == {"id", "kind", "direction", "prompt", "options"}
+        assert set(question.model_dump()) == {
+            "id",
+            "kind",
+            "direction",
+            "prompt",
+            "options",
+            "runtime",
+            "code_template",
+            "sample_input_json",
+            "sample_expected_stdout",
+        }
 
 
 def test_create_paper_unknown_profile_404(tmp_db: Any) -> None:
@@ -147,7 +158,7 @@ def test_submit_all_objective_correct_scores_full_marks(
         q.id: (seeds[q.id]["answer"] if q.kind in OBJECTIVE_KINDS else "简答：先建索引再看执行计划")
         for q in paper.questions
     }
-    result = exam_service.submit_run(paper.run_id, answers)
+    result = asyncio.run(exam_service.submit_run(paper.run_id, answers))
 
     assert isinstance(result, ExamResult)
     assert result.objective_total >= rules.MIN_OBJECTIVE_QUESTIONS
@@ -166,7 +177,7 @@ def test_total_scales_with_correct_count(
     answers: dict[str, list[str] | str] = {qid: ["Z"] for qid in objective}
     answers[objective[0]] = seeds[objective[0]]["answer"]
 
-    result = exam_service.submit_run(paper.run_id, answers)
+    result = asyncio.run(exam_service.submit_run(paper.run_id, answers))
 
     assert result.correct_count == 1
     assert result.total == round(1 / result.objective_total * 100, 1)
@@ -182,12 +193,91 @@ def test_elapsed_seconds_is_server_side(
     payload["started_at"] = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
     repository.save_run(paper.run_id, payload, repository.RUN_RUNNING)
 
-    result = exam_service.submit_run(paper.run_id, {})
+    result = asyncio.run(exam_service.submit_run(paper.run_id, {}))
 
     assert 25.0 <= result.elapsed_s <= 90.0
 
 
 def test_submit_unknown_run_404(tmp_db: Any) -> None:
     with pytest.raises(AppError) as excinfo:
-        exam_service.submit_run("no-such-run", {})
+        asyncio.run(exam_service.submit_run("no-such-run", {}))
     assert excinfo.value.code == NOT_FOUND
+
+
+def test_code_question_is_graded_by_sandbox(
+    tmp_db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """卷面含代码题时：沙箱全部用例通过才得分，并与客观题一起计入总分。"""
+    code_question = {
+        "id": "q-code",
+        "kind": "code",
+        "direction": "算法与数据结构",
+        "prompt": "输出 ok",
+        "options": [],
+        "answer": [],
+        "difficulty": "basic",
+        "essentiality": "must_know",
+        "runtime": "python",
+        "code_cases": [{"input_json": "{}", "expected_stdout": "ok"}],
+    }
+    objective = {
+        "id": "q-obj",
+        "kind": "single",
+        "direction": "前端",
+        "prompt": "哪个 Hook 负责副作用？",
+        "options": [{"key": "A", "text": "useMemo"}, {"key": "B", "text": "useEffect"}],
+        "answer": ["B"],
+        "difficulty": "basic",
+    }
+    payload = {
+        "questions": [objective, code_question],
+        "started_at": datetime.now(UTC).isoformat(),
+    }
+    repository.insert_run("run-code-1", "exam", "p1", payload)
+
+    seen: dict[str, Any] = {}
+
+    async def fake_judge(access_token: str, **_kwargs: Any) -> dict[str, Any]:
+        seen["token"] = access_token
+        return {
+            "passed": 1,
+            "total": 1,
+            "score": 100,
+            "cases": [
+                {
+                    "index": 1,
+                    "ok": True,
+                    "expected": "ok",
+                    "actual": "ok",
+                    "stderr": "",
+                    "error": "",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(exam_service.sandbox_judge, "judge", fake_judge)
+    assert exam_service.has_code_question("run-code-1") is True
+
+    result = asyncio.run(
+        exam_service.submit_run(
+            "run-code-1",
+            {"q-obj": ["B"], "q-code": "print('ok')"},
+            access_token="svc-token",
+        )
+    )
+
+    assert seen["token"] == "svc-token"
+    assert (result.correct_count, result.objective_total) == (1, 1)
+    assert (result.code_passed, result.code_total) == (1, 1)
+    assert result.total == 100.0
+    assert len(result.per_question) == 2
+    code_result = next(item for item in result.per_question if item.question_id == "q-code")
+    assert code_result.cases and code_result.cases[0].ok is True
+    submissions = repository.list_code_submissions()
+    exam_subs = [
+        item
+        for item in submissions["items"]
+        if item["source"] == "exam" and item["question_id"] == "q-code"
+    ]
+    assert len(exam_subs) == 1
+    assert exam_subs[0]["code"] == "print('ok')"

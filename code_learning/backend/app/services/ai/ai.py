@@ -111,7 +111,12 @@ def _persist_call_log(
 
     只传元数据（provider / model / kind / 耗时 / 首包耗时 / token 计数 / 状态码 / 字数 / trace id），
     Key / Prompt 正文 / 简历片段 / 图片 data URL 一律不进库。
+
+    融合模式下模型调用统一由 NexusFlow 网关记录（`capability_calls`），这里停写本地表，
+    避免同一请求在两处各留一份明细；单机部署保持原行为。
     """
+    if get_settings().nexusflow_enabled:
+        return
     try:
         repository.insert_ai_call_log(
             provider=runtime.provider,
@@ -359,6 +364,8 @@ class AIClient:
             payload["tool_choice"] = "auto"
         # 流式不带 `response_format`：这里产出的是自然语言正文，JSON mode 只对结构化补全有意义。
         headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        if runtime.extra_headers:
+            headers.update(runtime.extra_headers)
         api_key = runtime.api_key.strip()
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
@@ -507,6 +514,8 @@ class AIClient:
         if response_format is not None:
             payload["response_format"] = response_format
         headers = {"Content-Type": "application/json"}
+        if runtime.extra_headers:
+            headers.update(runtime.extra_headers)
         api_key = runtime.api_key.strip()
         if api_key:
             # 本地端点无鉴权；空 `Bearer` 会被部分实现判 401，所以 key 为空时整键不发。

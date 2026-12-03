@@ -1,0 +1,66 @@
+# epic/blend 融合 overlay：与 NexusFlow 共用内网与中间件，默认不加载。
+#
+# 用法（NexusFlow 先起）：
+#   docker compose -f docker-compose.yml -f docker-compose.fusion.yml up -d
+#
+# 默认的 docker-compose.yml 仍只走自身默认网络与自带 PG/Redis，单机 / CI 行为零变化；
+# 只有显式叠加本文件时：
+#   - backend / frontend 加入 NexusFlow 网络；
+#   - backend 的 DATABASE_URL / REDIS_URL 改由 backend/.env.fusion 指向 NexusFlow 的
+#     PostgreSQL 与 Redis（业务缓存 DB1，统一身份吊销 DB0）；
+#   - 本项目的 postgres / redis 服务进入 standalone profile，不随融合部署启动。
+# 端口收敛（移除 NexusFlow 宿主端口）属于部署阶段，单独在 NexusFlow 侧处理。
+
+services:
+  backend:
+    networks:
+      - default
+      - nexusflow
+    # 整体重置 base 的 environment（DATABASE_URL / REDIS_URL / SQLITE_PATH），
+    # 让 .env.fusion 成为共享中间件连接串的唯一来源。
+    environment: !override
+      # Fusion is the production integration topology. Enabling production
+      # here keeps the backend startup guards active even when the caller uses
+      # only the base + fusion overlays.
+      APP_ENV: production
+      # 融合部署只认 NexusFlow 统一身份：强制 JWT，杜绝本地账号 / 会话回退。
+      AUTH_MODE: jwt
+      NEXUSFLOW_ENABLED: "true"
+      # 数据层彻底归一：PostgreSQL 是唯一权威库，不维护本地 SQLite 副本
+      # （否则会产生第二份可漂移的业务数据）；PG 不可达时如实报降级并重试，不降级到本地库。
+      DB_REPLICA_ENABLED: "false"
+      # 融合态教程 / 题库检索统一走 NexusFlow 知识库，本地不再重建向量索引
+      # （否则会重复摄取一份语料，并与平台检索结果不一致）。
+      RAG_SEED_TUTORIALS: "false"
+      RAG_SEED_QUESTIONS: "false"
+      # OpenTelemetry：融合态把 trace 发往 NexusFlow 的 otel-collector。
+      OTEL_ENABLED: "true"
+      OTEL_SERVICE_NAME: code-learning
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    # 副本关闭后 /data 不再有任何写入方，卷一并移除，避免留下一个永远为空的持久卷。
+    volumes: !override []
+    env_file:
+      - path: ./backend/.env
+        required: false
+      - path: ./backend/.env.fusion
+        required: false
+    # base 里的 postgres / redis 在融合部署下不启动，依赖关系一并清空；
+    # 后端自身有建连重试与恢复逻辑，不依赖 compose 的启动顺序。
+    depends_on: !reset []
+
+  frontend:
+    networks:
+      - default
+      - nexusflow
+
+  # 融合部署不启动本地中间件；不带本 overlay 的单机部署仍按 base 定义启动。
+  postgres:
+    profiles: ["standalone"]
+  redis:
+    profiles: ["standalone"]
+
+networks:
+  nexusflow:
+    external: true
+    # 由 NexusFlow deploy/docker-compose.yml 的 `name: nexusflow` 决定。
+    name: nexusflow_default

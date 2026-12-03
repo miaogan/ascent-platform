@@ -161,7 +161,9 @@ def test_exam_submit_writes_event_matching_result(tmp_db: Any, profile_factory: 
     """笔试真实提交 → 1 条 exam 事件，`exam_total` 与响应 `total` 完全一致。"""
     profile = _seed_profile(profile_factory)
     paper = exam_service.create_run(profile.id)
-    result = exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    result = asyncio.run(
+        exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    )
 
     events = timeline.list_timeline()
     assert len(events) == 1
@@ -380,7 +382,7 @@ def test_exam_event_has_no_comparison_when_previous_is_interview(
     run = asyncio.run(interview_service.create_run(profile.id, client=fake_ai))
     drive_session(run, fake_ai, answer="补充说明")
     paper = exam_service.create_run(profile.id)
-    exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    asyncio.run(exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions}))
 
     rows = client.get("/api/timeline").json()
     exam_row = next(item for item in rows if item["type"] == "exam")
@@ -475,7 +477,9 @@ def test_growth_journey_end_to_end(
     assert stored["status"] == repository.RUN_COMPLETED
 
     paper = exam_service.create_run(profile.id)
-    result = exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    result = asyncio.run(
+        exam_service.submit_run(paper.run_id, {q.id: ["Z"] for q in paper.questions})
+    )
     assert result.objective_total > 0
 
     resume_event = timeline.record_resume_event(

@@ -1,6 +1,5 @@
-import { useId, useRef } from 'react'
 import { Button } from './Button'
-import { useModalFocus } from '../../lib/useModalFocus'
+import { Modal } from './Modal'
 
 export interface ConfirmModalProps {
   open: boolean
@@ -34,44 +33,22 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const titleId = useId()
-  const messageId = useId()
-
-  useModalFocus(open, dialogRef, onCancel)
-
-  if (!open) return null
-
   return (
-    <div
-      className="sc-modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel()
-      }}
-    >
-      <div
-        ref={dialogRef}
-        className="sc-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-      >
-        <h2 className="sc-modal-title" id={titleId}>
-          {title}
-        </h2>
-        <p className="sc-modal-message" id={messageId}>
-          {message}
-        </p>
-        <div className="sc-modal-actions">
+    <Modal
+      open={open}
+      title={title}
+      message={message}
+      onClose={onCancel}
+      actions={
+        <>
           <Button variant="primary" onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button variant="ghost" onClick={onConfirm}>
             {confirmLabel}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   )
 }

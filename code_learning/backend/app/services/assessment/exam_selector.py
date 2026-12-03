@@ -299,6 +299,9 @@ def _fit_structure(
             question_id = str(question.get("id") or "")
             if not question_id or question_id in taken or _is_challenge(question):
                 continue
+            # 补齐只从客观题/简答题里取：代码题数量由取题策略固定（最多 1 道），不在这里回流。
+            if rules.is_code_kind(str(question.get("kind") or "")):
+                continue
             trimmed.append(question)
             taken.add(question_id)
         selected = trimmed[:max_count]
@@ -332,6 +335,8 @@ def build_paper(
         if rules.is_exam_objective_kind(str(question.get("kind") or ""))
     ]
     texts = [question for question in ranked if str(question.get("kind") or "") == rules.TEXT_KIND]
+    # 代码题最多进一道：判分要逐用例打沙箱，卷面保持 8 道客观题的下限不变。
+    codes = [question for question in ranked if rules.is_code_kind(str(question.get("kind") or ""))]
     objective_order = _spread_by_direction(objective, require_directions)
     objective_order = _prefer_kind_diversity(objective_order)
 
@@ -355,6 +360,7 @@ def build_paper(
 
     if take(objective_order, rules.MIN_OBJECTIVE_QUESTIONS) < rules.MIN_OBJECTIVE_QUESTIONS:
         return None
+    take(codes, 1)
     take(texts, rules.MIN_EXAM_QUESTIONS - len(picked))
     if len(picked) < rules.MIN_EXAM_QUESTIONS:
         take(objective_order, rules.MIN_EXAM_QUESTIONS - len(picked))

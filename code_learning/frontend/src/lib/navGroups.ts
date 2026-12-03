@@ -31,6 +31,7 @@ export const TOOL_GROUPS: ToolNavGroup[] = [
     items: [
       { key: 'learn', label: '学堂', to: '/learn' },
       { key: 'practice', label: '演武', to: '/practice' },
+      { key: 'sandbox', label: '沙箱', to: '/sandbox' },
       { key: 'mirror', label: '镜试', to: '/mirror' },
     ],
   },

@@ -37,6 +37,72 @@ def rag_ready(client):
     return client
 
 
+def test_answer_fusion_delegates_to_nexusflow_chat(
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """融合模式：双库检索上下文 → 后厂 chat 生成 → 引用映射回证据卡片。"""
+    from app.core.config import get_settings
+    from app.routers import rag as rag_router
+
+    monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(rag_router.nf_auth, "token_from_request", lambda _request: "jwt")
+    seen: dict[str, object] = {}
+
+    async def fake_search(
+        _token: str, _query: str, kb_ids: list[str], **_kwargs: object
+    ) -> tuple[list[dict[str, object]], str]:
+        seen["kb_ids"] = kb_ids
+        return (
+            [
+                {
+                    "chunk_id": "c1",
+                    "content": "索引是加速查询的物理结构",
+                    "score": 0.9,
+                    "metadata": {
+                        "source_type": "tutorial",
+                        "chapter_id": "ch-sql",
+                        "section_id": "sec-1",
+                    },
+                }
+            ],
+            "trace-search",
+        )
+
+    async def fake_chat(_token: str, **kwargs: object) -> dict[str, object]:
+        seen["system_prompt"] = kwargs.get("system_prompt")
+        seen["kb_id"] = kwargs.get("kb_id")
+        return {
+            "answer": "索引是加速查询的结构。",
+            "citations": [
+                {
+                    "chunk_id": "c1",
+                    "content": "索引是加速查询的物理结构",
+                    "score": 0.9,
+                    "meta": {
+                        "source_type": "tutorial",
+                        "chapter_id": "ch-sql",
+                        "section_id": "sec-1",
+                    },
+                }
+            ],
+            "trace_id": "trace-chat",
+        }
+
+    monkeypatch.setattr(rag_router.nexusflow, "search_knowledge_bases_with_trace", fake_search)
+    monkeypatch.setattr(rag_router.nexusflow, "chat_complete", fake_chat)
+
+    body = client.post("/api/rag/answer", json={"query": "什么是索引"}).json()
+
+    assert seen["kb_ids"] == ["kb_sys_tutorials", "kb_sys_questions"]
+    assert seen["kb_id"] == "kb_sys_tutorials"
+    assert "材料" in str(seen["system_prompt"])
+    assert body["engine"] == "nexusflow"
+    assert body["answer"].startswith("索引")
+    assert body["citations"][0]["ref_id"] == "ch-sql"
+    assert body["trace_id"] == "trace-chat"
+
+
 def test_status_before_build(client):
     """空索引的 status：built=False + 中文提示，不 500。"""
     response = client.get("/api/rag/status")

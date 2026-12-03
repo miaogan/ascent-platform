@@ -198,7 +198,11 @@ def test_unmatched_role_degrades_to_notice(
     profile = profile_factory(target_role="产品经理")
     repository.insert_profile(profile)
     paper = exam_service.create_run(profile.id)
-    exam_service.submit_run(paper.run_id, {question.id: ["A"] for question in paper.questions})
+    asyncio.run(
+        exam_service.submit_run(
+            paper.run_id, {question.id: ["A"] for question in paper.questions}
+        )
+    )
 
     report = _build([paper.run_id])
 

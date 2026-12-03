@@ -14,6 +14,9 @@ psycopg[binary]>=3.2
 psycopg-pool>=3.2
 # r98：限流窗口 / 会话缓存 / 读缓存 / 分布式锁的共享层
 redis>=5.0
+# 可观测：/metrics 暴露 HTTP 请求计数与耗时，供 Prometheus 抓取。
+prometheus-client>=0.21
+# OpenTelemetry 依赖在 Dockerfile 单独一层安装，避免改动本文件导致主依赖全量重装。
 
 # 开发 / 测试
 pytest>=8.0
