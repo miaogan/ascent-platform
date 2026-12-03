@@ -4,7 +4,7 @@
 > 合成在制作机（RTX 4070 Laptop 8GB）跑，产物走 `/audio/` 静态分发，不进 Git、不进镜像。
 
 > **当前口径（2026-11-23）**：音频生产**唯一后端是 VoxCPM2**，CosyVoice（CV2/CV3）
-> 已全量归档到 `D:/work_space/_archive/sc_tts_cosyvoice_2026-11-23/`。
+> 已全量归档到本地 `_archive/sc_tts_cosyvoice_2026-11-23/`。
 > 主线两种方式：零样本 `--vox-ref`（发布用合规音），或挂 `--vox-lora`（gdg 音色仅本地试听）。
 > `out/audio/` 原 12 节 CV2 产物也已归档，前端音源改指向 VoxCPM2 LoRA 样片。
 
@@ -37,12 +37,12 @@ mock 后端生成**等长静音** + 比例时间轴：用来先把播放器、�
 （**gdg 系素材及 LoRA 仅供本地试听，不得发布**）。
 
 ```bash
-D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/synthesize.py \
+"$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \
   --backend voxcpm --vox-ref <合规参考音> --plan-dir scripts/tts/out/plans_gen
 ```
 
 > **CosyVoice 已全量归档（2026-11-23）**：CV2/CV3 权重、仓库、后端代码、12 节产物、
-> AB 评测全部移到 `D:/work_space/_archive/sc_tts_cosyvoice_2026-11-23/`（不删除，可还原）。
+> AB 评测全部移到本地 `_archive/sc_tts_cosyvoice_2026-11-23/`（不删除，可还原）。
 > 原因：主线定稿 VoxCPM2；AB 实测 CV2 情绪相对变异 27.3% vs CV3 9.1%，
 > 但 CV2 参考音授权存疑、CV3 带宽不合格。命令与踩坑记录见归档 `INDEX.md`
 > 和 `code/synthesize_cv_backup.py`。发布合规口径见 `RELEASE-DATA-SOP.md`。
@@ -84,8 +84,8 @@ D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/synthesize.py \
 
 ```bash
 # 单口章（默认只跑 form=solo，duo 章自动跳过并打印提示）
-D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/synthesize.py \
-    --backend voxcpm --vox-ref D:/work_space/_tts/dataset/slices/ep3-0386.wav
+"$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \
+    --backend voxcpm --vox-ref "$LDT_TTS_ROOT/dataset/slices/ep3-0386.wav"
 ```
 
 **为什么必须用 `venv_voxcpm` 的解释器**：VoxCPM2 要 torch≥2.5，CosyVoice 那套是 2.3.1，

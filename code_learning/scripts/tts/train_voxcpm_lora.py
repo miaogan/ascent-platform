@@ -13,8 +13,8 @@
 
 用法：
     python scripts/tts/train_voxcpm_lora.py \\
-        --dataset D:/work_space/_tts/voxcpm_ds \\
-        --out     D:/work_space/_tts/voxcpm_lora/gdg_v1 \\
+        --dataset "$LDT_TTS_ROOT/voxcpm_ds" \\
+        --out     "$LDT_TTS_ROOT/voxcpm_lora/gdg_v1" \\
         --steps   1500
 """
 
@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(r'D:/work_space/_tts/VoxCPM-main')
-DEFAULT_MODEL = Path(r'D:/work_space/_tts/VoxCPM/pretrained_models')
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
+REPO = TTS_ROOT / "VoxCPM-main"
+DEFAULT_MODEL = TTS_ROOT / "VoxCPM" / "pretrained_models"
 
 
 def main() -> int:

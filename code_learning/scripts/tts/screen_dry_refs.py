@@ -9,7 +9,7 @@
 另外附带 4–6k 占比（带宽），因为太窄的切片出来一定闷。
 
 用法：
-    python scripts/tts/screen_dry_refs.py --dir D:/work_space/_tts/dataset/slices --top 12
+    python scripts/tts/screen_dry_refs.py --dir "$LDT_TTS_ROOT/dataset/slices" --top 12
 """
 
 from __future__ import annotations

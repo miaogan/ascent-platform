@@ -26,14 +26,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-REPO = Path(r"D:/work_space/_tts/VoxCPM-main")
-DEFAULT_MODEL = Path(r"D:/work_space/_tts/VoxCPM/pretrained_models")
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
+REPO = TTS_ROOT / "VoxCPM-main"
+DEFAULT_MODEL = TTS_ROOT / "VoxCPM" / "pretrained_models"
 
 
 def load_lines(args) -> list[str]:

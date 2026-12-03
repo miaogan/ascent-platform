@@ -23,11 +23,12 @@
 from __future__ import annotations
 
 import math
+import os
 import runpy
 import sys
 from pathlib import Path
 
-REPO = Path(r'D:/work_space/_tts/VoxCPM-main')
+REPO = Path(os.environ.get("LDT_TTS_ROOT", "_tts")) / "VoxCPM-main"
 
 
 def patch_transformers_scheduler() -> None:

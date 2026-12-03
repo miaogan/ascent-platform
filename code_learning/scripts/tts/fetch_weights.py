@@ -14,7 +14,7 @@ hf-mirror 只有 0.2–0.8 MB/s（4.4GB 要 6 小时）。ModelScope（魔搭）
 用法：
     python scripts/tts/fetch_weights.py \\
         --repo OpenBMB/VoxCPM2 \\
-        --out D:/work_space/_tts/VoxCPM/pretrained_models \\
+        --out "$LDT_TTS_ROOT/VoxCPM/pretrained_models" \\
         --files model.safetensors tokenizer.json tokenization_voxcpm2.py \\
                 tokenizer_config.json special_tokens_map.json
 

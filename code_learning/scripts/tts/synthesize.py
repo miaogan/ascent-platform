@@ -24,8 +24,8 @@
     # 单口章（默认只跑 solo）
     python scripts/tts/synthesize.py --backend mock --limit-sections 2
     # 用 VoxCPM2 的专用环境跑（venv_voxcpm，torch>=2.5）
-    D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/synthesize.py \\
-        --backend voxcpm --vox-ref D:/work_space/_tts/dataset/slices/ep3-0386.wav
+    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \\
+        --backend voxcpm --vox-ref "$LDT_TTS_ROOT/dataset/slices/ep3-0386.wav"
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import struct
 import sys
@@ -42,6 +43,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
 PLAN_DIR = HERE / 'out' / 'plans'
 AUDIO_DIR = HERE / 'out' / 'audio'
 SAMPLE_RATE = 24000
@@ -280,7 +282,7 @@ class VoxCPM2Backend:
         except Exception as exc:  # pragma: no cover
             sys.exit(
                 f'VoxCPM 依赖未就绪（{exc}）。\n'
-                f'  请用专用环境运行：D:/work_space/_tts/venv_voxcpm/Scripts/python.exe'
+                f'  请用专用环境运行：{TTS_ROOT / "venv_voxcpm" / "Scripts" / "python.exe"}'
             )
         ref = Path(ref_wav)
         if not ref.exists():
@@ -631,9 +633,9 @@ def main() -> int:
     parser.add_argument('--max-pause-ms', type=int, default=300,
                         help='单口段间停顿上限 ms（默认 300；对口不受限）')
     # ---- VoxCPM2 ----
-    parser.add_argument('--vox-model-dir', default='D:/work_space/_tts/VoxCPM/pretrained_models',
+    parser.add_argument('--vox-model-dir', default=str(TTS_ROOT / 'VoxCPM' / 'pretrained_models'),
                         help='VoxCPM2 权重目录（本地，不走网络）')
-    parser.add_argument('--vox-repo', default='D:/work_space/_tts/VoxCPM-main', help='VoxCPM 代码目录')
+    parser.add_argument('--vox-repo', default=str(TTS_ROOT / 'VoxCPM-main'), help='VoxCPM 代码目录')
     parser.add_argument('--vox-ref', default=None,
                         help='VoxCPM2 参考音。实测最干+最清晰的是 dataset/slices/ep3-0386.wav')
     parser.add_argument('--vox-cfg', type=float, default=1.5,

@@ -18,9 +18,9 @@
     # 2) 合成（须在 voxcpm venv 的 python 下跑；已合成齐全的章自动跳过，断点续跑）
     #    批量单进程：模型每批只加载一次（默认 8 章/批，--batch-size 0 = 全部一批）；
     #    一批硬崩就拆成单章重试，坏章只影响自己。
-    D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/make_audio.py synth \
+    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/make_audio.py synth \
         --plans-dir scripts/tts/out/plans_full --out-audio scripts/tts/out/audio_full \
-        --vox-ref D:/work_space/_tts/dataset/slices/<合规参考音>.wav \
+        --vox-ref "$LDT_TTS_ROOT/dataset/slices/<合规参考音>.wav" \
         [--vox-lora <checkpoint>] [--batch-size 8] [--vox-timesteps 10] [--only <chapterId>]
 
     # 3) 索引（synthesize.py 每次合成后自动重建；本子命令用于不重跑合成的手动重建）
@@ -34,7 +34,7 @@
     #    守卫 = scripts/tts/voice_compliant.marker（内容：合规音色说明 + 日期）；
     #    标记不存在时产物只留本地（受限音色红线：绝不自动进仓库）。
     python scripts/tts/make_audio.py watch --interval 1800 \
-        --python D:/work_space/_tts/venv_voxcpm/Scripts/python.exe \
+        --python "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" \
         --vox-ref <合规参考音> --push
 
 新知识接入路径（不新增任何环节）：登记 coverage 分层 → `draft_spoken.py` 出草稿 →

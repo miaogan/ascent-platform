@@ -18,9 +18,9 @@
 
 用法：
     python scripts/tts/build_voxcpm_dataset.py \\
-        --list D:/work_space/_tts/dataset/list_all.txt \\
-        --out  D:/work_space/_tts/voxcpm_ds \\
-        --ref  D:/work_space/_tts/dataset/slices/ep3-0386.wav
+        --list "$LDT_TTS_ROOT/dataset/list_all.txt" \\
+        --out  "$LDT_TTS_ROOT/voxcpm_ds" \\
+        --ref  "$LDT_TTS_ROOT/dataset/slices/ep3-0386.wav"
 """
 
 from __future__ import annotations

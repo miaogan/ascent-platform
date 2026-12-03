@@ -75,7 +75,7 @@ SECRET_PATTERNS = {
 PATH_PATTERNS = {
     "windows-user-path": re.compile(r"\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+", re.I),
     "windows-workspace-path": re.compile(r"\b[A-Za-z]:[\\/]+work_space[\\/]", re.I),
-    "windows-absolute-path": re.compile(r"\b[A-Za-z]:[\\/]+"),
+    "windows-absolute-path": re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:[\\/]+"),
     "unix-user-path": re.compile(r"(?<![\w.])/(?:Users|home)/[^/\s]+"),
 }
 

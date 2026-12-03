@@ -4,7 +4,7 @@
 用途：换机器 / 重装环境后 30 秒确认链路通。跑完整实验请用 `infer_voxcpm.py`。
 
 用法：
-    D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/smoke_voxcpm.py
+    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/smoke_voxcpm.py
 """
 
 from __future__ import annotations
@@ -12,12 +12,14 @@ from __future__ import annotations
 import sys
 import time
 import warnings
+import os
 from pathlib import Path
 
 warnings.filterwarnings("ignore")
 
-REPO = Path(r"D:/work_space/_tts/VoxCPM-main")
-MODEL_DIR = Path(r"D:/work_space/_tts/VoxCPM/pretrained_models")
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
+REPO = TTS_ROOT / "VoxCPM-main"
+MODEL_DIR = TTS_ROOT / "VoxCPM" / "pretrained_models"
 
 
 def main() -> int:
