@@ -74,6 +74,12 @@ outputs/
 .trae/
 .codegraph/
 .dsh/
+.agent_context/
+.multica/
+.screenshots/
+.ascent-backups/
+AGENTS.md
+**/AGENTS.md
 .DS_Store
 Thumbs.db
 

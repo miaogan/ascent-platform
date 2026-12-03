@@ -3,6 +3,17 @@
 All notable public changes are recorded here. Component snapshots are listed in the
 paired release manifest under `docs/release.md`.
 
+## [Unreleased]
+
+### Changed
+
+- Established the Ascent repository root as the sole development checkout and removed
+  the duplicate nested `ascent-platform` working copy.
+- Preserved both path-scoped project histories and documented their verification under
+  the combined repository release model.
+- Kept agent instructions, runtime state, local configuration, caches, and Git mirror
+  backups outside the public tree.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

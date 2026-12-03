@@ -5,7 +5,8 @@ résumé, a target job description, interview practice, and a learning plan into
 traceable workflow, backed by a multi-tenant AI platform for retrieval, agents,
 workflows, and isolated code execution.
 
-The public repository combines two previously separate projects:
+This repository root is the single development, release, and deployment source for
+Ascent. It combines two previously separate projects:
 
 - `code_learning/` is the learner-facing application. It owns résumé parsing,
   capability evidence, interview and assessment flows, reports, exercises, and the
@@ -16,6 +17,10 @@ The public repository combines two previously separate projects:
 
 The internal directory names are intentionally unchanged so existing build paths,
 Compose files, tests, and project documentation remain valid.
+
+There is no nested `ascent-platform` checkout. Run the documented commands from this
+repository root; the separately maintained `code_learning` and `NexusFlow` GitHub
+repositories remain the archival sources for their original branches.
 
 ## Current maturity
 
@@ -261,9 +266,11 @@ The merged tree is based on:
 - `code_learning` branch `epic/blend` at `2f0db9e`
 - `NexusFlow` branch `epic/blend` at `a568f36`
 
-The public history excludes internal task folders, agent instructions, local paths,
-and an internal-only source document across all commits. See
-[Release](docs/release.md) for the paired manifest and rollback contract.
+The single root repository contains the path-scoped history of both projects. The
+public history excludes internal task folders, agent instructions, local paths, and
+an internal-only source document across all commits. See
+[Release](docs/release.md) for the lineage checks, paired manifest, and rollback
+contract.
 
 ## License and security
 

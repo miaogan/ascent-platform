@@ -17,3 +17,7 @@ around the questions needed to run, review, and release Ascent:
 Historical internal task folders are not part of the public repository. The
 canonical architecture, evidence, release boundary, and rollback rules are maintained
 in this directory to avoid two drifting copies.
+
+The root repository is the only development and release checkout. Its merged history
+contains path-scoped imports from the original `code_learning` and `NexusFlow`
+branches; [Release](release.md) records the branch tips and verification commands.

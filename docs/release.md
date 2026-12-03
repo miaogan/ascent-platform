@@ -1,5 +1,36 @@
 # Paired release manifest and rollback
 
+## Combined repository model
+
+`ascent-platform` is the single Ascent development, release, and deployment
+repository. The two component directories are ordinary trees in this repository, not
+submodules or nested repositories.
+
+The combined history preserves both source histories beneath their directory prefixes:
+
+- `code_learning/`: 287 path-scoped commits ending at `f7692da`
+- `NexusFlow/`: 121 path-scoped commits ending at `61f489a`
+- Merge commit `3a66f2b` has those two imported tips as its parents.
+
+The original branch commits `2f0db9e` and `a568f36` identify the content used for the
+public snapshot. Their source repositories are archived separately and are not
+rewritten or updated by Ascent releases.
+
+Verify the combined lineage from a fresh clone:
+
+```powershell
+git rev-list --parents -n 1 3a66f2b
+git merge-base --is-ancestor history/code_learning/epic/blend main
+git merge-base --is-ancestor history/NexusFlow/epic/blend main
+git log --oneline -- history/code_learning/epic/blend
+git log --oneline -- history/NexusFlow/epic/blend
+git ls-tree -r --name-only history/code_learning/epic/blend | Select-String '^code_learning/'
+git ls-tree -r --name-only history/NexusFlow/epic/blend | Select-String '^NexusFlow/'
+```
+
+The `history/...` refs are local branch refs in the combined repository. They make the
+path-scoped import auditable without recreating the two inner Git repositories.
+
 ## Ascent 0.1.0 source snapshot
 
 | Component | Source branch | Source commit |
