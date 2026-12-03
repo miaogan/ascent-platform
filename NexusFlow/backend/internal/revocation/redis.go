@@ -9,6 +9,11 @@ import (
 
 const redisKeyPrefix = "auth:revoked:"
 
+// Revocation is an authentication fact. A stalled Redis connection must turn
+// into a prompt fail-closed response instead of consuming the HTTP request
+// timeout through the go-redis retry/backoff defaults.
+const redisIOTimeout = time.Second
+
 // RedisBlacklist shares revocations across processes. Each revoked token id is
 // a key with a TTL equal to the token's remaining lifetime, so Redis expires
 // entries automatically and the list never needs manual pruning.
@@ -17,7 +22,7 @@ type RedisBlacklist struct {
 }
 
 func NewRedisBlacklist(addr string) (*RedisBlacklist, error) {
-	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	rdb := redis.NewClient(redisOptions(addr))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := rdb.Ping(ctx).Err(); err != nil {
@@ -25,6 +30,16 @@ func NewRedisBlacklist(addr string) (*RedisBlacklist, error) {
 		return nil, err
 	}
 	return &RedisBlacklist{rdb: rdb}, nil
+}
+
+func redisOptions(addr string) *redis.Options {
+	return &redis.Options{
+		Addr:         addr,
+		DialTimeout:  redisIOTimeout,
+		ReadTimeout:  redisIOTimeout,
+		WriteTimeout: redisIOTimeout,
+		MaxRetries:   -1,
+	}
 }
 
 func (r *RedisBlacklist) Revoke(ctx context.Context, tokenID string, ttl time.Duration) error {

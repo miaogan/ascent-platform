@@ -177,7 +177,8 @@ services:
       - objects:/data/objects
       - ./guardrail/policy.json:/etc/nexusflow/guardrail/policy.json:ro
     secrets:
-      - jwt_public_keys
+      - source: jwt_public_keys
+        target: jwt_public_keys.json
     networks:
       default:
         # Stable DNS name used by code_learning's server-side fusion client.
@@ -245,8 +246,10 @@ services:
       redis:
         condition: service_healthy
     secrets:
-      - jwt_public_keys
-      - jwt_signing_key
+      - source: jwt_public_keys
+        target: jwt_public_keys.json
+      - source: jwt_signing_key
+        target: jwt_signing_key.pem
 
   user-service:
     build:
