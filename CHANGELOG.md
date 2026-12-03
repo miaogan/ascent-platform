@@ -10,7 +10,7 @@ paired release manifest under `docs/release.md`.
 - Established the Ascent repository root as the sole development checkout and removed
   the duplicate nested `ascent-platform` working copy.
 - Preserved both path-scoped project histories and documented their verification under
-  the combined repository release model.
+  the combined repository release model, with archival tags for fresh-clone checks.
 - Kept agent instructions, runtime state, local configuration, caches, and Git mirror
   backups outside the public tree.
 

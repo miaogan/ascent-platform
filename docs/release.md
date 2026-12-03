@@ -20,16 +20,17 @@ Verify the combined lineage from a fresh clone:
 
 ```powershell
 git rev-list --parents -n 1 3a66f2b
-git merge-base --is-ancestor history/code_learning/epic/blend main
-git merge-base --is-ancestor history/NexusFlow/epic/blend main
-git log --oneline -- history/code_learning/epic/blend
-git log --oneline -- history/NexusFlow/epic/blend
-git ls-tree -r --name-only history/code_learning/epic/blend | Select-String '^code_learning/'
-git ls-tree -r --name-only history/NexusFlow/epic/blend | Select-String '^NexusFlow/'
+git merge-base --is-ancestor source/code-learning-epic-blend main
+git merge-base --is-ancestor source/nexusflow-epic-blend main
+git log --oneline -- source/code-learning-epic-blend
+git log --oneline -- source/nexusflow-epic-blend
+git ls-tree -r --name-only source/code-learning-epic-blend | Select-String '^code_learning/'
+git ls-tree -r --name-only source/nexusflow-epic-blend | Select-String '^NexusFlow/'
 ```
 
-The `history/...` refs are local branch refs in the combined repository. They make the
-path-scoped import auditable without recreating the two inner Git repositories.
+The `source/...` refs are annotated archival tags in the public repository. They make
+the path-scoped import auditable from a fresh clone without recreating the two inner
+Git repositories.
 
 ## Ascent 0.1.0 source snapshot
 
