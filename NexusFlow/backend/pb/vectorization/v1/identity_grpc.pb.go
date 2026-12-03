@@ -19,12 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuthService_Register_FullMethodName       = "/vectorization.v1.AuthService/Register"
-	AuthService_Login_FullMethodName          = "/vectorization.v1.AuthService/Login"
-	AuthService_Refresh_FullMethodName        = "/vectorization.v1.AuthService/Refresh"
-	AuthService_Logout_FullMethodName         = "/vectorization.v1.AuthService/Logout"
-	AuthService_Validate_FullMethodName       = "/vectorization.v1.AuthService/Validate"
-	AuthService_ChangePassword_FullMethodName = "/vectorization.v1.AuthService/ChangePassword"
+	AuthService_Register_FullMethodName          = "/vectorization.v1.AuthService/Register"
+	AuthService_Login_FullMethodName             = "/vectorization.v1.AuthService/Login"
+	AuthService_Refresh_FullMethodName           = "/vectorization.v1.AuthService/Refresh"
+	AuthService_Logout_FullMethodName            = "/vectorization.v1.AuthService/Logout"
+	AuthService_Validate_FullMethodName          = "/vectorization.v1.AuthService/Validate"
+	AuthService_IssueSandboxToken_FullMethodName = "/vectorization.v1.AuthService/IssueSandboxToken"
+	AuthService_ChangePassword_FullMethodName    = "/vectorization.v1.AuthService/ChangePassword"
 )
 
 // AuthServiceClient is the client API for AuthService service.
@@ -38,6 +39,9 @@ type AuthServiceClient interface {
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*LoginResponse, error)
 	Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*LogoutResponse, error)
 	Validate(ctx context.Context, in *ValidateRequest, opts ...grpc.CallOption) (*ValidateResponse, error)
+	// Internal-only signing operation. The gateway forwards an already verified
+	// principal scope; only auth-service has access to private key material.
+	IssueSandboxToken(ctx context.Context, in *IssueSandboxTokenRequest, opts ...grpc.CallOption) (*IssueSandboxTokenResponse, error)
 	// 自助改密：校验旧密码 → 递增 pwd_version → 当前 access/refresh 立即失效。
 	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
 }
@@ -100,6 +104,16 @@ func (c *authServiceClient) Validate(ctx context.Context, in *ValidateRequest, o
 	return out, nil
 }
 
+func (c *authServiceClient) IssueSandboxToken(ctx context.Context, in *IssueSandboxTokenRequest, opts ...grpc.CallOption) (*IssueSandboxTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueSandboxTokenResponse)
+	err := c.cc.Invoke(ctx, AuthService_IssueSandboxToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *authServiceClient) ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ChangePasswordResponse)
@@ -121,6 +135,9 @@ type AuthServiceServer interface {
 	Refresh(context.Context, *RefreshRequest) (*LoginResponse, error)
 	Logout(context.Context, *LogoutRequest) (*LogoutResponse, error)
 	Validate(context.Context, *ValidateRequest) (*ValidateResponse, error)
+	// Internal-only signing operation. The gateway forwards an already verified
+	// principal scope; only auth-service has access to private key material.
+	IssueSandboxToken(context.Context, *IssueSandboxTokenRequest) (*IssueSandboxTokenResponse, error)
 	// 自助改密：校验旧密码 → 递增 pwd_version → 当前 access/refresh 立即失效。
 	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
 	mustEmbedUnimplementedAuthServiceServer()
@@ -147,6 +164,9 @@ func (UnimplementedAuthServiceServer) Logout(context.Context, *LogoutRequest) (*
 }
 func (UnimplementedAuthServiceServer) Validate(context.Context, *ValidateRequest) (*ValidateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Validate not implemented")
+}
+func (UnimplementedAuthServiceServer) IssueSandboxToken(context.Context, *IssueSandboxTokenRequest) (*IssueSandboxTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method IssueSandboxToken not implemented")
 }
 func (UnimplementedAuthServiceServer) ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangePassword not implemented")
@@ -262,6 +282,24 @@ func _AuthService_Validate_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_IssueSandboxToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IssueSandboxTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).IssueSandboxToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_IssueSandboxToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).IssueSandboxToken(ctx, req.(*IssueSandboxTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AuthService_ChangePassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ChangePasswordRequest)
 	if err := dec(in); err != nil {
@@ -306,6 +344,10 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Validate",
 			Handler:    _AuthService_Validate_Handler,
+		},
+		{
+			MethodName: "IssueSandboxToken",
+			Handler:    _AuthService_IssueSandboxToken_Handler,
 		},
 		{
 			MethodName: "ChangePassword",

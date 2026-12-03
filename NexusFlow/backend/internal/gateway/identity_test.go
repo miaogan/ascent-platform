@@ -151,7 +151,7 @@ func TestIdentityRejectsTokenWithoutCurrentPwdVersion(t *testing.T) {
 	}
 }
 
-func TestRevocationOutageFailsClosedForWritesAndAdmins(t *testing.T) {
+func TestRevocationOutageFailsClosedForEveryProtectedRequest(t *testing.T) {
 	g := newIdentityGateway(t)
 	h := g.Router()
 	admin := loginToken(t, h, "admin", "admin123")
@@ -166,8 +166,8 @@ func TestRevocationOutageFailsClosedForWritesAndAdmins(t *testing.T) {
 	g.blacklist = failingBlacklist{MemoryBlacklist: revocation.NewMemoryBlacklist()}
 	h = g.Router()
 
-	if w := call(t, h, http.MethodGet, "/v1/me", student, nil); w.Code != http.StatusOK {
-		t.Fatalf("student read during revocation outage = %d, want 200: %s", w.Code, w.Body.String())
+	if w := call(t, h, http.MethodGet, "/v1/me", student, nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("student read during revocation outage = %d, want 503: %s", w.Code, w.Body.String())
 	}
 	if w := call(t, h, http.MethodPost, "/v1/files", student, nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("student write during revocation outage = %d, want 503: %s", w.Code, w.Body.String())

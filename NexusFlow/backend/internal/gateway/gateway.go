@@ -67,6 +67,7 @@ type Gateway struct {
 	objects        store.ObjectStore
 	logger         *slog.Logger
 	secret         string
+	verifier       *tenant.Verifier
 	allowAnon      bool
 	tracer         tracing.Tracer
 	// feedbackStore persists user ratings independently of tracing.
@@ -184,6 +185,22 @@ func WithTokenBlacklist(b revocation.Blacklist) Option {
 	}
 }
 
+// WithTokenVerifier switches JWT validation to the production RS256 key set.
+func WithTokenVerifier(v *tenant.Verifier) Option {
+	return func(g *Gateway) {
+		if v != nil {
+			g.verifier = v
+		}
+	}
+}
+
+func (g *Gateway) parseTokenInfo(raw, expected string) (tenant.TokenInfo, error) {
+	if g.verifier != nil {
+		return g.verifier.ParseTokenInfo(raw, expected)
+	}
+	return tenant.ParseTokenInfo(g.secret, raw, expected)
+}
+
 // WithAPIKeys enables tenant API-key issuance and bearer authentication for
 // the OpenAI-compatible endpoint.
 func WithAPIKeys(store apikey.Store) Option {
@@ -280,6 +297,10 @@ func (g *Gateway) Router() *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 	r.GET("/metrics", gin.WrapH(metrics.Handler()))
+	if g.verifier != nil {
+		r.GET("/.well-known/jwks.json", g.jwks)
+		r.GET("/v1/auth/jwks", g.jwks)
+	}
 
 	// Public authentication endpoints: no bearer token required.
 	pub := r.Group("/v1/auth")
@@ -293,10 +314,10 @@ func (g *Gateway) Router() *gin.Engine {
 
 	// Sandbox callbacks: authenticated with a short-lived scoped token that
 	// executeSandbox injects into the sandbox environment.
-	r.POST("/v1/sandbox/callback/search", SandboxAuth(g.secret), g.sandboxCallbackSearch)
-	r.POST("/v1/sandbox/callback/tools/:name", SandboxAuth(g.secret), g.sandboxCallbackTool)
+	r.POST("/v1/sandbox/callback/search", g.sandboxAuth(), g.sandboxCallbackSearch)
+	r.POST("/v1/sandbox/callback/tools/:name", g.sandboxAuth(), g.sandboxCallbackTool)
 
-	v1 := r.Group("/v1", Auth(g.secret, g.allowAnon, g.blacklist, g.apiKeys, g.validateAccessToken), APIKeyRateLimit(), RateLimit(50, 100))
+	v1 := r.Group("/v1", g.authMiddleware(), APIKeyRateLimit(), RateLimit(50, 100))
 	v1.POST("/auth/logout", g.logout)
 	v1.POST("/auth/change-password", g.changePassword)
 	v1.POST("/files", RequirePermission("file:write"), g.uploadFile)
@@ -442,6 +463,16 @@ func (g *Gateway) Router() *gin.Engine {
 	v1.GET("/permissions", RequirePermission("role:read"), g.listPermissions)
 
 	return r
+}
+
+func (g *Gateway) jwks(c *gin.Context) {
+	body, err := g.verifier.JWKS()
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "JWKS unavailable"})
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=300")
+	c.Data(http.StatusOK, "application/jwk-set+json", body)
 }
 
 // publicContext propagates a trace id for unauthenticated endpoints without
@@ -1279,17 +1310,34 @@ func (g *Gateway) executeSandbox(c *gin.Context) {
 		env[key] = value
 	}
 	if len(scopeKB) > 0 {
+		if g.auth == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "auth service is not configured"})
+			return
+		}
 		ttl := time.Duration(int(body.TimeoutSeconds)+60) * time.Second
 		if ttl > 10*time.Minute {
 			ttl = 10 * time.Minute
 		}
-		token, err := tenant.IssueSandboxToken(
-			g.secret, principal, scopeKB, scopeTools, ttl,
+		tokenResp, err := g.auth.IssueSandboxToken(
+			ctx, &pb.IssueSandboxTokenRequest{
+				TenantId:           principal.TenantID,
+				UserId:             principal.UserID,
+				Roles:              principal.Roles,
+				Departments:        principal.Departments,
+				Permissions:        principal.Permissions,
+				KbIds:              scopeKB,
+				Tools:              scopeTools,
+				PwdV:               int32(principal.PwdVersion),
+				MustChangePassword: principal.MustChangePassword,
+				Email:              principal.Email,
+				TtlSeconds:         int64(ttl.Seconds()),
+			},
 		)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "issue sandbox token: " + err.Error()})
 			return
 		}
+		token := tokenResp.GetToken()
 		env["NEXUSFLOW_GATEWAY_URL"] = sandboxCallbackBase(c)
 		env["NEXUSFLOW_TOKEN"] = token
 		env["NEXUSFLOW_KB_IDS"] = strings.Join(scopeKB, ",")

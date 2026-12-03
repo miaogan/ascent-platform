@@ -81,6 +81,19 @@ func Auth(
 	secret string, allowAnonymous bool, blacklist revocation.Blacklist,
 	keys apikey.Store, validate TokenValidator,
 ) gin.HandlerFunc {
+	return authWithVerifier(
+		func(raw, expected string) (tenant.TokenInfo, error) {
+			return tenant.ParseTokenInfo(secret, raw, expected)
+		},
+		allowAnonymous, blacklist, keys, validate,
+	)
+}
+
+func authWithVerifier(
+	parse func(raw, expected string) (tenant.TokenInfo, error),
+	allowAnonymous bool, blacklist revocation.Blacklist,
+	keys apikey.Store, validate TokenValidator,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := bearerToken(c.GetHeader("Authorization"))
 		fromCookie := false
@@ -143,7 +156,7 @@ func Auth(
 			return
 		}
 
-		info, err := tenant.ParseTokenInfo(secret, raw, tenant.TokenTypeAccess)
+		info, err := parse(raw, tenant.TokenTypeAccess)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			return
@@ -152,17 +165,12 @@ func Auth(
 			c.Request.Context(), blacklist, info.ID,
 		)
 		if revokeErr != nil {
-			// Reads get a bounded grace path through their remaining access-token
-			// TTL. Writes and administrators fail closed while revocation cannot
-			// be verified.
-			if unsafeMethod(c.Request.Method) ||
-				tenant.HasPermission(info.Principal, "*") {
-				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
-					"error": "token revocation service unavailable",
-				})
-				return
-			}
-			c.Header("X-Auth-Degraded", "revocation-unavailable")
+			// Revocation is an authentication fact. If it cannot be checked,
+			// no JWT-protected business request may proceed.
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+				"error": "token revocation service unavailable",
+			})
+			return
 		}
 		if revoked {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token revoked"})
@@ -187,6 +195,12 @@ func Auth(
 		c.Request = c.Request.WithContext(tenant.With(c.Request.Context(), info.Principal))
 		c.Next()
 	}
+}
+
+func (g *Gateway) authMiddleware() gin.HandlerFunc {
+	return authWithVerifier(
+		g.parseTokenInfo, g.allowAnon, g.blacklist, g.apiKeys, g.validateAccessToken,
+	)
 }
 
 // bearerToken extracts the credentials from an Authorization header.

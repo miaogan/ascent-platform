@@ -7,29 +7,38 @@ import (
 	"time"
 )
 
+func revoked(t *testing.T, b Blacklist, tokenID string) bool {
+	t.Helper()
+	value, err := CheckDetailed(context.Background(), b, tokenID)
+	if err != nil {
+		t.Fatalf("check revocation: %v", err)
+	}
+	return value
+}
+
 func TestMemoryBlacklistRevokeAndExpire(t *testing.T) {
 	b := NewMemoryBlacklist()
 	ctx := context.Background()
 
-	if Check(ctx, b, "") {
+	if revoked(t, b, "") {
 		t.Error("empty token id must not be treated as revoked")
 	}
 	if err := b.Revoke(ctx, "", time.Minute); err != nil {
 		t.Fatalf("revoke empty id: %v", err)
 	}
-	if Check(ctx, b, "tok-1") {
+	if revoked(t, b, "tok-1") {
 		t.Error("token revoked before Revoke was called")
 	}
 	if err := b.Revoke(ctx, "tok-1", time.Minute); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
-	if !Check(ctx, b, "tok-1") {
+	if !revoked(t, b, "tok-1") {
 		t.Error("token not revoked after Revoke")
 	}
 
 	// Entries expire with the token, so the list self-prunes.
 	b.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
-	if Check(ctx, b, "tok-1") {
+	if revoked(t, b, "tok-1") {
 		t.Error("expired revocation still reported as active")
 	}
 }
@@ -39,7 +48,7 @@ func TestMemoryBlacklistIgnoresExpiredTTL(t *testing.T) {
 	if err := b.Revoke(context.Background(), "tok-2", 0); err != nil {
 		t.Fatalf("revoke with zero ttl: %v", err)
 	}
-	if Check(context.Background(), b, "tok-2") {
+	if revoked(t, b, "tok-2") {
 		t.Error("already-expired token should not be stored")
 	}
 }

@@ -12,6 +12,9 @@ func clearAuthEnv(t *testing.T) {
 	for _, key := range []string{
 		"APP_ENV",
 		"JWT_SECRET",
+		"JWT_PUBLIC_KEYS_FILE",
+		"JWT_PRIVATE_KEY_FILE",
+		"JWT_ACTIVE_KID",
 		"ALLOW_ANONYMOUS",
 		"ALLOW_SELF_REGISTER",
 		"TOKEN_BLACKLIST_DRIVER",
@@ -25,7 +28,9 @@ func clearAuthEnv(t *testing.T) {
 func hardenedProd() Config {
 	return Config{
 		Env:                  "prod",
-		JWTSecret:            "0123456789abcdef0123456789abcdef",
+		JWTSecret:            "",
+		JWTPublicKeysFile:    "/run/secrets/jwt_public_keys.json",
+		JWTActiveKID:         "active-2026-12",
 		AllowAnonymous:       false,
 		AllowSelfRegister:    false,
 		TokenBlacklistDriver: "redis",
@@ -74,8 +79,9 @@ func TestValidateRejectsUnsafeProduction(t *testing.T) {
 		mutate func(*Config)
 		want   string
 	}{
-		{"empty secret", func(c *Config) { c.JWTSecret = "" }, "JWT_SECRET"},
-		{"dev default secret", func(c *Config) { c.JWTSecret = devJWTSecret }, "JWT_SECRET"},
+		{"empty public key file", func(c *Config) { c.JWTPublicKeysFile = "" }, "JWT_PUBLIC_KEYS_FILE"},
+		{"empty active kid", func(c *Config) { c.JWTActiveKID = "" }, "JWT_ACTIVE_KID"},
+		{"shared secret", func(c *Config) { c.JWTSecret = "shared" }, "JWT_SECRET"},
 		{"anonymous", func(c *Config) { c.AllowAnonymous = true }, "ALLOW_ANONYMOUS"},
 		{"self register", func(c *Config) { c.AllowSelfRegister = true }, "ALLOW_SELF_REGISTER"},
 		{"loopback redis", func(c *Config) { c.RedisAddr = "127.0.0.1:6379" }, "REDIS_ADDR"},

@@ -2,7 +2,10 @@ package identity
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +75,45 @@ func TestAuthRegisterLoginRefresh(t *testing.T) {
 	}
 	if ref.Tokens.AccessToken == "" {
 		t.Error("refresh returned empty access token")
+	}
+}
+
+func TestAuthServiceIssuesRS256WithConfiguredKid(t *testing.T) {
+	privateKey, material, err := tenant.GenerateKeyMaterial()
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	verifier, err := tenant.NewVerifier([]tenant.KeyMaterial{material})
+	if err != nil {
+		t.Fatalf("new verifier: %v", err)
+	}
+	signer, err := tenant.NewSigner(privateKey, material.KID, verifier)
+	if err != nil {
+		t.Fatalf("new signer: %v", err)
+	}
+	svc := NewAuthService(seededStore(t), AuthConfig{
+		Signer:            signer,
+		AccessTTL:         5 * time.Minute,
+		RefreshTTL:        time.Hour,
+		AllowSelfRegister: false,
+	})
+	login, err := svc.Login(context.Background(), &pb.LoginRequest{
+		TenantId: "default", Username: "admin", Password: "admin123",
+	})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	headerPart := strings.Split(login.Tokens.AccessToken, ".")[0]
+	headerRaw, err := base64.RawURLEncoding.DecodeString(headerPart)
+	if err != nil {
+		t.Fatalf("decode header: %v", err)
+	}
+	var header map[string]any
+	if err := json.Unmarshal(headerRaw, &header); err != nil {
+		t.Fatalf("decode header JSON: %v", err)
+	}
+	if header["alg"] != "RS256" || header["kid"] != material.KID {
+		t.Fatalf("unexpected JWT header: %+v", header)
 	}
 }
 
@@ -173,6 +215,27 @@ func TestAuthRefreshFailsClosedWhenRevocationUnavailable(t *testing.T) {
 		RefreshToken: login.Tokens.RefreshToken,
 	}); status.Code(err) != codes.Unavailable {
 		t.Fatalf("refresh during revocation outage code = %v, want Unavailable", status.Code(err))
+	}
+}
+
+func TestAuthValidateFailsClosedWhenRevocationUnavailable(t *testing.T) {
+	m := seededStore(t)
+	cfg := AuthConfig{
+		Secret: "test-secret", AccessTTL: 5 * time.Minute, RefreshTTL: time.Hour,
+	}
+	issuer := NewAuthService(m, cfg)
+	ctx := context.Background()
+	login, err := issuer.Login(ctx, &pb.LoginRequest{
+		TenantId: "default", Username: "admin", Password: "admin123",
+	})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	svc := NewAuthService(m, cfg, WithRevocationList(unavailableBlacklist{}))
+	if _, err := svc.Validate(ctx, &pb.ValidateRequest{
+		AccessToken: login.Tokens.AccessToken,
+	}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("validate during revocation outage code = %v, want Unavailable", status.Code(err))
 	}
 }
 

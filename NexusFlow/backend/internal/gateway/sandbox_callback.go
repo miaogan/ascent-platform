@@ -23,9 +23,17 @@ const sandboxCallbackToolSearch = "search.query"
 // SandboxAuth validates a short-lived sandbox token. Regular user/API-key
 // credentials are rejected here; the token only unlocks the callback routes.
 func SandboxAuth(secret string) gin.HandlerFunc {
+	return sandboxAuthWithVerifier(func(raw string) (tenant.TokenInfo, error) {
+		return tenant.ParseSandboxToken(secret, raw)
+	})
+}
+
+func sandboxAuthWithVerifier(
+	parse func(raw string) (tenant.TokenInfo, error),
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := bearerToken(c.GetHeader("Authorization"))
-		info, err := tenant.ParseSandboxToken(secret, raw)
+		info, err := parse(raw)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"error": "invalid sandbox token",
@@ -37,6 +45,12 @@ func SandboxAuth(secret string) gin.HandlerFunc {
 		)
 		c.Next()
 	}
+}
+
+func (g *Gateway) sandboxAuth() gin.HandlerFunc {
+	return sandboxAuthWithVerifier(func(raw string) (tenant.TokenInfo, error) {
+		return g.parseTokenInfo(raw, tenant.TokenTypeSandbox)
+	})
 }
 
 // sandboxCallbackBase is the address the sandbox process should reach.

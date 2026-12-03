@@ -16,10 +16,35 @@ import (
 
 // AuthConfig controls token issuance and self-registration.
 type AuthConfig struct {
-	Secret            string
+	// Secret is the legacy HS256 path used only by development/tests.
+	Secret string
+	// Signer enables the production RS256 path. When present it is the sole
+	// token issuer and verifier for this service.
+	Signer            *tenant.Signer
 	AccessTTL         time.Duration
 	RefreshTTL        time.Duration
 	AllowSelfRegister bool
+}
+
+func (c AuthConfig) parseToken(raw, expected string) (tenant.TokenInfo, error) {
+	if c.Signer != nil {
+		return c.Signer.ParseTokenInfo(raw, expected)
+	}
+	return tenant.ParseTokenInfo(c.Secret, raw, expected)
+}
+
+func (c AuthConfig) issueToken(p tenant.Principal, ttl time.Duration) (string, error) {
+	if c.Signer != nil {
+		return c.Signer.IssueToken(p, ttl)
+	}
+	return tenant.IssueToken(c.Secret, p, ttl)
+}
+
+func (c AuthConfig) issueRefreshToken(p tenant.Principal, ttl time.Duration) (string, error) {
+	if c.Signer != nil {
+		return c.Signer.IssueRefreshToken(p, ttl)
+	}
+	return tenant.IssueRefreshToken(c.Secret, p, ttl)
 }
 
 func (c AuthConfig) accessTTL() time.Duration {
@@ -98,7 +123,7 @@ func (s *AuthService) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Logi
 }
 
 func (s *AuthService) Refresh(ctx context.Context, req *pb.RefreshRequest) (*pb.LoginResponse, error) {
-	info, err := tenant.ParseTokenInfo(s.cfg.Secret, req.GetRefreshToken(), tenant.TokenTypeRefresh)
+	info, err := s.cfg.parseToken(req.GetRefreshToken(), tenant.TokenTypeRefresh)
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
 	}
@@ -130,7 +155,7 @@ func (s *AuthService) Refresh(ctx context.Context, req *pb.RefreshRequest) (*pb.
 func (s *AuthService) ChangePassword(
 	ctx context.Context, req *pb.ChangePasswordRequest,
 ) (*pb.ChangePasswordResponse, error) {
-	info, err := tenant.ParseTokenInfo(s.cfg.Secret, req.GetAccessToken(), tenant.TokenTypeAccess)
+	info, err := s.cfg.parseToken(req.GetAccessToken(), tenant.TokenTypeAccess)
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, ErrInvalidToken.Error())
 	}
@@ -175,7 +200,7 @@ func (s *AuthService) ChangePassword(
 // parse are ignored: logout stays idempotent.
 func (s *AuthService) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.LogoutResponse, error) {
 	if raw := strings.TrimSpace(req.GetRefreshToken()); raw != "" && s.revoked != nil {
-		if info, err := tenant.ParseTokenInfo(s.cfg.Secret, raw, tenant.TokenTypeRefresh); err == nil {
+		if info, err := s.cfg.parseToken(raw, tenant.TokenTypeRefresh); err == nil {
 			revokeToken(ctx, s.revoked, info)
 		}
 	}
@@ -211,11 +236,15 @@ func requireActiveToken(
 }
 
 func (s *AuthService) Validate(ctx context.Context, req *pb.ValidateRequest) (*pb.ValidateResponse, error) {
-	info, err := tenant.ParseTokenInfo(s.cfg.Secret, req.GetAccessToken(), tenant.TokenTypeAccess)
+	info, err := s.cfg.parseToken(req.GetAccessToken(), tenant.TokenTypeAccess)
 	if err != nil {
 		return &pb.ValidateResponse{Valid: false}, nil
 	}
-	if revocation.Check(ctx, s.revoked, info.ID) {
+	revoked, err := revocation.CheckDetailed(ctx, s.revoked, info.ID)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "token revocation service unavailable")
+	}
+	if revoked {
 		return &pb.ValidateResponse{Valid: false}, nil
 	}
 	p := info.Principal
@@ -232,6 +261,47 @@ func (s *AuthService) Validate(ctx context.Context, req *pb.ValidateRequest) (*p
 	return &pb.ValidateResponse{Valid: true, User: userToPB(u)}, nil
 }
 
+// IssueSandboxToken is the only sandbox-signing path. The gateway verifies the
+// caller and sends the already-resolved scope; private key material never
+// leaves auth-service.
+func (s *AuthService) IssueSandboxToken(
+	_ context.Context, req *pb.IssueSandboxTokenRequest,
+) (*pb.IssueSandboxTokenResponse, error) {
+	ttl := time.Duration(req.GetTtlSeconds()) * time.Second
+	if ttl <= 0 || ttl > 10*time.Minute {
+		return nil, status.Error(codes.InvalidArgument, "ttl_seconds must be between 1 and 600")
+	}
+	principal := tenant.Principal{
+		TenantID:           req.GetTenantId(),
+		UserID:             req.GetUserId(),
+		Roles:              req.GetRoles(),
+		Departments:        req.GetDepartments(),
+		Permissions:        req.GetPermissions(),
+		PwdVersion:         int(req.GetPwdV()),
+		MustChangePassword: req.GetMustChangePassword(),
+		Email:              req.GetEmail(),
+	}
+	var (
+		token string
+		err   error
+	)
+	if s.cfg.Signer != nil {
+		token, err = s.cfg.Signer.IssueSandboxToken(
+			principal, req.GetKbIds(), req.GetTools(), ttl,
+		)
+	} else {
+		token, err = tenant.IssueSandboxToken(
+			s.cfg.Secret, principal, req.GetKbIds(), req.GetTools(), ttl,
+		)
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &pb.IssueSandboxTokenResponse{
+		Token: token, ExpiresIn: int64(ttl.Seconds()),
+	}, nil
+}
+
 func (s *AuthService) issue(ctx context.Context, u User) (*pb.LoginResponse, error) {
 	perms := s.permissionsFor(ctx, u.Roles)
 	p := tenant.Principal{
@@ -244,11 +314,11 @@ func (s *AuthService) issue(ctx context.Context, u User) (*pb.LoginResponse, err
 		MustChangePassword: u.MustChangePassword,
 		Email:              u.Email,
 	}
-	access, err := tenant.IssueToken(s.cfg.Secret, p, s.cfg.accessTTL())
+	access, err := s.cfg.issueToken(p, s.cfg.accessTTL())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	refresh, err := tenant.IssueRefreshToken(s.cfg.Secret, p, s.cfg.refreshTTL())
+	refresh, err := s.cfg.issueRefreshToken(p, s.cfg.refreshTTL())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
 	"google.golang.org/grpc"
@@ -31,6 +32,15 @@ import (
 func main() {
 	cfg := config.MustLoad()
 	logger := log.New("gateway")
+	var verifier *tenant.Verifier
+	if cfg.JWTPublicKeysFile != "" {
+		loaded, err := tenant.LoadVerifierFile(cfg.JWTPublicKeysFile)
+		if err != nil {
+			logger.Error("load JWT public keys", "error", err)
+			os.Exit(1)
+		}
+		verifier = loaded
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -200,6 +210,7 @@ func main() {
 			MaxQueries:      cfg.QuotaMaxQueriesPerMonth,
 		}),
 		gateway.WithTokenBlacklist(blacklist),
+		gateway.WithTokenVerifier(verifier),
 		gateway.WithTracer(tracer),
 		gateway.WithGuardrail(guardStore),
 		gateway.WithGuardrailPolicy(guardPolicy),

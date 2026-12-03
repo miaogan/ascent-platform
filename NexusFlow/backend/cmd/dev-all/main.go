@@ -31,6 +31,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/sandbox"
 	"github.com/nexusflow/nexusflow/backend/internal/state"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
 	"github.com/nexusflow/nexusflow/backend/internal/workflow"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
@@ -195,8 +196,23 @@ func main() {
 		logger.Warn("metering backend unavailable, falling back to memory", "error", err)
 		meterStore = metering.NewMemoryStore()
 	}
+	var verifier *tenant.Verifier
+	var signer *tenant.Signer
+	if cfg.JWTPublicKeysFile != "" {
+		verifier, err = tenant.LoadVerifierFile(cfg.JWTPublicKeysFile)
+		if err != nil {
+			logger.Error("load JWT public keys", "error", err)
+			os.Exit(1)
+		}
+		signer, err = tenant.LoadSigner(cfg.JWTPrivateKeyFile, cfg.JWTActiveKID, verifier)
+		if err != nil {
+			logger.Error("load JWT signing key", "error", err)
+			os.Exit(1)
+		}
+	}
 	authSvc := identity.NewAuthService(identityStore, identity.AuthConfig{
 		Secret:            cfg.JWTSecret,
+		Signer:            signer,
 		AccessTTL:         cfg.AccessTokenTTL,
 		RefreshTTL:        cfg.RefreshTokenTTL,
 		AllowSelfRegister: cfg.AllowSelfRegister,
@@ -346,6 +362,7 @@ func main() {
 		objects,
 		logger, cfg.JWTSecret, cfg.AllowAnonymous,
 		gateway.WithTracer(tracer),
+		gateway.WithTokenVerifier(verifier),
 		gateway.WithAllowedUploadHosts(cfg.ObjectStoreAllowedHosts),
 		gateway.WithIdentity(
 			pb.NewAuthServiceClient(authConn),

@@ -11,6 +11,9 @@ service AuthService {
   rpc Refresh(RefreshRequest) returns (LoginResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc Validate(ValidateRequest) returns (ValidateResponse);
+  // Internal-only signing operation. The gateway forwards an already verified
+  // principal scope; only auth-service has access to private key material.
+  rpc IssueSandboxToken(IssueSandboxTokenRequest) returns (IssueSandboxTokenResponse);
   // 自助改密：校验旧密码 → 递增 pwd_version → 当前 access/refresh 立即失效。
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 }
@@ -63,6 +66,25 @@ message TokenPair {
   string access_token = 1;
   string refresh_token = 2;
   int64 expires_in = 3;  // access token 有效期（秒）
+}
+
+message IssueSandboxTokenRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  repeated string roles = 3;
+  repeated string departments = 4;
+  repeated string permissions = 5;
+  repeated string kb_ids = 6;
+  repeated string tools = 7;
+  int32 pwd_v = 8;
+  bool must_change_password = 9;
+  string email = 10;
+  int64 ttl_seconds = 11;
+}
+
+message IssueSandboxTokenResponse {
+  string token = 1;
+  int64 expires_in = 2;
 }
 
 message RoleInfo {

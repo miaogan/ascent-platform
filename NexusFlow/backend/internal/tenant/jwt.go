@@ -58,8 +58,9 @@ func ParseTypedToken(secret, raw, expected string) (Principal, error) {
 	return info.Principal, err
 }
 
-// ParseTokenInfo verifies the token signature and expiry, then returns the
-// principal together with the jti and expiry used by the revocation list.
+// ParseTokenInfo verifies a legacy HS256 token and returns the principal
+// together with the jti and expiry used by the revocation list. Production
+// processes use Verifier from jwt_keys.go and never call this path.
 func ParseTokenInfo(secret, raw, expected string) (TokenInfo, error) {
 	claims := &Claims{}
 	tok, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
@@ -74,6 +75,13 @@ func ParseTokenInfo(secret, raw, expected string) (TokenInfo, error) {
 	if !tok.Valid || claims.TenantID == "" {
 		return TokenInfo{}, errors.New("invalid token")
 	}
+	return tokenInfoFromClaims(claims, expected)
+}
+
+func tokenInfoFromClaims(claims *Claims, expected string) (TokenInfo, error) {
+	if claims == nil || claims.TenantID == "" {
+		return TokenInfo{}, errors.New("invalid token")
+	}
 	typ := claims.TokenType
 	if typ == "" {
 		typ = TokenTypeAccess // legacy tokens are access tokens
@@ -83,10 +91,10 @@ func ParseTokenInfo(secret, raw, expected string) (TokenInfo, error) {
 	}
 	info := TokenInfo{
 		Principal: Principal{
-			TenantID:    claims.TenantID,
-			UserID:      claims.UserID,
-			Roles:       claims.Roles,
-			Departments: claims.Departments,
+			TenantID:           claims.TenantID,
+			UserID:             claims.UserID,
+			Roles:              claims.Roles,
+			Departments:        claims.Departments,
 			Permissions:        claims.Permissions,
 			KBIDs:              claims.KBIDs,
 			Tools:              claims.Tools,
@@ -145,10 +153,10 @@ func ParseSandboxToken(secret, raw string) (TokenInfo, error) {
 
 func issue(secret string, p Principal, ttl time.Duration, typ string) (string, error) {
 	claims := Claims{
-		TenantID:    p.TenantID,
-		UserID:      p.UserID,
-		Roles:       p.Roles,
-		Departments: p.Departments,
+		TenantID:           p.TenantID,
+		UserID:             p.UserID,
+		Roles:              p.Roles,
+		Departments:        p.Departments,
 		Permissions:        p.Permissions,
 		TokenType:          typ,
 		PwdVersion:         p.PwdVersion,

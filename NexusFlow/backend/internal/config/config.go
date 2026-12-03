@@ -132,8 +132,17 @@ type Config struct {
 	// (SSRF guard). Empty means only the ObjectStoreBase host is allowed.
 	ObjectStoreAllowedHosts []string
 
-	JWTSecret      string
-	AllowAnonymous bool
+	// JWTSecret is the development/test HS256 key. Production rejects it and
+	// verifies RS256 tokens against JWTPublicKeysFile instead.
+	JWTSecret string
+	// JWTPublicKeysFile contains {"keys":[{"kid":"...","pem":"..."}]}. It is
+	// public material and is mounted into every token verifier.
+	JWTPublicKeysFile string
+	// JWTPrivateKeyFile is mounted only into auth-service (or dev-all). Business
+	// services receive public keys only.
+	JWTPrivateKeyFile string
+	JWTActiveKID      string
+	AllowAnonymous    bool
 	// TokenBlacklistDriver selects the JWT revocation store: memory | redis.
 	// Redis shares revocations between the gateway and auth-service.
 	TokenBlacklistDriver string
@@ -242,9 +251,14 @@ func Load() Config {
 	}
 	// Local/dev runs may target loopback receivers; production defaults to
 	// rejecting private addresses to mitigate SSRF.
-	allowPrivate := env("APP_ENV", "dev") != "prod"
+	appEnv := env("APP_ENV", "dev")
+	allowPrivate := !Config{Env: appEnv}.IsProd()
+	defaultJWTSecret := devJWTSecret
+	if !allowPrivate {
+		defaultJWTSecret = ""
+	}
 	return Config{
-		Env: env("APP_ENV", "dev"),
+		Env: appEnv,
 
 		GatewayHTTPAddr:        env("GATEWAY_HTTP_ADDR", ":8080"),
 		IngestionGRPCAddr:      env("INGESTION_GRPC_ADDR", ":9095"),
@@ -321,8 +335,11 @@ func Load() Config {
 		ObjectStoreBase:         env("OBJECT_STORE_BASE", "http://127.0.0.1:9000/nexusflow"),
 		ObjectStoreAllowedHosts: objectStoreHosts(env("OBJECT_STORE_ALLOWED_HOSTS", ""), env("OBJECT_STORE_BASE", "http://127.0.0.1:9000/nexusflow")),
 
-		JWTSecret:      env("JWT_SECRET", devJWTSecret),
-		AllowAnonymous: envBool("ALLOW_ANONYMOUS", false),
+		JWTSecret:         env("JWT_SECRET", defaultJWTSecret),
+		JWTPublicKeysFile: env("JWT_PUBLIC_KEYS_FILE", ""),
+		JWTPrivateKeyFile: env("JWT_PRIVATE_KEY_FILE", ""),
+		JWTActiveKID:      env("JWT_ACTIVE_KID", ""),
+		AllowAnonymous:    envBool("ALLOW_ANONYMOUS", false),
 
 		TokenBlacklistDriver: env("TOKEN_BLACKLIST_DRIVER", "redis"),
 
@@ -424,9 +441,17 @@ func (c Config) Validate() error {
 		return nil
 	}
 	var problems []string
-	if secret := strings.TrimSpace(c.JWTSecret); secret == "" || secret == devJWTSecret {
+	if strings.TrimSpace(c.JWTPublicKeysFile) == "" {
 		problems = append(problems,
-			"JWT_SECRET must be set explicitly in production (the built-in development secret is not allowed)")
+			"JWT_PUBLIC_KEYS_FILE must be set in production (RS256 public key set is required)")
+	}
+	if strings.TrimSpace(c.JWTActiveKID) == "" {
+		problems = append(problems,
+			"JWT_ACTIVE_KID must be set in production")
+	}
+	if strings.TrimSpace(c.JWTSecret) != "" {
+		problems = append(problems,
+			"JWT_SECRET is a development-only HS256 key and is forbidden in production")
 	}
 	if c.AllowAnonymous {
 		problems = append(problems,

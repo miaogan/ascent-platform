@@ -3,8 +3,8 @@
 // Tokens carry a jti claim; logging out records that id here until the token's
 // natural expiry, and every authentication check rejects revoked ids. A Redis
 // backend shares the list across the gateway and auth-service processes; the
-// in-memory backend keeps the same behaviour within a single process, which is
-// the degraded path when Redis is unavailable.
+// memory backend is development/test-only. Production startup fails when the
+// configured Redis backend is unavailable.
 package revocation
 
 import (
@@ -24,21 +24,12 @@ type Blacklist interface {
 }
 
 // CheckDetailed reports whether tokenID is revoked and preserves backend
-// errors. Callers that enforce a degraded-mode policy use this form.
+// errors. Authentication callers must fail closed when err is non-nil.
 func CheckDetailed(ctx context.Context, b Blacklist, tokenID string) (bool, error) {
 	if b == nil || tokenID == "" {
 		return false, nil
 	}
 	return b.Revoked(ctx, tokenID)
-}
-
-// Check preserves the internal identity-service default: a backend error is
-// surfaced by CheckDetailed at the gateway edge, where mutating routes fail
-// closed. These internal calls remain fail-open until that edge has decided
-// whether the request is eligible for read-only degradation.
-func Check(ctx context.Context, b Blacklist, tokenID string) bool {
-	revoked, err := CheckDetailed(ctx, b, tokenID)
-	return err == nil && revoked
 }
 
 // MemoryBlacklist keeps revocations in-process. It is the dev default and the

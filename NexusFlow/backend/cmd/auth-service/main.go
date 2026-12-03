@@ -12,6 +12,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/log"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
 	"google.golang.org/grpc"
 )
@@ -20,6 +21,16 @@ import (
 func main() {
 	cfg := config.MustLoad()
 	logger := log.New("auth-service")
+	verifier, err := tenant.LoadVerifierFile(cfg.JWTPublicKeysFile)
+	if err != nil {
+		logger.Error("load JWT public keys", "error", err)
+		os.Exit(1)
+	}
+	signer, err := tenant.LoadSigner(cfg.JWTPrivateKeyFile, cfg.JWTActiveKID, verifier)
+	if err != nil {
+		logger.Error("load JWT signing key", "error", err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -50,6 +61,7 @@ func main() {
 
 	svc := identity.NewAuthService(store, identity.AuthConfig{
 		Secret:            cfg.JWTSecret,
+		Signer:            signer,
 		AccessTTL:         cfg.AccessTokenTTL,
 		RefreshTTL:        cfg.RefreshTokenTTL,
 		AllowSelfRegister: cfg.AllowSelfRegister,
