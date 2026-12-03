@@ -21,7 +21,7 @@ flowchart TB
 
     subgraph CL["code_learning 前店"]
         FE["前台 Web<br/>学习 · JD 对位 · 面试 · 刷题 · 跃迁档案"]
-        BE["后端 API<br/>本地验签（共享 JWT_SECRET）+ jti 黑名单校验"]
+        BE["后端 API<br/>RS256 公钥验签 + jti 吊销校验"]
         ADMIN["管理壳页面<br/>/admin/engine/*"]
     end
 
@@ -154,7 +154,7 @@ NEXUSFLOW_ENABLED（默认 false）是后厂能力开关，不是身份故障的
 阶段二完成身份收口后，code_learning 独立账号库退役，登录与鉴权的事实源只剩 NexusFlow。此时登录链路断开，NEXUSFLOW_ENABLED=false 无法兜底，原因有四：
 
 1. 无本地凭据可退。code_learning 不再保存可校验的账号与口令，关闭开关只能停掉对后厂的业务调用，无法凭空产生合法登录态。
-2. 验签依赖共享密钥。JWT 由 NexusFlow 签发，code_learning 仅用相同的 JWT_SECRET 在本地验签；Auth Service 不可用或密钥轮换后不一致时，新登录与既有令牌校验都会失败。
+2. 验签依赖公钥集。JWT 由 NexusFlow Auth Service 用 RS256 私钥签发，code_learning 只加载公钥；Auth Service 不可用或业务侧公钥未先完成滚动更新时，新登录与既有令牌校验都会失败。
 3. 吊销依赖共享 Redis。jti 黑名单位于 Redis DB 0，Redis 不可达时无法判断令牌是否已被吊销：放行会破坏“秒级封禁”，全拒又会让所有已登录学员掉线。
 4. 管理入口同源依赖。/admin/engine/* 内嵌控制台本身托管在 NexusFlow，后厂不可用时管理壳只能展示空白或错误页，降级开关无法补位。
 
@@ -166,6 +166,8 @@ NEXUSFLOW_ENABLED（默认 false）是后厂能力开关，不是身份故障的
 - 登录链路熔断：NexusFlow 登录不可用时，code_learning 不得静默回退本地账号库，应返回明确的 503 与重试指引；对已持有未过期 JWT 的学员，可在限定时间内仅放行本地验签通过的只读页面，写操作与 /admin/engine/* 一律拒绝。
 - Redis 故障策略：为 jti 黑名单增加带 TTL 的本地或近端缓存；Redis 不可达时，普通学员只读请求在缓存 TTL 内给予有限宽限，管理员与敏感写操作 fail-closed 并触发审计告警。
 - 应急通道：保留受控的 break-glass 管理员账号（独立存储、强制审计、限时启用），仅用于恢复 NexusFlow，不作为学员登录的长期旁路。
-- 启动前校验：启动时校验 JWT_SECRET 一致性、Redis 连通性与 jti 黑名单可读性，不一致直接拒绝启动并告警，避免带病运行。
+- 启动前校验：生产校验 RS256 公钥集、Auth Service 私钥匹配、Redis 连通性与 jti 黑名单可读性，不一致直接拒绝启动并告警，避免带病运行。
 - 迁移期回滚：阶段二完成前保留 code_learning 账号表的只读快照与回滚脚本，完成切换演练并观察一个稳定窗口后再下线；回滚需同时回切登录中间件与密钥配置。
 - 演练与观测：对 Auth 宕机、Redis 不可用、密钥轮换失败三类场景定期演练，监控中区分“身份不可用”与“能力降级”两类事件。
+
+> 2026-12-03 更新：生产身份边界已切换为 RS256。Auth Service 独占私钥，Gateway 与业务侧只使用公钥/JWKS；Redis 吊销查询失败时所有受保护请求 fail-closed。权威发布边界见 `docs/teamflow/20261203-eris2-single-node-release-boundary/ADR.md`。
