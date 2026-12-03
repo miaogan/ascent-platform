@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/asset"
 	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/feedback"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
@@ -27,6 +28,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
 	"github.com/nexusflow/nexusflow/backend/internal/ratelimit"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
+	"github.com/nexusflow/nexusflow/backend/internal/speech"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
@@ -105,6 +107,10 @@ type Gateway struct {
 	// rateLimiter is shared by every replica in production. The default memory
 	// implementation keeps unit tests and explicit single-process dev runs.
 	rateLimiter ratelimit.Limiter
+	// assets maps stable asset IDs to tenant-owned object-store keys.
+	assets asset.Store
+	// speech proxies offline ASR/TTS to the isolated model service.
+	speech *speech.Client
 }
 
 // Option configures a Gateway at construction time.
@@ -244,6 +250,25 @@ func WithRateLimiter(limiter ratelimit.Limiter) Option {
 	}
 }
 
+// WithAssets attaches tenant-scoped media metadata shared with speech-service.
+func WithAssets(store asset.Store) Option {
+	return func(g *Gateway) {
+		if store != nil {
+			g.assets = store
+		}
+	}
+}
+
+// WithSpeech enables the stable offline ASR/TTS interfaces and native workflow
+// integration through the isolated speech-service.
+func WithSpeech(client *speech.Client) Option {
+	return func(g *Gateway) {
+		if client != nil && client.Ready() {
+			g.speech = client
+		}
+	}
+}
+
 // WithSearchCache memoizes retrieval results until the KB index changes.
 func WithSearchCache(cache SearchResultCache) Option {
 	return func(g *Gateway) {
@@ -336,6 +361,11 @@ func (g *Gateway) Router() *gin.Engine {
 	v1.POST("/auth/logout", g.logout)
 	v1.POST("/auth/change-password", g.changePassword)
 	v1.POST("/files", RequirePermission("file:write"), g.uploadFile)
+	v1.POST("/assets", RequirePermission("speech:use"), g.uploadAsset)
+	v1.GET("/assets/:id", RequirePermission("speech:use"), g.getAsset)
+	v1.DELETE("/assets/:id", RequirePermission("speech:use"), g.deleteAsset)
+	v1.POST("/audio/transcriptions", RequirePermission("speech:use"), g.speechTranscribe)
+	v1.POST("/audio/speech", RequirePermission("speech:use"), g.speechSynthesize)
 	// Cascade delete: object storage + retrieval index + task record.
 	v1.DELETE("/files/:id", RequirePermission("file:delete"), g.deleteFile)
 	// In-place index rebuild from the persisted parsed markdown.

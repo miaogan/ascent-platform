@@ -56,6 +56,27 @@ type Config struct {
 	AgentHubURL     string
 	AgentHubToken   string
 	AgentHubTimeout time.Duration
+	// SpeechHTTPAddr serves the isolated offline ASR/TTS service.
+	SpeechHTTPAddr string
+	// SpeechTarget is the internal speech-service base URL used by Gateway and
+	// workflow-engine. SpeechServiceToken authenticates those internal calls.
+	SpeechTarget       string
+	SpeechServiceToken string
+	// The provider boundary is OpenAI-compatible and may target a local GPU
+	// worker or a managed speech API. Empty credentials make endpoints fail
+	// closed with CAPABILITY_UNAVAILABLE.
+	SpeechProviderBaseURL string
+	SpeechProviderAPIKey  string
+	SpeechASRModel        string
+	SpeechTTSModel        string
+	SpeechRequestTimeout  time.Duration
+	SpeechProviderTimeout time.Duration
+	SpeechMaxConcurrency  int
+	SpeechMaxPending      int
+	// SpeechQuotaDriver selects memory or Redis monthly request accounting.
+	SpeechQuotaDriver     string
+	SpeechQuotaPrefix     string
+	SpeechMonthlyRequests int64
 
 	// Downstream endpoints used by the gateway / workers.
 	IngestionTarget string
@@ -109,6 +130,11 @@ type Config struct {
 	// APIKeyDriver selects the tenant API-key store: memory | postgres.
 	APIKeyDriver      string
 	APIKeyDatabaseURL string
+
+	// Media asset metadata: memory for single-process development, postgres for
+	// tenant-scoped assets shared by gateway and speech-service replicas.
+	AssetDriver      string
+	AssetDatabaseURL string
 
 	// Webhook subscriptions: memory | postgres, HMAC secrets encrypted at rest.
 	WebhookDriver        string
@@ -289,6 +315,20 @@ func Load() Config {
 		AgentHubURL:            env("AGENT_HUB_URL", "http://127.0.0.1:8001"),
 		AgentHubToken:          env("AGENT_HUB_TOKEN", ""),
 		AgentHubTimeout:        envDuration("AGENT_HUB_TIMEOUT", 30*time.Second),
+		SpeechHTTPAddr:         env("SPEECH_HTTP_ADDR", ":8083"),
+		SpeechTarget:           env("SPEECH_TARGET", "http://127.0.0.1:8083"),
+		SpeechServiceToken:     env("SPEECH_SERVICE_TOKEN", ""),
+		SpeechProviderBaseURL:  env("SPEECH_PROVIDER_BASE_URL", ""),
+		SpeechProviderAPIKey:   env("SPEECH_PROVIDER_API_KEY", ""),
+		SpeechASRModel:         env("SPEECH_ASR_MODEL", "whisper-1"),
+		SpeechTTSModel:         env("SPEECH_TTS_MODEL", "tts-1"),
+		SpeechRequestTimeout:   envDuration("SPEECH_REQUEST_TIMEOUT", 3*time.Minute),
+		SpeechProviderTimeout:  envDuration("SPEECH_PROVIDER_TIMEOUT", 2*time.Minute),
+		SpeechMaxConcurrency:   envInt("SPEECH_MAX_CONCURRENCY", 1),
+		SpeechMaxPending:       envInt("SPEECH_MAX_PENDING", 8),
+		SpeechQuotaDriver:      env("SPEECH_QUOTA_DRIVER", "memory"),
+		SpeechQuotaPrefix:      env("SPEECH_QUOTA_PREFIX", "nexusflow:speech:quota"),
+		SpeechMonthlyRequests:  envInt64("SPEECH_MONTHLY_REQUEST_LIMIT", 10000),
 
 		IngestionTarget: env("INGESTION_TARGET", "127.0.0.1:9095"),
 		QueryTarget:     env("QUERY_TARGET", "127.0.0.1:9094"),
@@ -328,6 +368,8 @@ func Load() Config {
 
 		APIKeyDriver:      env("API_KEY_DRIVER", "memory"),
 		APIKeyDatabaseURL: env("API_KEY_DATABASE_URL", ""),
+		AssetDriver:       env("ASSET_DRIVER", "memory"),
+		AssetDatabaseURL:  env("ASSET_DATABASE_URL", ""),
 
 		GatewayURL:           env("GATEWAY_URL", "http://127.0.0.1:8080"),
 		LLMGatewayURL:        env("LLM_GATEWAY_URL", "http://llm-gateway:8082"),

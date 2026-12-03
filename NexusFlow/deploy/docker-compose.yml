@@ -22,6 +22,10 @@ x-app-env: &app-env
   SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set}
   # Share the JWT revocation list between gateway and auth-service.
   TOKEN_BLACKLIST_DRIVER: redis
+  # Media metadata is replicated through PostgreSQL; bytes live on the shared
+  # objects volume. Production speech providers are reached only by the
+  # isolated speech-service.
+  ASSET_DRIVER: postgres
   OBJECT_STORE_DIR: /data/objects
   OBJECT_STORE_BASE: http://minio:9000/nexusflow
   SANDBOX_BACKEND: local
@@ -124,6 +128,9 @@ services:
       # DAG validate/run proxy (RBAC: workflow:run).
       WORKFLOW_TARGET: "http://workflow-engine:8081"
       WORKFLOW_SERVICE_TOKEN: ${WORKFLOW_SERVICE_TOKEN:-}
+      SPEECH_TARGET: "http://speech-service:8083"
+      SPEECH_SERVICE_TOKEN: ${SPEECH_SERVICE_TOKEN:?SPEECH_SERVICE_TOKEN must be set}
+      ASSET_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
       # External data connectors (proxied to the ingestion HTTP listener).
       CONNECTOR_TARGET: "http://ingestion:9098"
       # Persist ratings/implicit feedback even when tracing is a no-op.
@@ -168,6 +175,8 @@ services:
       user-service:
         condition: service_healthy
       agent-hub:
+        condition: service_healthy
+      speech-service:
         condition: service_healthy
       postgres:
         condition: service_healthy
@@ -429,6 +438,8 @@ services:
       WORKFLOW_LLM_API_KEY: ${WORKFLOW_LLM_API_KEY:-}
       WORKFLOW_LLM_MODEL: ${WORKFLOW_LLM_MODEL:-gpt-4o-mini}
       WORKFLOW_LLM_TIMEOUT: ${WORKFLOW_LLM_TIMEOUT:-60s}
+      SPEECH_TARGET: "http://speech-service:8083"
+      SPEECH_SERVICE_TOKEN: ${SPEECH_SERVICE_TOKEN:?SPEECH_SERVICE_TOKEN must be set}
       # Publish workflow lifecycle events to the gateway webhook endpoint.
       GATEWAY_URL: "http://gateway:8080"
       WEBHOOK_EVENTS_TOKEN: ${WEBHOOK_EVENTS_TOKEN:-}
@@ -438,6 +449,40 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      speech-service:
+        condition: service_healthy
+
+  speech-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE: speech-service
+    environment:
+      <<: *app-env
+      SPEECH_HTTP_ADDR: ":8083"
+      SPEECH_SERVICE_TOKEN: ${SPEECH_SERVICE_TOKEN:?SPEECH_SERVICE_TOKEN must be set}
+      SPEECH_PROVIDER_BASE_URL: ${SPEECH_PROVIDER_BASE_URL:-}
+      SPEECH_PROVIDER_API_KEY: ${SPEECH_PROVIDER_API_KEY:-}
+      SPEECH_ASR_MODEL: ${SPEECH_ASR_MODEL:-whisper-1}
+      SPEECH_TTS_MODEL: ${SPEECH_TTS_MODEL:-tts-1}
+      SPEECH_REQUEST_TIMEOUT: ${SPEECH_REQUEST_TIMEOUT:-3m}
+      SPEECH_PROVIDER_TIMEOUT: ${SPEECH_PROVIDER_TIMEOUT:-2m}
+      SPEECH_MAX_CONCURRENCY: ${SPEECH_MAX_CONCURRENCY:-1}
+      SPEECH_MAX_PENDING: ${SPEECH_MAX_PENDING:-8}
+      SPEECH_QUOTA_DRIVER: ${SPEECH_QUOTA_DRIVER:-redis}
+      SPEECH_MONTHLY_REQUEST_LIMIT: ${SPEECH_MONTHLY_REQUEST_LIMIT:-10000}
+      ASSET_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      CAPABILITY_DRIVER: postgres
+      CAPABILITY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      METRICS_ADDR: ""
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/healthz"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - objects:/data/objects
 
   llamaindex:
     build:

@@ -237,7 +237,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
     key_prefix     VARCHAR(16) NOT NULL,  -- 用于前端展示前缀，如 'nf-sk-8a9b...'
     key_hash       VARCHAR(128) NOT NULL UNIQUE, -- SHA-256 哈希值
     allowed_kb_ids JSONB DEFAULT '[]'::jsonb,    -- 允许检索的 kb_id 列表，空数组代表租户内全量
-    scopes         JSONB DEFAULT '["chat:completions", "search:use"]'::jsonb,
+    scopes         JSONB DEFAULT '["chat:completions", "search:use", "speech:use"]'::jsonb,
     rate_limit_rpm INT NOT NULL DEFAULT 60,
     status         VARCHAR(16) NOT NULL DEFAULT 'ACTIVE', -- ACTIVE, REVOKED
     expires_at     TIMESTAMPTZ,

@@ -9,6 +9,7 @@ export type Stage =
   | "control"
   | "agent"
   | "human"
+  | "speech"
   | "data";
 
 export interface PipelineNodeData {
@@ -471,6 +472,7 @@ export interface CapabilityUsageRow {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  billable_units: number;
   avg_latency_ms: number;
 }
 

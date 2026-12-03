@@ -34,6 +34,10 @@ On the release snapshot:
 - Fused learner AI, RAG, embedding, and long-term-memory paths fail closed with
   `CAPABILITY_UNAVAILABLE`; tests assert that local vector/model/memory fallbacks are
   not invoked.
+- Offline speech tests cover tenant-scoped `asset_id` storage, audio header validation,
+  OpenAI-compatible ASR/TTS adapters, priority admission bounds, capability billing
+  records, native DAG nodes, and a full ASR-to-TTS asset round trip. Model responses
+  are faked; real provider latency and capacity still require target-environment tests.
 - LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
   lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
   return co-occurrence, scroll-BM25, or RRF-only success.
@@ -98,6 +102,7 @@ python -m ruff check app tests
 cd ../../NexusFlow/backend
 go test ./...
 go vet ./...
+go test ./internal/asset ./internal/speech ./internal/workflow ./internal/gateway ./internal/capability
 
 cd ../web
 npm ci

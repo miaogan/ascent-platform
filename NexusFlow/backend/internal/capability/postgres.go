@@ -20,7 +20,8 @@ type PostgresStore struct {
 
 const callColumns = `id, tenant_id, user_id, capability, model, route, status,
 	http_status, error_code, latency_ms, first_token_ms, prompt_tokens,
-	completion_tokens, total_tokens, usage_source, trace_id, created_at`
+	completion_tokens, total_tokens, billable_units, billing_unit,
+	usage_source, trace_id, created_at`
 
 var schemaStatements = []string{
 	// 独立 schema：Grafana 只读账号只拿 observability 的 SELECT，不触碰 public 下
@@ -50,6 +51,8 @@ var schemaStatements = []string{
 		completion_tokens BIGINT NOT NULL DEFAULT 0,
 		total_tokens      BIGINT NOT NULL DEFAULT 0,
 		usage_source      VARCHAR(16) NOT NULL DEFAULT 'missing',
+		billable_units    BIGINT NOT NULL DEFAULT 0,
+		billing_unit      VARCHAR(32) NOT NULL DEFAULT '',
 		trace_id          VARCHAR(128) NOT NULL DEFAULT '',
 		created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 	)`,
@@ -59,6 +62,10 @@ var schemaStatements = []string{
 		ON observability.capability_calls (user_id, created_at DESC)`,
 	`CREATE INDEX IF NOT EXISTS idx_capability_calls_capability_time
 		ON observability.capability_calls (capability, created_at DESC)`,
+	`ALTER TABLE observability.capability_calls
+		ADD COLUMN IF NOT EXISTS billable_units BIGINT NOT NULL DEFAULT 0`,
+	`ALTER TABLE observability.capability_calls
+		ADD COLUMN IF NOT EXISTS billing_unit VARCHAR(32) NOT NULL DEFAULT ''`,
 }
 
 const schemaLockKey int64 = 0x4e465f43415041 // "NF_CAPA"
@@ -100,13 +107,14 @@ func (s *PostgresStore) Record(ctx context.Context, call Call) error {
 	}
 	const insert = `INSERT INTO observability.capability_calls (tenant_id, user_id, capability,
 		model, route, status, http_status, error_code, latency_ms, first_token_ms,
-		prompt_tokens, completion_tokens, total_tokens, usage_source, trace_id, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`
+		prompt_tokens, completion_tokens, total_tokens, billable_units, billing_unit,
+		usage_source, trace_id, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`
 	if _, err := s.db.ExecContext(ctx, insert,
 		call.TenantID, call.UserID, call.Capability, call.Model, call.Route,
 		call.Status, call.HTTPStatus, call.ErrorCode, call.LatencyMS, call.FirstTokenMS,
-		call.PromptTokens, call.CompletionTokens, call.TotalTokens, call.UsageSource,
-		call.TraceID, call.CreatedAt,
+		call.PromptTokens, call.CompletionTokens, call.TotalTokens, call.BillableUnits,
+		call.BillingUnit, call.UsageSource, call.TraceID, call.CreatedAt,
 	); err != nil {
 		return fmt.Errorf("capability: insert: %w", err)
 	}
@@ -145,8 +153,8 @@ func (s *PostgresStore) Calls(ctx context.Context, filter Filter) ([]Call, error
 			&call.ID, &call.TenantID, &call.UserID, &call.Capability, &call.Model,
 			&call.Route, &call.Status, &call.HTTPStatus, &call.ErrorCode,
 			&call.LatencyMS, &call.FirstTokenMS, &call.PromptTokens,
-			&call.CompletionTokens, &call.TotalTokens, &call.UsageSource,
-			&call.TraceID, &call.CreatedAt,
+			&call.CompletionTokens, &call.TotalTokens, &call.BillableUnits,
+			&call.BillingUnit, &call.UsageSource, &call.TraceID, &call.CreatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("capability: scan: %w", err)
 		}
@@ -185,6 +193,7 @@ func (s *PostgresStore) Usage(ctx context.Context, filter Filter) (UsageSummary,
 		COALESCE(SUM(prompt_tokens), 0),
 		COALESCE(SUM(completion_tokens), 0),
 		COALESCE(SUM(total_tokens), 0),
+		COALESCE(SUM(billable_units), 0),
 		COALESCE(AVG(latency_ms), 0)
 		FROM observability.capability_calls ` + where + ` GROUP BY capability ORDER BY capability`
 	rows, err := s.db.QueryContext(ctx, byCap, args...)
@@ -196,7 +205,7 @@ func (s *PostgresStore) Usage(ctx context.Context, filter Filter) (UsageSummary,
 		var row CapabilityUsage
 		if err := rows.Scan(
 			&row.Capability, &row.Calls, &row.Errors, &row.PromptTokens,
-			&row.CompletionTokens, &row.TotalTokens, &row.AvgLatencyMS,
+			&row.CompletionTokens, &row.TotalTokens, &row.BillableUnits, &row.AvgLatencyMS,
 		); err != nil {
 			return summary, fmt.Errorf("capability: scan capability: %w", err)
 		}

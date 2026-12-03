@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from "reactflow";
 import type { PipelineNodeData, Stage } from "../types";
 
 const STAGE_STYLE: Record<Stage, { ring: string; badge: string; letter: string }> = {
+  speech: { ring: "border-teal-400/40", badge: "bg-teal-400/10 text-teal-300", letter: "S" },
   ingest: { ring: "border-sky-400/40", badge: "bg-sky-400/10 text-sky-300", letter: "摄" },
   parse: { ring: "border-violet-400/40", badge: "bg-violet-400/10 text-violet-300", letter: "解" },
   index: { ring: "border-accent/40", badge: "bg-accent/10 text-accent", letter: "索" },

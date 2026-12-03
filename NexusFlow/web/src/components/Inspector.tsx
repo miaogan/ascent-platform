@@ -18,6 +18,8 @@ const CONFIG_SAMPLES: Record<string, Record<string, unknown>> = {
     timeout_seconds: 10,
     packages: [],
   },
+  asr: { asset_id: "asset-id", language: "zh", prompt: "", priority: "normal" },
+  tts: { text: "需要朗读的文本", voice: "alloy", format: "mp3", speed: 1, priority: "normal" },
   condition: { field: "intent", equals: "knowledge_qa", then: ["query"], else: ["noop"] },
   loop: {
     items: "items",
@@ -41,6 +43,8 @@ const CONFIG_HINTS: Record<string, string> = {
   set: "key / value",
   query: "query / query_from、kb_id、top_k、final_top_n、rerank_model",
   sandbox: "code、runtime、timeout_seconds、packages、input",
+  asr: "asset_id / asset_id_from、language、prompt、priority",
+  tts: "text / text_from、voice、format、speed、priority",
   condition: "field、equals/contains/in、then、else",
   loop: "items、max_concurrency、sub_dag",
   human_approval: "prompt；需 HITL 开启",
@@ -51,7 +55,7 @@ const CONFIG_HINTS: Record<string, string> = {
 };
 
 const DECLARATIVE_TYPES = new Set(["ingest", "parse", "index"]);
-const REAL_TYPES = new Set(["query", "sandbox", "agent", "nl2sql", "http", "llm"]);
+const REAL_TYPES = new Set(["query", "sandbox", "agent", "nl2sql", "http", "llm", "asr", "tts"]);
 
 interface Props {
   selected: PipelineNode | null;

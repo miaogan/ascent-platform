@@ -278,7 +278,7 @@ curl -s $GATEWAY/v1/workflows/runs/<run_id>/approve -X POST \
 
 ### 3.7 API Key 与 OpenAI 兼容调用
 
-在“API Key”页面签发 Key，选择作用域（`chat:completions`、`search:use`）、允许访问的知识库与每分钟上限。明文只在创建时显示。
+在“API Key”页面签发 Key，选择作用域（`chat:completions`、`search:use`、`speech:use`）、允许访问的知识库与每分钟上限。明文只在创建时显示。
 
 ```bash
 GATEWAY=http://127.0.0.1:18080

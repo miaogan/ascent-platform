@@ -1,6 +1,7 @@
 import type { PaletteItem, Stage } from "../types";
 
 const DOT: Record<Stage, string> = {
+  speech: "bg-teal-400",
   ingest: "bg-sky-400",
   parse: "bg-violet-400",
   index: "bg-accent",
