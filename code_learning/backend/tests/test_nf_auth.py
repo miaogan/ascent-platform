@@ -152,6 +152,7 @@ def test_revocation_client_forces_db0(monkeypatch: pytest.MonkeyPatch) -> None:
     client = nf_auth._revocation_client()
     assert client is not None
     assert client.connection_pool.connection_kwargs["db"] == 0
+    assert client.get_retry()._retries == 0
 
 
 @pytest.mark.parametrize(

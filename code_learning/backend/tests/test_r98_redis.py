@@ -22,6 +22,18 @@ from app.services import rate_limit
 REDIS_TEST_URL = os.environ.get("REDIS_TEST_URL", "redis://127.0.0.1:6380/0")
 
 
+def test_cache_client_disables_implicit_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redis failures must degrade promptly instead of multiplying socket timeouts."""
+    monkeypatch.setenv("REDIS_URL", REDIS_TEST_URL)
+    get_settings.cache_clear()
+    redis_cache.reset_client()
+    client = redis_cache.get_client()
+    assert client is not None
+    assert client.get_retry()._retries == 0
+    redis_cache.reset_client()
+    get_settings.cache_clear()
+
+
 @pytest.fixture()
 def real_redis(monkeypatch: pytest.MonkeyPatch) -> None:
     """切到真实 Redis 并清掉本套件的 key；连不上就 skip。"""

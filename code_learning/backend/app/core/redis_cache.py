@@ -30,6 +30,8 @@ from contextlib import contextmanager
 from typing import Any
 
 import redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 from app.core.config import get_settings
 
@@ -89,6 +91,7 @@ def get_client() -> redis.Redis | None:
                     socket_connect_timeout=1.0,
                     socket_timeout=1.0,
                     health_check_interval=30,
+                    retry=Retry(NoBackoff(), 0),
                 )
     return _client
 

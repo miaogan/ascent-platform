@@ -29,6 +29,8 @@ import redis
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 from app.core.config import get_settings
 from app.core.errors import (
@@ -276,6 +278,7 @@ def _revocation_client() -> redis.Redis | None:
                     decode_responses=True,
                     socket_connect_timeout=1.0,
                     socket_timeout=1.0,
+                    retry=Retry(NoBackoff(), 0),
                 )
     return _client
 
