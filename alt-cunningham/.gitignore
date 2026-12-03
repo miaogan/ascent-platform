@@ -1,0 +1,88 @@
+# WorkBuddy 项目数据（含临时探测脚本，不入库）
+.workbuddy/
+
+# 会话工具临时目录（本机产物，不入库）
+.dsh/
+
+# 第三方源码（CosyVoice 等外部仓库，按需 clone，不入库）
+third_party/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist-electron/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+.cache/
+
+# 本人素材 / 第三方音色（版权与隐私，不入库）
+ldt-mvp/data/raw/
+ldt-mvp/data/voices/
+ldt-mvp/models/
+
+# 第三方 IP 人格档案（人设内容，勿入库；用 scripts/seed_xb3_personas.py 重新生成）
+ldt-mvp/data/personas/
+
+# 运行产物：截图 / 录屏 / 日志（含第三方 IP 形象，可复跑，不入库）
+outputs/
+
+# 根目录运行时数据（memory.db 含个人对话内容，不入库）
+/data/
+
+# 生成的音视频产物（可复跑，不入库）
+ldt-mvp/out/
+
+# RVC 翻唱调参中间产物 / numba JIT 缓存（可复跑，不入库；别让 git add . 误收）
+samples/
+/_src.mp3
+.numba_cache*/
+*.nbi
+*.nbc
+
+# restyle 用的源曲（第三方音频，restyle.py 文档示例引用 ../source/numb.mp3，不入库）
+source/
+
+# 打包产物（临时，不入库）
+*.tar.gz
+*.zip
+
+# 前端构建产物（可复跑，不入库）
+ldt-mvp-desktop/dist/
+
+# IP 人格设定稿与灌库脚本（第三方 IP，不入库）
+outputs/*persona-plan.md
+ldt-mvp/scripts/seed_*_personas.py
+
+# 第三方 IP 官设立绘（版权，不入库）：前端按 <人格id>.jpg|png|webp 自动加载，多套宿主一并覆盖
+public/models/personas/
+ldt-mvp-desktop/public/models/personas/
+
+# 流水线/团队工作流日志（瞬时 scratch，运行结束由宿主归档，不入库）
+logs/
+
+# 本机沙箱 ACL 自愈备份（环境产物，换机即失效，不入库）
+.acl-recovery/
+
+# Python 打包 / 类型检查中间产物（可重建，不入库）
+*.egg-info/
+.mypy_cache/
+build/
+!ldt-mvp-desktop/build/
+
+# 含第三方 IP 关联内容的演示产物（截图含 XB3 角色名/派生形象、手册含 IP 人格 id），只留本地
+docs/shots/
+docs/demo-walkthrough.html

@@ -7,6 +7,8 @@ around the questions needed to run, review, and release Ascent:
 | --- | --- |
 | Product and system boundaries | [Architecture](architecture.md) |
 | Runtime and failure boundary | [Capability boundary](capability-boundary.md) |
+| Digital-human NexusFlow integration | [Alt Cunningham integration](alt-cunningham-nexusflow-integration.md) |
+| Digital-human import and exclusions | [Import provenance](../alt-cunningham/docs/import-provenance.md) |
 | Single-node and HA operation | [Deployment](deployment.md) |
 | Multi-replica verification | [HA verification](ha.md) |
 | Local performance evidence | [Capacity](capacity.md) |

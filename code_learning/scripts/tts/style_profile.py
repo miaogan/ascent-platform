@@ -12,7 +12,7 @@
 用法
 ----
     # 参考音频（仅内部分析）
-    python scripts/tts/style_profile.py --wav D:/refs/xiangsheng.wav --out out/style/ref.json
+    python scripts/tts/style_profile.py --wav <local-reference.wav> --out out/style/ref.json
 
     # 自己的产物（同样的尺子量一遍，才知道差在哪）
     python scripts/tts/style_profile.py --wav out/duo5/mw-observability/signals.wav --out out/style/duo5.json

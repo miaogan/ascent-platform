@@ -12,15 +12,16 @@
     mid_hi/high   见 check_audio_bandwidth.py（4-6k / 6-8k 高频占比）
 
 用法：
-    D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/eval_voxcpm_lora.py \
-        --ckpt D:/work_space/_tts/voxcpm_lora/gdg_v1/checkpoints/step_0000300 \
-        --out  D:/work_space/_tts/voxcpm_lora/gdg_v1/eval
+    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/eval_voxcpm_lora.py \
+        --ckpt "$LDT_TTS_ROOT/voxcpm_lora/gdg_v1/checkpoints/step_0000300" \
+        --out  "$LDT_TTS_ROOT/voxcpm_lora/gdg_v1/eval"
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -32,10 +33,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from measure_echo import metrics as echo_metrics  # noqa: E402
 
-REPO = Path(r'D:/work_space/_tts/VoxCPM-main')
-MODEL_DIR = Path(r'D:/work_space/_tts/VoxCPM/pretrained_models')
-REF_WAV = Path(r'D:/work_space/_tts/dataset/slices/ep3-0386.wav')
-DS_TRAIN = Path(r'D:/work_space/_tts/voxcpm_ds/train.jsonl')
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
+REPO = TTS_ROOT / "VoxCPM-main"
+MODEL_DIR = TTS_ROOT / "VoxCPM" / "pretrained_models"
+REF_WAV = TTS_ROOT / "dataset" / "slices" / "ep3-0386.wav"
+DS_TRAIN = TTS_ROOT / "voxcpm_ds" / "train.jsonl"
 
 
 def band_share(y: np.ndarray, sr: int) -> dict:

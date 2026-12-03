@@ -19,10 +19,10 @@
 
 用法：
     python scripts/tts/retranscribe_fw.py \\
-        --slices D:/work_space/_tts/dataset/slices \\
-        --model  D:/work_space/_tts/models/faster-whisper-large-v3 \\
-        --out    D:/work_space/_tts/dataset/list_largev3.txt \\
-        --compare D:/work_space/_tts/dataset/list_all.txt
+        --slices "$LDT_TTS_ROOT/dataset/slices" \\
+        --model  "$LDT_TTS_ROOT/models/faster-whisper-large-v3" \\
+        --out    "$LDT_TTS_ROOT/dataset/list_largev3.txt" \\
+        --compare "$LDT_TTS_ROOT/dataset/list_all.txt"
 """
 
 from __future__ import annotations

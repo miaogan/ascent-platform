@@ -1,0 +1,99 @@
+__pycache__/
+*.pyc
+.venv/
+# 本机 Python 解释器指针（机器特定路径，勿提交；模板见 .ldt-python.example）
+.ldt-python
+models/face/*.onnx
+models/face/buffalo_l/
+models/rvc/*.pth
+models/rvc/*.index
+models/voice/*.pt
+models/enhancer/*.pth
+data/consent/source_face.npy
+data/consent/speaker-self/
+# 克隆参考音：含本人录音（个人信息），且每个人必须换成自己的。
+# 需要时用 scripts/make_tts_reference.py 生成临时占位，或录自己的覆盖。
+data/consent/prompt_10s.wav
+logs/
+
+# 记忆库（运行时生成，含个人信息，不入库）
+data/memory/
+
+# 自主循环内在状态（心理账本，运行时生成，含人格画像，不入库）
+# 代码提案（含大段 diff，属本地状态，不入库）
+data/proposals/
+# 最近一次测试基线（conftest 落盘，本地状态）
+data/pytest_baseline.json
+data/state/
+
+# 账号注册表（v2.0 账号角色，运行时生成，含账户信息，不入库）
+data/accounts/
+
+# 多人格运行时状态（激活指针 + 讨论组登记）：每次启动被覆盖，不入库
+data/personas/_active.txt
+data/personas/groups.json
+
+# 反思日报（运行时生成，含个人对话摘要，不入库）
+data/reports/
+
+# 管理 CLI 快照（含完整记忆与人格副本，不入库）
+data/snapshots/
+
+# 三备份容灾快照（人格六段+完整记忆，含个人对话内容，不入库）
+data/backups/
+
+# 运行产物（验证视频/CSV 可手动保留需要的）
+out/*
+!out/.gitkeep
+.pytest_cache/
+
+# 底图目录默认不入库：这里会放用户本人的照片（portrait.jpg）和它的 ROI 缓存，
+# 属于个人生物特征信息，不能进版本库。
+#
+# 例外：零素材模式用的**虚构角色**底图 + 它的 ROI 缓存是要入库的。
+# 它是 AI 生成的原创形象、不对应任何真人，入库才能让新 clone 开箱跑通
+# AVATAR 链路（不需要用户提供照片）。注意必须先写 data/figure/* 再否定，
+# 若整目录写成 data/figure/，下面的否定规则对内部文件不生效。
+data/figure/*
+!data/figure/portrait_synthetic.jpg
+!data/figure/mouth_cache_synthetic.json
+# 写实虚构主播底图（AI 生成原创人物，非真人）+ 整脸/嘴部缓存。
+# 这是 AVATAR 链路的**推荐底图**：Wav2Lip 要真人先验和整脸框，动漫图检不出脸。
+!data/figure/portrait_virtual.jpg
+!data/figure/mouth_cache_portrait_virtual.json
+
+# 含真实 API Key 的配置：不入库。密钥统一改走 ${ENV_VAR} 形式后再提交，
+# 或者另存 configs/local.yaml（见下一行）。
+configs/default.yaml
+configs/*.local.yaml
+
+# 本地密钥/环境文件
+.env
+.env.*
+!.env.example
+
+# 隔离 venv 与工具产物
+.workbuddy/
+# 隔离 venv（.venv-gpu / .venv-tts 等，各 2~4GB）。
+# uv 会在 venv 内自写一个内容为 `*` 的 .gitignore，所以事实上已被忽略；
+# 但那是 uv 的内部行为，升级后可能变。这里显式兜底，避免哪天 `git add -A`
+# 把 3GB 的解释器打进来。
+.venv-*/
+
+# 模型权重：一律不入库（体积大、可重新下载，用 scripts/fetch_resources.py 拉取）。
+# 只保留空目录骨架，靠 .gitkeep 占位。
+models/**/*
+!models/.gitkeep
+!models/*/.gitkeep
+!models/*/*/.gitkeep
+
+# huggingface_hub 的下载缓存（含 .lock 文件，会污染 git 状态）
+**/.cache/
+*.lock
+data/voices/xb3/_models/
+# 路1 锚点检索产物（embedding 缓存 npz 很大 + Top-N 试听拷贝，均为本地衍生）
+data/voices/xb3/_retrieved/
+# 六主角原始语音锚点 + 提取的 wav（版权素材，本地用，勿提交）
+data/voices/xb3/*/raw/
+data/voices/xb3/_extracted/
+data/voices/xb3/_clusters/

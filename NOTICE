@@ -1,9 +1,9 @@
 Ascent
 Copyright (c) 2026 miaogan
 
-This repository combines first-party work from the code_learning and NexusFlow
-projects. First-party code is licensed under the MIT License in LICENSE. The
-code_learning subtree also retains its original MIT LICENSE.
+This repository combines first-party work from the code_learning, NexusFlow, and
+alt_cunningham projects. First-party code is licensed under the MIT License in
+LICENSE. The code_learning subtree also retains its original MIT LICENSE.
 
 Bundled third-party learning material
 -------------------------------------
@@ -31,3 +31,13 @@ manifests and lock files. Distributors of compiled images or hosted services mus
 preserve the notices required by those upstream packages and models. The repository
 does not grant a license to user-uploaded résumés, documents, model weights, or
 third-party datasets that are not committed here.
+
+Digital-human assets
+--------------------
+
+The public alt-cunningham snapshot intentionally excludes third-party character
+models, person portraits and voices, persona records, recordings, screenshots,
+generated media, and model weights. Those files remain local, non-public,
+non-deliverable, and non-commercial unless a separate written authorization states
+otherwise. Presence of source references or default filenames does not grant a
+license to any excluded asset or third-party character.

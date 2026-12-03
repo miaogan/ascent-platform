@@ -20,7 +20,7 @@
 
 用法：
     python scripts/tts/check_audio_bandwidth.py <音频> [<音频2> ...]
-    python scripts/tts/check_audio_bandwidth.py D:/refs/*.wav
+    python scripts/tts/check_audio_bandwidth.py <local-reference.wav>
 """
 
 from __future__ import annotations

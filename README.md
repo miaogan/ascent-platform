@@ -6,7 +6,8 @@ traceable workflow, backed by a multi-tenant AI platform for retrieval, agents,
 workflows, and isolated code execution.
 
 This repository root is the single development, release, and deployment source for
-Ascent. It combines two previously separate projects:
+Ascent. It combines the two long-running product projects and the newly imported
+digital-human application:
 
 - `code_learning/` is the learner-facing application. It owns résumé parsing,
   capability evidence, interview and assessment flows, reports, exercises, and the
@@ -14,6 +15,10 @@ Ascent. It combines two previously separate projects:
 - `NexusFlow/` is the AI platform. It owns unified identity, the gateway, knowledge
   bases, document processing, retrieval and reranking, agents, workflows, sandbox
   execution, metering, and observability.
+- `alt-cunningham/` is the digital-human application. It owns realtime avatar,
+  capture, ASR/TTS, lip-sync, singing, persona-domain state, and media transport.
+  Its portable AI, retrieval, memory, and workflow capabilities are targeted for
+  NexusFlow through the [integration design](docs/alt-cunningham-nexusflow-integration.md).
 
 The internal directory names are intentionally unchanged so existing build paths,
 Compose files, tests, and project documentation remain valid.
@@ -22,6 +27,11 @@ Ascent supports only the fused runtime. The learner application does not start o
 fall back to a standalone `code_learning` stack, local pgvector/FAISS/Milvus index,
 local model, or local long-term-memory store. See
 [Capability boundary](docs/capability-boundary.md) for the complete failure contract.
+
+The imported `alt-cunningham/` snapshot is currently an integration baseline, not a
+second supported fused runtime. Its pre-integration local adapters remain until
+ERIS-8 completes. It never supplies a production fallback for a failed NexusFlow
+capability.
 
 There is no nested `ascent-platform` checkout. Run the documented commands from this
 repository root; the separately maintained `code_learning` and `NexusFlow` GitHub
@@ -99,6 +109,9 @@ flowchart LR
   Auth --> PG
   Gateway --> Redis[(Redis)]
   Worker --> Object[(Object storage)]
+  Human[alt-cunningham desktop] --> HumanAPI[Local digital-human API]
+  HumanAPI --> Gateway
+  HumanAPI --> Media[Local ASR / TTS / avatar / singing]
 ```
 
 Read [Architecture](docs/architecture.md) for component boundaries, trust boundaries,
@@ -110,6 +123,7 @@ and the intended deployment shape.
 .
 ├── code_learning/          learner product, API, web UI, tests, Compose overlays
 ├── NexusFlow/              AI platform, Go services, Python AI services, web console
+├── alt-cunningham/         digital-human backend, desktop client, media services
 ├── deploy/                 Ascent-level local Compose overlay and release assets
 ├── docs/                   canonical public architecture, deployment, HA, and evidence
 └── scripts/                setup, lifecycle, documentation, and public-tree checks
@@ -122,6 +136,8 @@ Useful entry points:
 - `NexusFlow/backend/` — Go gateway and platform services
 - `NexusFlow/services/` — LlamaIndex and Agent Hub services
 - `NexusFlow/web/` — React platform console
+- `alt-cunningham/ldt-mvp/` — Python dialogue, avatar, media, and API services
+- `alt-cunningham/ldt-mvp-desktop/` — React and Electron digital-human client
 
 ## Quick start: local single-node stack
 
@@ -222,6 +238,7 @@ Public-tree and root-document checks:
 ```powershell
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
+python ./scripts/check-naming.py
 ```
 
 Compose render checks:
@@ -272,12 +289,18 @@ The merged tree is based on:
 
 - `code_learning` branch `epic/blend` at `2f0db9e`
 - `NexusFlow` branch `epic/blend` at `a568f36`
+- local `alt_cunningham` branch `master` at `39f1a41`
 
 The single root repository contains the path-scoped history of both projects. The
 public history excludes internal task folders, agent instructions, local paths, and
 an internal-only source document across all commits. See
 [Release](docs/release.md) for the lineage checks, paired manifest, and rollback
 contract.
+
+The `alt-cunningham/` snapshot was imported without its original Git history because
+that local history can contain restricted media. Its filtered source baseline,
+exclusions, and naming changes are recorded in
+[Import provenance](alt-cunningham/docs/import-provenance.md).
 
 ## License and security
 

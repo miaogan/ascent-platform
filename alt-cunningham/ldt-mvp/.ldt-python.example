@@ -1,0 +1,18 @@
+# .ldt-python —— 项目级 Python 解释器指针（ldtflow / Go 编排器自动发现用）
+#
+# 复制本文件为 `.ldt-python`（去掉 .example 后缀），把下面那行改成你机器上
+# **已装好运行时依赖（pyyaml + numpy 等）** 的 Python 解释器路径。
+#
+# 为什么需要它：项目的 Python 环境常常是 conda / venv，不在 PATH 前列；
+# ldtflow 默认只能找到 PATH 里的 python3/python，而那往往是缺依赖的系统
+# Python，一拉起就 ModuleNotFoundError。在项目根放一个 `.ldt-python`，
+# Go 侧 DetectPython 会优先读它（优先级：--python / LDT_PYTHON > 本文件 > PATH）。
+#
+# 写法：一行解释器路径，支持绝对路径或相对项目根的相对路径；# 开头为注释。
+#
+# 示例（按你的实际环境选一）：
+#   <path-to-python>                                         # 你本机目标解释器
+#   <linux-python-path>                                     # Linux conda/venv
+#   .venv/bin/python                                         # 相对项目根的 venv
+#
+# 注意：`.ldt-python` 本身已被 .gitignore（机器特定路径不入库），本模板才入库。

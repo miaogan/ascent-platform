@@ -1,0 +1,146 @@
+# CosyVoice2 推理依赖（Windows 11 / RTX 4070 Laptop 8GB / conda 环境）
+#
+# 这份清单是**真的装过一遍**之后写下来的，不是从官方 requirements.txt 抄的。
+# 2026-10-21 全程在本机跑通：模型加载 10.3 秒、显存峰值 3.5GB、
+# 端到端 Whisper 听写逐字正确、语速 3.6~4.2 字/秒。
+# ============================================================================
+#
+# 第 0 步：建环境（必须先做，conda 的 solver 才能拿到 pynini）
+# --------------------------------------------------------
+#     conda create -n cosyvoice -y python=3.10
+#     conda install -n cosyvoice -y -c conda-forge pynini=2.1.6
+#
+# pynini 必须走 conda：Windows 上 Python 3.9~3.13 **全都没有** PyPI wheel
+# （实测，是平台硬墙不是版本问题），只有 conda-forge 有编译好的。
+# 锁 Python 3.10 是因为 deepspeed 在 Windows 上只有 3.9/3.10/3.11 的 wheel。
+#
+# 第 1 步：torch（单独装，必须指定 cu121 源）
+# ----------------------------------------------
+#     pip install torch==2.3.1 torchaudio==2.3.1 \
+#         --index-url https://download.pytorch.org/whl/cu121
+#
+# 本机驱动是 CUDA 12.8，装 cu121 编译的 torch 可以正常跑（驱动向后兼容）。
+#
+# 第 2 步：本清单
+# --------------
+#     pip install -r requirements-cosyvoice.txt
+#
+# 第 3 步：三条单独执行的命令（见文件末尾，顺序不能乱）
+# --------------------------------------------------
+#
+# ⚠ numpy 必须钉 <2
+# -----------------
+# 后面装 API 运行时依赖时 pip 会把 numpy 顶到 2.2.6，而 torch 2.3.1 是按
+# numpy 1.x 编的，直接废掉。本清单把它钉在 1.26.4，装完建议再确认一次：
+#     python -c "import numpy, torch; print(numpy.__version__, torch.__version__)"
+#
+# 刻意去掉的包
+# ------------
+#   deepspeed / onnxruntime-gpu / tensorrt-cu12*   官方已标 sys_platform=='linux'
+#   gradio / fastapi-cli                           Web UI，我们用不到
+#   ttsfrd                                         官方 wheel 是 linux_x86_64
+#   gdown / wget                                   只在 Matcha 的下载/CLI 里用；
+#                                                  实测屏蔽后 cosyvoice.flow.*
+#                                                  照样导入成功 → 推理不需要
+#   triton / numba                                 whisper 的可选依赖，Windows 装不了
+#
+# ⚠ 但 matplotlib **不能去掉**（我曾以为它是"调试工具"）
+# ----------------------------------------------------
+# 实测屏蔽 matplotlib，cosyvoice.flow.decoder / flow_matching / hifigan 三个
+# 全部 ImportError——它是通过 Matcha-TTS 的 matcha/hifigan/xutils.py
+# （import matplotlib.pylab）传进来的，是推理路径的硬依赖。
+
+# ---- 数值/基础（numpy 钉死，见上面说明） ----
+numpy==1.26.4
+networkx==3.1
+protobuf==4.25
+rich==13.7.1
+soundfile==0.12.1
+scipy==1.15.3
+scikit-learn==1.7.2
+
+# ---- Matcha-TTS 的传递依赖（屏蔽即 ImportError，实测） ----
+matplotlib==3.7.5
+
+# ---- 模型/推理 ----
+librosa==0.10.2
+omegaconf==2.3.0
+hydra-core==1.3.2
+HyperPyYAML==1.2.3
+inflect==7.3.1
+diffusers==0.29.0
+transformers==4.51.3
+x-transformers==2.11.24
+lightning==2.2.4
+conformer==0.3.2
+onnx==1.16.0
+onnxruntime==1.18.0
+
+# ---- 项目自己的运行时（这个环境要直接跑 services/api，不能只装 CosyVoice） ----
+# 不然桌面端把 LDT_PYTHON 指过来，后端一启动就 ModuleNotFoundError。
+fastapi>=0.110
+uvicorn[standard]>=0.29      # [standard] 必须：裸 uvicorn 没有 WebSocket 实现
+pydantic>=2.6
+sounddevice>=0.4.6
+edge-tts>=7.0                # CosyVoice 不可用时的出声替补
+pypinyin>=0.50               # 中文口型按拼音音节算；缺了嘴一动不动且不报错
+pytest>=8.0
+httpx2
+
+# ---- 可选：F0 提取。CosyVoice2 推理主链路不走，装不上就注释掉 ----
+# pyworld 要从源码编 C 扩展，Windows 上经常失败；这里装成功过（0.3.4）。
+pyworld==0.3.4
+
+# ---- 系统解释器相关（opencv 必须钉 4.x，见下） ----
+# opencv-python 5.x 会反向要求 numpy>=2，和上面的钉子冲突。
+opencv-python==4.10.0.84
+
+
+# ============================================================================
+# 下面三条单独执行，不要合进上面的清单（都有各自的坑）
+# ============================================================================
+#
+# 1) openai-whisper —— 推理必需（cosyvoice/cli/frontend.py 用它提 mel）
+#    但它是 sdist，有三个坑，必须这么装：
+#
+#       pip install "setuptools==69.5.1"
+#       pip install openai-whisper==20231117 --no-deps --no-build-isolation
+#
+#    a) 只有 sdist 没有 wheel，必须本地构建；
+#    b) 构建隔离环境里装的是最新 setuptools（84+），已移除 pkg_resources，
+#       构建脚本第一行就 ModuleNotFoundError —— 所以先降 setuptools 再用
+#       --no-build-isolation 让构建用环境里的那一套；
+#    c) 它的 install_requires 里有 triton（Windows 装不了）和 numba，
+#       --no-deps 跳过。CosyVoice 只用 whisper.log_mel_spectrogram，
+#       那个函数只要 torch + numpy。
+#
+#    装完还要补一个 tiktoken（import whisper 时会用到）：
+#       pip install tiktoken==0.14.0
+#
+# 2) wetext —— 中文文本前端，**目前装得上但用不了**，详见下面
+#
+#       pip install wetext==0.0.4 --no-deps
+#       pip install kaldifst==1.8.3
+#       pip install modelscope==1.20.0
+#
+#    为什么 --no-deps：wetext 声明依赖 pynini，而 pynini 在 Windows 上没有
+#    PyPI wheel，pip 会去抓源码包编 OpenFst 然后失败。pynini 已由 conda 装好。
+#    又为什么还得补 kaldifst：不是 pynini，是**kaldifst**——wetext 真正
+#    import 的是它。kaldifst 1.8.3 有 cp310-win_amd64 wheel，pip 能直接装。
+#
+#    ⚠ 已知卡点（2026-10-21 实测，未解决）：
+#      湿文本前端最终会在 `Normalizer()` 里下载 pengzhendong/wetext，
+#      而 modelscope 现在**要求登录**（403 "Authentication token does not exist"）；
+#      HF 官方在本机网络不可达，hf-mirror 上该仓库是 gated（401）。
+#      结果：文本前端降级为 ''（日志里 "no frontend is avaliable"），
+#      代价只是不做文本归一化（数字/日期不会转成读法），**不影响中文合成**——
+#      端到端实测逐字正确。哪天 modelscope 放开或有了镜像，补上即可。
+#
+# 3) 把 CosyVoice 仓库挂进 sys.path
+#
+#    CosyVoice 是源码仓库不是 pip 包，clone 下来也 import 不到。
+#    除了配置项 tts_cosyvoice_root（见 configs/default.yaml）之外，
+#    也可以往环境的 site-packages 里扔一个 .pth 文件，内容两行：
+#        <path-to-CosyVoice>/third_party/Matcha-TTS
+#        <path-to-CosyVoice>
+#    （Matcha 那行要在前面。）

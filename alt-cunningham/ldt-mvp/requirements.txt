@@ -1,0 +1,42 @@
+# 基础
+pyyaml>=6.0
+numpy>=1.26,<2.2
+opencv-python>=4.9
+fastapi>=0.110
+# [standard] 是必须的：裸 uvicorn 不带 WebSocket 实现，/ws/chat 与 /ws/drive 会直接 404
+uvicorn[standard]>=0.29
+pydantic>=2.6
+
+# 口型：中文要按**拼音音节**出口型，"你" 这种汉字会让查表全落空。
+# 缺了它不报错，只是嘴一动不动（静默故障），所以必须钉在依赖里。
+pypinyin>=0.50
+
+# 韵律兜底（可选）：装了就用 Rubber Band 做**保共振峰**的变调/变速
+# （升调不"花栗鼠化"），没装则退回线性重采样兜底（libs/expression.py
+# 自动择优，缺了不报错）。需另装 rubberband 二进制才能生效。
+# pyrubberband>=0.3
+
+# 音频 IO
+sounddevice>=0.4.6
+soundfile>=0.12        # TTS 输出解码（mp3 读取需要 libsndfile ≥1.1）
+edge-tts>=7.0          # 在线 TTS 兜底：CosyVoice 在 Windows 装不上时的出声替补
+# 变声（按需）
+# rvc-python           # 需自行按其 README 安装 torch/torchaudio（CUDA 版）
+
+# 视频 / 换脸（Windows + CUDA 12）
+# onnxruntime-gpu>=1.17
+# insightface>=0.7.3
+# pyvirtualcam>=0.10
+
+# 增强（可选，实时默认关闭）
+# gfpgan
+# basicsr
+
+# 测试
+pytest>=8.0
+# 新版 starlette 的 TestClient 依赖 **httpx2**（不是 httpx）；
+# 不装的话 tests/test_api.py 与 tests/test_api_drive.py 会直接 collection error。
+httpx2
+
+# 需要跑模型 / 采集 / 推流时，另装 requirements-gpu.txt（torch CUDA 等重依赖）。
+# 建议装在虚拟环境里，不要污染系统 Python。

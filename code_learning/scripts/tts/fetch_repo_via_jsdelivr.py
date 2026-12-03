@@ -8,7 +8,7 @@
 跳过图片等无关资源。单个文件都远小于限制，因此不会被截断。
 
 用法：
-    python scripts/tts/fetch_repo_via_jsdelivr.py --repo index-tts/index-tts --out D:/work_space/_tts/IndexTTS
+    python scripts/tts/fetch_repo_via_jsdelivr.py --repo index-tts/index-tts --out "$LDT_TTS_ROOT/IndexTTS"
 """
 
 from __future__ import annotations

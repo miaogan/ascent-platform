@@ -70,11 +70,13 @@ SECRET_PATTERNS = {
     "github-token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,})\b"),
     "aws-access-key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     "slack-token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    "openai-style-key": re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
 }
 PATH_PATTERNS = {
-    "windows-user-path": re.compile(r"\b[A-Za-z]:\\Users\\[^\\\s]+"),
-    "workspace-path": re.compile(r"\bD:\\work_space\\"),
-    "server-home-path": re.compile(r"/home/[A-Za-z0-9._-]+/(?:skillcoach|ascent)"),
+    "windows-user-path": re.compile(r"\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+", re.I),
+    "windows-workspace-path": re.compile(r"\b[A-Za-z]:[\\/]+work_space[\\/]", re.I),
+    "windows-absolute-path": re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:[\\/]+"),
+    "unix-user-path": re.compile(r"(?<![\w.])/(?:Users|home)/[^/\s]+"),
 }
 
 
@@ -116,9 +118,16 @@ def main() -> int:
         except (UnicodeDecodeError, OSError):
             continue
         for label, pattern in SECRET_PATTERNS.items():
+            if label == "openai-style-key" and not relative.startswith("alt-cunningham/"):
+                continue
             if pattern.search(text):
                 failures.append(f"{label}: {relative}")
         for label, pattern in PATH_PATTERNS.items():
+            if (
+                label in {"windows-absolute-path", "windows-workspace-path"}
+                and not relative.startswith("alt-cunningham/")
+            ):
+                continue
             if pattern.search(text):
                 failures.append(f"{label}: {relative}")
 

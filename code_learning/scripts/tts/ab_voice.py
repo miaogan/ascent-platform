@@ -9,7 +9,7 @@
 产出 `ab/index.html` 供人工盲听挑选——**选音色是主观决策，脚本只负责把样本摆齐**。
 
 用法（须在 voxcpm venv 下跑，且 GPU 空闲）：
-    D:/work_space/_tts/venv_voxcpm/Scripts/python.exe scripts/tts/ab_voice.py \
+    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/ab_voice.py \
         --chapter ai-agent-memory --section layers
 """
 
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -25,20 +26,21 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-AISHELL = Path('D:/work_space/_tts/opensrc_refs/aishell3_samples')
+TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
+AISHELL = TTS_ROOT / "opensrc_refs" / "aishell3_samples"
 
 #: 候选：名称 → (参考音, cfg, timesteps, lora, 说明)
 #: AISHELL 样本由"6kHz 以上能量占比"筛出（越亮越清楚），音色偏好需人工听。
 VARIANTS: list[tuple[str, str, float, int, str | None, str]] = [
-    ('A-official', 'D:/work_space/_tts/VoxCPM-main/examples/reference_speaker.wav', 1.5, 10, None,
+    ('A-official', str(TTS_ROOT / 'VoxCPM-main' / 'examples' / 'reference_speaker.wav'), 1.5, 10, None,
      '当前线上用的官方演示参考音（基线）'),
     ('B-aish-7', str(AISHELL / 'sample_7.wav'), 1.5, 10, None, 'AISHELL-3 中文音色 #7（高频 19.7%）'),
     ('C-aish-168', str(AISHELL / 'sample_168.wav'), 1.5, 10, None, 'AISHELL-3 中文音色 #168（高频 17.9%）'),
     ('D-aish-88', str(AISHELL / 'sample_88.wav'), 1.5, 10, None, 'AISHELL-3 中文音色 #88（高频 16.8%）'),
     ('E-aish-9', str(AISHELL / 'sample_9.wav'), 1.5, 10, None, 'AISHELL-3 中文音色 #9（更长、静音少）'),
-    ('F-official-cfg2', 'D:/work_space/_tts/VoxCPM-main/examples/reference_speaker.wav', 2.0, 10, None,
+    ('F-official-cfg2', str(TTS_ROOT / 'VoxCPM-main' / 'examples' / 'reference_speaker.wav'), 2.0, 10, None,
      '官方参考音 + cfg 2.0（更强引导，看是否更有表现力）'),
-    ('G-official-t16', 'D:/work_space/_tts/VoxCPM-main/examples/reference_speaker.wav', 1.5, 16, None,
+    ('G-official-t16', str(TTS_ROOT / 'VoxCPM-main' / 'examples' / 'reference_speaker.wav'), 1.5, 16, None,
      '官方参考音 + 采样步数 16（质量上限探测，更慢）'),
 ]
 

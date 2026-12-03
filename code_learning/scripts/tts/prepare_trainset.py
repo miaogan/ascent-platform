@@ -15,13 +15,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
 # slicer2 只依赖 numpy，直接按路径导入，不经过 tools 包（那个包会拉 gradio）
-DEFAULT_SLICER_DIR = Path('D:/work_space/_tts/GPT-SoVITS/tools')
+DEFAULT_SLICER_DIR = (
+    Path(os.environ.get("LDT_TTS_ROOT", "_tts")) / "GPT-SoVITS" / "tools"
+)
 
 
 def load_mono(path: Path, sr: int = 32000) -> np.ndarray:

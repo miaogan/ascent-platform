@@ -1,0 +1,36 @@
+# 默认按 LF 入库，避免 Windows 的 core.autocrlf 把整个仓库搅成 CRLF
+* text=auto eol=lf
+
+# Windows 批处理必须是 CRLF —— 这是硬约束，不是风格偏好。
+# cmd 逐行解析 .bat：LF 换行会让 ^ 续行、() 块、以及行尾的 REM 全部失效。
+# 实测一个 UTF-8+LF 的 .bat 直接报「'瀹炴祴' 不是内部或外部命令」并中断执行。
+# 注意这两行必须放在 eol=lf 之后——gitattributes 以「最后匹配的规则」为准。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# shell 脚本反过来必须是 LF，否则在 WSL/容器里报 bad interpreter
+*.sh text eol=lf
+
+# 明确二进制：别让 git 尝试转换换行
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.vrm binary
+# Live2D Cubism 资源：.moc3 曾因未被标记而在搬运时被换行转换损坏
+*.moc3 binary
+*.motion3 binary
+*.exp3 binary
+*.cdi3 binary
+*.physics3 binary
+*.pose3 binary
+*.onnx binary
+*.pth binary
+*.index binary
+*.pt binary
+*.mp4 binary
+*.wav binary
+*.gguf binary
+*.db binary
+
+# Vendored minified/browser bundles retain upstream formatting and whitespace.
+ldt-mvp-desktop/public/vendor/** whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

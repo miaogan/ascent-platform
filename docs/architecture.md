@@ -24,6 +24,16 @@ calls platform APIs; platform services do not import learner application code.
 - Agent Hub, workflow engine, local/remote sandbox adapters, and the management
   console.
 
+### alt-cunningham
+
+- Digital-human backend, desktop client, realtime avatar drive, capture, and media
+  synchronization.
+- Local ASR, TTS, lip-sync, voice, and singing pipelines.
+- Persona-domain data, relationship state, authorization records, and AIGC labels.
+- The imported baseline still contains pre-integration model and memory adapters;
+  ERIS-8 replaces portable AI and memory through NexusFlow while retaining the media
+  and domain layer locally.
+
 ## Runtime topology
 
 ```mermaid
@@ -48,6 +58,9 @@ flowchart TB
   Auth --> PG
   Gateway --> Redis[(Redis)]
   Worker --> Objects[(Objects / S3 / MinIO)]
+  Human[Digital-human client] --> HumanAPI[alt-cunningham API]
+  HumanAPI --> Gateway
+  HumanAPI --> Media[Local media pipeline]
 ```
 
 The single-node profile uses one instance of each application service. The local HA
@@ -94,6 +107,11 @@ sample data and self-authored/attributed question-bank data.
 
 Where these behaviors were tested is recorded in [Testing](testing.md) and
 [HA verification](ha.md).
+
+The digital-human import does not create a second supported topology. Its local
+development adapters are an integration baseline only. The target boundary, API
+mapping, isolation rules, and staged cutover are specified in
+[Alt Cunningham and NexusFlow integration](alt-cunningham-nexusflow-integration.md).
 
 ## Detailed component references
 

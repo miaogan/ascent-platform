@@ -16,6 +16,9 @@ FILES = [
     ROOT / "CHANGELOG.md",
     ROOT / "NOTICE",
     *sorted((ROOT / "docs").glob("**/*.md")),
+    ROOT / "alt-cunningham" / "README.md",
+    ROOT / "alt-cunningham" / "docs" / "import-provenance.md",
+    ROOT / "alt-cunningham" / "ldt-mvp" / "README.md",
 ]
 LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 

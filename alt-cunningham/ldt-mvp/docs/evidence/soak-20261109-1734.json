@@ -1,0 +1,120 @@
+{
+  "started_at": "2026-11-09T17:33:50",
+  "duration_min": 1.1,
+  "base": "http://127.0.0.1:8766",
+  "persona_id": "(全局激活)",
+  "rounds": 3,
+  "errors": [],
+  "error_count": 0,
+  "chat": {
+    "ok": 3,
+    "p50_ms": 5051.0,
+    "p95_ms": 13245.2,
+    "max_ms": 13245.2
+  },
+  "tts": {
+    "ok": 3,
+    "with_audio": 3,
+    "p50_ms": 9209.6,
+    "p95_ms": 10036.7,
+    "max_ms": 10036.7,
+    "head_mean_ms": 5128.1,
+    "tail_mean_ms": 9209.6,
+    "accumulation_ms": 4081.5
+  },
+  "health": {
+    "samples": 13,
+    "uptime_first_s": 12,
+    "uptime_last_s": 73,
+    "uptime_monotonic": true,
+    "drive_sources": [
+      "idle",
+      "tts"
+    ],
+    "tts_last": {
+      "engine": "EdgeTTS(zh-CN-XiaoyiNeural, 韵律=rate/volume/pitch)",
+      "will_speak": true,
+      "loaded": true,
+      "reason": "会出声"
+    }
+  },
+  "vram": {
+    "ok": true,
+    "total_mb": 8188,
+    "peak_mb": 429,
+    "avg_mb": 424.3,
+    "samples": 13
+  },
+  "ws": {
+    "available": true,
+    "connects": 3,
+    "hello": {
+      "type": "hello",
+      "rate_hz": 50,
+      "sample_rate": 48000,
+      "viseme": true,
+      "viseme_keys": [
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh"
+      ],
+      "a2d": true
+    },
+    "frames": 2058,
+    "span_s": 66.6,
+    "frame_hz": 30.9,
+    "gap_p50_ms": 31.1,
+    "gap_p95_ms": 32.3,
+    "gap_max_ms": 1209.8,
+    "started": 0,
+    "say": 4,
+    "say_durations_ms": [
+      3023,
+      1699,
+      2113,
+      2413
+    ],
+    "errors": [
+      "WS 断开：sent 1009 (message too big) frame with 2492698 bytes exceeds limit of 1048576 bytes; no close frame received",
+      "WS 断开：sent 1009 (message too big) frame with 1075273 bytes exceeds limit of 1048576 bytes; no close frame received"
+    ],
+    "error_count": 2
+  },
+  "rounds_detail": [
+    {
+      "at": 1794216830.6832879,
+      "text": "用一句话介绍你自己。",
+      "chat_status": 200,
+      "chat_ms": 1060.4,
+      "chat_reply_chars": 18,
+      "tts_status": 200,
+      "tts_ms": 5128.1,
+      "tts_has_audio": true,
+      "tts_duration_ms": 1699
+    },
+    {
+      "at": 1794216842.8811283,
+      "text": "你还记得我们上次聊了什么吗？",
+      "chat_status": 200,
+      "chat_ms": 13245.2,
+      "chat_reply_chars": 168,
+      "tts_status": 200,
+      "tts_ms": 10036.7,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2113
+    },
+    {
+      "at": 1794216872.1780286,
+      "text": "今天想唱首歌，你推荐哪首？",
+      "chat_status": 200,
+      "chat_ms": 5051.0,
+      "chat_reply_chars": 74,
+      "tts_status": 200,
+      "tts_ms": 9209.6,
+      "tts_has_audio": true,
+      "tts_duration_ms": 2413
+    }
+  ]
+}
