@@ -126,6 +126,66 @@ func TestIdentityLogoutRevokesAccessToken(t *testing.T) {
 	}
 }
 
+func TestIdentityLogoutRevokesRS256AccessToken(t *testing.T) {
+	store := identity.NewMemoryStore()
+	if err := store.Seed(identity.SeedOptions{
+		TenantID: "default", AdminUsername: "admin", AdminPassword: "admin123",
+	}); err != nil {
+		t.Fatalf("seed store: %v", err)
+	}
+	privateKey, material, err := tenant.GenerateKeyMaterial()
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	verifier, err := tenant.NewVerifier([]tenant.KeyMaterial{material})
+	if err != nil {
+		t.Fatalf("new verifier: %v", err)
+	}
+	signer, err := tenant.NewSigner(privateKey, material.KID, verifier)
+	if err != nil {
+		t.Fatalf("new signer: %v", err)
+	}
+
+	lis := bufconn.Listen(1 << 20)
+	srv := grpc.NewServer()
+	blacklist := revocation.NewMemoryBlacklist()
+	pb.RegisterAuthServiceServer(srv, identity.NewAuthService(store, identity.AuthConfig{
+		Signer: signer, AccessTTL: 5 * time.Minute, RefreshTTL: time.Hour,
+		AllowSelfRegister: true,
+	}, identity.WithRevocationList(blacklist)))
+	pb.RegisterUserServiceServer(srv, identity.NewUserService(store))
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	conn, err := grpc.NewClient(
+		"passthrough:///bufnet",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return lis.DialContext(ctx)
+		}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("dial bufconn: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	h := New(nil, nil, nil, nil, log.New("gateway-rs256-test"), "", true,
+		WithIdentity(pb.NewAuthServiceClient(conn), pb.NewUserServiceClient(conn)),
+		WithTokenBlacklist(blacklist),
+		WithTokenVerifier(verifier),
+	).Router()
+	token := loginToken(t, h, "admin", "admin123")
+	if w := call(t, h, http.MethodGet, "/v1/me", token, nil); w.Code != http.StatusOK {
+		t.Fatalf("me before logout: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, h, http.MethodPost, "/v1/auth/logout", token, nil); w.Code != http.StatusOK {
+		t.Fatalf("logout: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, h, http.MethodGet, "/v1/me", token, nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("RS256 access token after logout = %d, want 401", w.Code)
+	}
+}
+
 func TestIdentityRejectsTokenWithoutCurrentPwdVersion(t *testing.T) {
 	h := newIdentityGateway(t).Router()
 	admin := loginToken(t, h, "admin", "admin123")

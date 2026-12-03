@@ -4,19 +4,27 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
+	"github.com/nexusflow/nexusflow/backend/internal/ratelimit"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
-	"golang.org/x/time/rate"
 )
+
+var replicaID = func() string {
+	name, err := os.Hostname()
+	if err != nil || strings.TrimSpace(name) == "" {
+		return "unknown"
+	}
+	return name
+}()
 
 // Trace attaches a trace ID to every request and echoes it back.
 func Trace() gin.HandlerFunc {
@@ -27,6 +35,7 @@ func Trace() gin.HandlerFunc {
 		}
 		c.Set("trace_id", traceID)
 		c.Header("X-Trace-ID", traceID)
+		c.Header("X-Replica-Id", replicaID)
 		c.Next()
 	}
 }
@@ -266,12 +275,9 @@ func sameOriginRequest(c *gin.Context) bool {
 	return true
 }
 
-// APIKeyRateLimit enforces the per-key requests-per-minute budget recorded on
-// api_keys.rate_limit_rpm. JWT callers are handled by RateLimit instead.
-func APIKeyRateLimit() gin.HandlerFunc {
-	var mu sync.Mutex
-	limiters := make(map[string]*rate.Limiter)
-
+// apiKeyRateLimit enforces the per-key requests-per-minute budget recorded on
+// api_keys.rate_limit_rpm. JWT callers are handled by rateLimit instead.
+func (g *Gateway) apiKeyRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		key, ok := apikey.From(c.Request.Context())
 		if !ok || key.RateLimitRPM <= 0 {
@@ -279,19 +285,28 @@ func APIKeyRateLimit() gin.HandlerFunc {
 			return
 		}
 
-		mu.Lock()
-		lim, exists := limiters[key.ID]
-		if !exists {
-			burst := key.RateLimitRPM / 6
-			if burst < 1 {
-				burst = 1
-			}
-			lim = rate.NewLimiter(rate.Limit(float64(key.RateLimitRPM)/60.0), burst)
-			limiters[key.ID] = lim
+		burst := key.RateLimitRPM / 6
+		if burst < 1 {
+			burst = 1
 		}
-		mu.Unlock()
-
-		if !lim.Allow() {
+		result, err := g.rateLimiter.Allow(
+			c.Request.Context(),
+			"api-key:"+key.ID,
+			float64(key.RateLimitRPM)/60.0,
+			burst,
+		)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+				"error": gin.H{
+					"message": "api key rate limit service unavailable",
+					"type":    "service_unavailable",
+					"code":    "rate_limit_unavailable",
+				},
+			})
+			return
+		}
+		if !result.Allowed {
+			setRetryAfter(c, result.RetryAfter)
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": gin.H{
 					"message": "api key rate limit exceeded",
@@ -305,11 +320,8 @@ func APIKeyRateLimit() gin.HandlerFunc {
 	}
 }
 
-// RateLimit applies a per-tenant token bucket at the gateway edge.
-func RateLimit(rps float64, burst int) gin.HandlerFunc {
-	var mu sync.Mutex
-	limiters := make(map[string]*rate.Limiter)
-
+// rateLimit applies a per-tenant token bucket at the gateway edge.
+func (g *Gateway) rateLimit(rps float64, burst int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, _ := tenant.From(c.Request.Context())
 		key := p.TenantID
@@ -317,18 +329,37 @@ func RateLimit(rps float64, burst int) gin.HandlerFunc {
 			key = "default"
 		}
 
-		mu.Lock()
-		lim, ok := limiters[key]
-		if !ok {
-			lim = rate.NewLimiter(rate.Limit(rps), burst)
-			limiters[key] = lim
+		result, err := g.rateLimiter.Allow(
+			c.Request.Context(), "tenant:"+key, rps, burst,
+		)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+				"error": "rate limit service unavailable",
+			})
+			return
 		}
-		mu.Unlock()
-
-		if !lim.Allow() {
+		if !result.Allowed {
+			setRetryAfter(c, result.RetryAfter)
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "rate limit exceeded"})
 			return
 		}
 		c.Next()
 	}
 }
+
+func setRetryAfter(c *gin.Context, delay time.Duration) {
+	if delay <= 0 {
+		delay = time.Second
+	}
+	seconds := int64((delay + time.Second - 1) / time.Second)
+	c.Header("Retry-After", strconv.FormatInt(max(seconds, 1), 10))
+}
+
+func max(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+var _ ratelimit.Limiter = (*ratelimit.MemoryLimiter)(nil)

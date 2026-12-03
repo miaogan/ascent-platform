@@ -19,6 +19,7 @@ func clearAuthEnv(t *testing.T) {
 		"ALLOW_SELF_REGISTER",
 		"TOKEN_BLACKLIST_DRIVER",
 		"REDIS_ADDR",
+		"RATE_LIMIT_DRIVER",
 		"SEED_ADMIN_PASSWORD",
 	} {
 		t.Setenv(key, "")
@@ -35,6 +36,7 @@ func hardenedProd() Config {
 		AllowSelfRegister:    false,
 		TokenBlacklistDriver: "redis",
 		RedisAddr:            "redis:6379",
+		RateLimitDriver:      "redis",
 		SeedAdminPassword:    "production-admin-password",
 	}
 }
@@ -51,6 +53,9 @@ func TestDefaultsAreSecure(t *testing.T) {
 	}
 	if cfg.TokenBlacklistDriver != "redis" {
 		t.Fatalf("TOKEN_BLACKLIST_DRIVER default = %q, want redis", cfg.TokenBlacklistDriver)
+	}
+	if cfg.RateLimitDriver != "redis" {
+		t.Fatalf("RATE_LIMIT_DRIVER default = %q, want redis", cfg.RateLimitDriver)
 	}
 }
 
@@ -85,6 +90,7 @@ func TestValidateRejectsUnsafeProduction(t *testing.T) {
 		{"anonymous", func(c *Config) { c.AllowAnonymous = true }, "ALLOW_ANONYMOUS"},
 		{"self register", func(c *Config) { c.AllowSelfRegister = true }, "ALLOW_SELF_REGISTER"},
 		{"loopback redis", func(c *Config) { c.RedisAddr = "127.0.0.1:6379" }, "REDIS_ADDR"},
+		{"local rate limiter", func(c *Config) { c.RateLimitDriver = "memory" }, "RATE_LIMIT_DRIVER"},
 		{"empty seed password", func(c *Config) { c.SeedAdminPassword = "" }, "SEED_ADMIN_PASSWORD"},
 		{"default seed password", func(c *Config) {
 			c.SeedAdminPassword = devSeedAdminPassword

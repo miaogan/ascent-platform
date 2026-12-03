@@ -25,6 +25,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/metering"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
+	"github.com/nexusflow/nexusflow/backend/internal/ratelimit"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
@@ -101,6 +102,9 @@ type Gateway struct {
 	// capabilityUsage records platform-level calls (LLM/chat/search/ingest/...)
 	// with latency, status and token usage. nil disables recording.
 	capabilityUsage capability.Store
+	// rateLimiter is shared by every replica in production. The default memory
+	// implementation keeps unit tests and explicit single-process dev runs.
+	rateLimiter ratelimit.Limiter
 }
 
 // Option configures a Gateway at construction time.
@@ -230,6 +234,16 @@ func WithCapabilityStore(store capability.Store) Option {
 	}
 }
 
+// WithRateLimiter replaces the development-only in-process limiter. Production
+// passes a Redis-backed implementation so tenant and API-key budgets are shared.
+func WithRateLimiter(limiter ratelimit.Limiter) Option {
+	return func(g *Gateway) {
+		if limiter != nil {
+			g.rateLimiter = limiter
+		}
+	}
+}
+
 // WithSearchCache memoizes retrieval results until the KB index changes.
 func WithSearchCache(cache SearchResultCache) Option {
 	return func(g *Gateway) {
@@ -281,6 +295,7 @@ func New(
 		tracer:        tracing.NoopTracer{},
 		feedbackStore: feedback.NewMemoryStore(),
 		metering:      metering.NewMemoryStore(),
+		rateLimiter:   ratelimit.NewMemory(),
 	}
 	for _, o := range opts {
 		o(g)
@@ -317,7 +332,7 @@ func (g *Gateway) Router() *gin.Engine {
 	r.POST("/v1/sandbox/callback/search", g.sandboxAuth(), g.sandboxCallbackSearch)
 	r.POST("/v1/sandbox/callback/tools/:name", g.sandboxAuth(), g.sandboxCallbackTool)
 
-	v1 := r.Group("/v1", g.authMiddleware(), APIKeyRateLimit(), RateLimit(50, 100))
+	v1 := r.Group("/v1", g.authMiddleware(), g.apiKeyRateLimit(), g.rateLimit(50, 100))
 	v1.POST("/auth/logout", g.logout)
 	v1.POST("/auth/change-password", g.changePassword)
 	v1.POST("/files", RequirePermission("file:write"), g.uploadFile)

@@ -14,6 +14,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/nexusflow/nexusflow/backend/internal/llmgateway"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/pgmigrate"
 )
 
 // Store is a PostgreSQL-backed guardrail policy and event store.
@@ -96,6 +97,8 @@ var schemaStatements = []string{
     ON guardrail_events (action, ts DESC)`,
 }
 
+const schemaLockKey int64 = 0x4e465f47554152 // "NF_GUAR"
+
 // Open connects to PostgreSQL and ensures the guardrail schema exists.
 func Open(ctx context.Context, dsn string) (*Store, error) {
 	dsn = strings.TrimSpace(dsn)
@@ -124,12 +127,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 }
 
 func (s *Store) ensureSchema(ctx context.Context) error {
-	for _, statement := range schemaStatements {
-		if _, err := s.db.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("create guardrail schema: %w", err)
-		}
-	}
-	return nil
+	return pgmigrate.EnsureSchema(ctx, s.db, schemaLockKey, "guardrail", schemaStatements)
 }
 
 // Close releases the database handle.

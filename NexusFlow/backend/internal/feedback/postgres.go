@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/pgmigrate"
 )
 
 // PostgresStore persists feedback in the shared Postgres database.
@@ -46,6 +47,8 @@ var schemaStatements = []string{
 		ON rag_feedback (tenant_id, rating, updated_at DESC)`,
 }
 
+const schemaLockKey int64 = 0x4e465f46454544 // "NF_FEED"
+
 // NewPostgresStore opens the database, verifies connectivity and ensures the
 // feedback schema exists.
 func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
@@ -64,11 +67,9 @@ func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("feedback: ping postgres: %w", err)
 	}
-	for _, stmt := range schemaStatements {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("feedback: migrate: %w", err)
-		}
+	if err := pgmigrate.EnsureSchema(ctx, db, schemaLockKey, "feedback", schemaStatements); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	return &PostgresStore{db: db}, nil
 }

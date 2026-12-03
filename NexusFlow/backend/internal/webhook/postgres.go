@@ -9,6 +9,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/pgmigrate"
 )
 
 // PostgresStore persists subscriptions and delivery logs in the shared
@@ -59,6 +60,8 @@ var storeSchema = []string{
 		ON webhook_deliveries (tenant_id, webhook_id, status, created_at DESC)`,
 }
 
+const schemaLockKey int64 = 0x4e465f57454248 // "NF_WEBH"
+
 // NewPostgresStore opens the database, verifies connectivity and ensures the
 // webhook schema exists.
 func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
@@ -77,11 +80,9 @@ func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("webhook: ping postgres: %w", err)
 	}
-	for _, stmt := range storeSchema {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("webhook: migrate: %w", err)
-		}
+	if err := pgmigrate.EnsureSchema(ctx, db, schemaLockKey, "webhook", storeSchema); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	return &PostgresStore{db: db}, nil
 }

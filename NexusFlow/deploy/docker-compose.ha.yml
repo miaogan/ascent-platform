@@ -1,0 +1,46 @@
+# Local multi-replica overlay. Start it as a separate Compose project so the
+# validated single-node stack and its volumes remain untouched.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml \
+#     --project-name epic-blend-ha --env-file .env up -d
+#
+# The code_learning HA overlay joins `epic-blend-ha` and publishes the one
+# browser-facing edge on 127.0.0.1:18080.
+
+services:
+  postgres:
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./ha/init-code-learning.sql:/docker-entrypoint-initdb.d/10-code-learning.sql:ro
+
+  gateway:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+    environment:
+      RATE_LIMIT_DRIVER: redis
+      RATE_LIMIT_PREFIX: nexusflow:ratelimit
+
+  auth-service:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+
+  user-service:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+
+  query-service:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+
+  processing-worker:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+
+networks:
+  default:
+    name: epic-blend-ha

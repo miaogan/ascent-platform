@@ -158,7 +158,7 @@ func (g *Gateway) revokeAccessToken(c *gin.Context) {
 	if raw == "" {
 		return
 	}
-	info, err := tenant.ParseTokenInfo(g.secret, raw, tenant.TokenTypeAccess)
+	info, err := g.parseTokenInfo(raw, tenant.TokenTypeAccess)
 	if err != nil || info.ID == "" {
 		return
 	}

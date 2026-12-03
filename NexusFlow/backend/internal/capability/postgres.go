@@ -9,6 +9,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/pgmigrate"
 )
 
 // PostgresStore persists capability calls in the shared platform database.
@@ -60,6 +61,8 @@ var schemaStatements = []string{
 		ON observability.capability_calls (capability, created_at DESC)`,
 }
 
+const schemaLockKey int64 = 0x4e465f43415041 // "NF_CAPA"
+
 // NewPostgresStore opens the database, ensures the schema and drops expired
 // rows once at startup.
 func NewPostgresStore(dsn string, retentionDays int) (*PostgresStore, error) {
@@ -78,11 +81,9 @@ func NewPostgresStore(dsn string, retentionDays int) (*PostgresStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("capability: ping postgres: %w", err)
 	}
-	for _, stmt := range schemaStatements {
-		if _, err := db.Exec(stmt); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("capability: migrate: %w", err)
-		}
+	if err := pgmigrate.EnsureSchema(context.Background(), db, schemaLockKey, "capability", schemaStatements); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	s := &PostgresStore{db: db, retention: retentionWindow(retentionDays)}
 	s.prune()

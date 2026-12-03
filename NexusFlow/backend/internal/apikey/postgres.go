@@ -9,6 +9,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/nexusflow/nexusflow/backend/internal/platform/pgmigrate"
 )
 
 // PostgresStore persists API keys in the shared Postgres database. The DDL
@@ -40,6 +41,8 @@ var schemaStatements = []string{
 		ON api_keys (tenant_id, status)`,
 }
 
+const schemaLockKey int64 = 0x4e465f4150494b // "NF_APIK"
+
 // NewPostgresStore opens the database, verifies connectivity and ensures the
 // api_keys schema exists.
 func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
@@ -58,11 +61,9 @@ func NewPostgresStore(ctx context.Context, dsn string) (*PostgresStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("apikey: ping postgres: %w", err)
 	}
-	for _, stmt := range schemaStatements {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("apikey: migrate: %w", err)
-		}
+	if err := pgmigrate.EnsureSchema(ctx, db, schemaLockKey, "apikey", schemaStatements); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	return &PostgresStore{db: db}, nil
 }

@@ -79,6 +79,10 @@ type Config struct {
 
 	StateDriver string
 	RedisAddr   string
+	// RateLimitDriver selects memory (development only) or redis. The Redis
+	// implementation uses one atomic token bucket across every gateway replica.
+	RateLimitDriver string
+	RateLimitPrefix string
 	// SearchCacheTTL bounds how long /v1/search results are reused.
 	SearchCacheTTL time.Duration
 	MetricsAddr    string
@@ -300,6 +304,8 @@ func Load() Config {
 
 		StateDriver:         env("STATE_DRIVER", "memory"),
 		RedisAddr:           env("REDIS_ADDR", "127.0.0.1:6379"),
+		RateLimitDriver:     env("RATE_LIMIT_DRIVER", "redis"),
+		RateLimitPrefix:     env("RATE_LIMIT_PREFIX", "nexusflow:ratelimit"),
 		SearchCacheTTL:      envDuration("SEARCH_CACHE_TTL", 30*time.Second),
 		MetricsAddr:         env("METRICS_ADDR", ""),
 		IdentityDriver:      env("IDENTITY_DRIVER", "memory"),
@@ -471,6 +477,11 @@ func (c Config) Validate() error {
 		problems = append(problems,
 			"REDIS_ADDR must point at a shared Redis when TOKEN_BLACKLIST_DRIVER=redis "+
 				"(loopback cannot share revocations across replicas)")
+	}
+	if !strings.EqualFold(strings.TrimSpace(c.RateLimitDriver), "redis") {
+		problems = append(problems,
+			"RATE_LIMIT_DRIVER must be redis in production "+
+				"(per-replica token buckets multiply the configured tenant/API-key budget)")
 	}
 	if len(problems) == 0 {
 		return nil

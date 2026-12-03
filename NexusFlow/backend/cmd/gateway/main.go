@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/httpserver"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/log"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
+	"github.com/nexusflow/nexusflow/backend/internal/ratelimit"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
@@ -144,35 +146,50 @@ func main() {
 	}
 	defer blacklist.Close()
 
-	ingestConn, err := grpc.NewClient(cfg.IngestionTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	var rateLimiter ratelimit.Limiter = ratelimit.NewMemory()
+	if strings.EqualFold(strings.TrimSpace(cfg.RateLimitDriver), "redis") {
+		shared, rateErr := ratelimit.NewRedis(cfg.RedisAddr, cfg.RateLimitPrefix)
+		if rateErr != nil {
+			if cfg.IsProd() {
+				logger.Error("rate limiter backend unavailable", "error", rateErr)
+				os.Exit(1)
+			}
+			logger.Warn("rate limiter backend unavailable, using process-local limiter", "error", rateErr)
+		} else {
+			rateLimiter = shared
+			defer shared.Close()
+		}
+	}
+
+	ingestConn, err := openGRPC(cfg.IngestionTarget)
 	if err != nil {
 		logger.Error("connect ingestion", "error", err)
 		os.Exit(1)
 	}
 	defer ingestConn.Close()
 
-	queryConn, err := grpc.NewClient(cfg.QueryTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	queryConn, err := openGRPC(cfg.QueryTarget)
 	if err != nil {
 		logger.Error("connect query", "error", err)
 		os.Exit(1)
 	}
 	defer queryConn.Close()
 
-	sandboxConn, err := grpc.NewClient(cfg.SandboxTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	sandboxConn, err := openGRPC(cfg.SandboxTarget)
 	if err != nil {
 		logger.Error("connect sandbox", "error", err)
 		os.Exit(1)
 	}
 	defer sandboxConn.Close()
 
-	authConn, err := grpc.NewClient(cfg.AuthTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	authConn, err := openGRPC(cfg.AuthTarget)
 	if err != nil {
 		logger.Error("connect auth", "error", err)
 		os.Exit(1)
 	}
 	defer authConn.Close()
 
-	userConn, err := grpc.NewClient(cfg.UserTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	userConn, err := openGRPC(cfg.UserTarget)
 	if err != nil {
 		logger.Error("connect user", "error", err)
 		os.Exit(1)
@@ -216,6 +233,7 @@ func main() {
 		gateway.WithGuardrailPolicy(guardPolicy),
 		gateway.WithSearchCache(searchCache),
 		gateway.WithCapabilityStore(capabilityStore),
+		gateway.WithRateLimiter(rateLimiter),
 	)
 
 	srv := &http.Server{
@@ -227,4 +245,18 @@ func main() {
 		logger.Error("gateway stopped", "error", err)
 		os.Exit(1)
 	}
+}
+
+// openGRPC enables DNS round-robin across Compose/Kubernetes service endpoints.
+// The default pick-first resolver would pin one replica and leave the rest idle.
+func openGRPC(target string) (*grpc.ClientConn, error) {
+	target = strings.TrimSpace(target)
+	if !strings.Contains(target, "://") {
+		target = "dns:///" + target
+	}
+	return grpc.NewClient(
+		target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultServiceConfig(`{"loadBalancingConfig":[{"round_robin":{}}]}`),
+	)
 }
