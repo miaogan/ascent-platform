@@ -1,0 +1,105 @@
+# Architecture
+
+Ascent separates the learner product from reusable platform capabilities. Both are
+deployed together, but the dependency direction is intentional: the learner product
+calls platform APIs; platform services do not import learner application code.
+
+## Responsibilities
+
+### code_learning
+
+- Learner console and administrator-facing product shell.
+- Résumé upload, parsing status, evidence-backed capability profile, JD comparison,
+  interview/assessment flows, reports, learning plans, and Leap archive.
+- Server-side calls to NexusFlow for retrieval, RAG chat, sandbox, workflows, task
+  events, and unified identity validation.
+- PostgreSQL schema for learner product data in the shared authoritative database.
+
+### NexusFlow
+
+- API gateway, RS256 auth service, user/RBAC service, tenant metering, and API keys.
+- Knowledge-base management, ingestion, document parsing, processing workers, and
+  webhook dispatch.
+- Qdrant/pgvector retrieval, BM25, RRF, reranking, parent context expansion, and RAG.
+- Agent Hub, workflow engine, local/remote sandbox adapters, and the management
+  console.
+
+## Runtime topology
+
+```mermaid
+flowchart TB
+  Browser[Browser] --> Front[code_learning frontend]
+  Front --> Backend[code_learning backend]
+  Front --> Admin[NexusFlow management console]
+  Backend --> Gateway[NexusFlow Gateway]
+  Gateway --> Auth[Auth Service]
+  Gateway --> User[User Service]
+  Gateway --> Query[Query Service]
+  Gateway --> Workflow[Workflow Engine]
+  Gateway --> Sandbox[Sandbox Execution]
+  Gateway --> Ingest[Ingestion Service]
+  Gateway --> Hub[Agent Hub]
+  Ingest --> Rabbit[(RabbitMQ)]
+  Rabbit --> Worker[Processing Worker]
+  Worker --> Llama[LlamaIndex]
+  Query --> Llama
+  Llama --> Qdrant[(Qdrant)]
+  Backend --> PG[(PostgreSQL)]
+  Auth --> PG
+  Gateway --> Redis[(Redis)]
+  Worker --> Objects[(Objects / S3 / MinIO)]
+```
+
+The single-node profile uses one instance of each application service. The local HA
+profile adds an Nginx edge and runs the gateway, learner backend/frontend, auth, user,
+query, and processing worker at two replicas. Shared PostgreSQL, Redis, RabbitMQ,
+Qdrant, and object storage remain single-instance in that local harness.
+
+## Identity trust boundary
+
+1. Auth Service owns the RSA signing key.
+2. Every verifier receives only `jwt_public_keys.json`.
+3. Tokens carry `kid`; rotation can publish a new public key before changing the
+   active signing key.
+4. Logout, password change, reset, disable, and refresh-token replay are checked
+   against shared revocation state.
+5. If revocation or required auth facts cannot be read, protected requests return
+   `503`.
+
+Production configuration rejects the shared-secret HS256 mode. The RSA private key
+must never be mounted into gateway, learner backend, or other non-auth services.
+
+## Data boundary
+
+Fusion and HA modes use PostgreSQL as the sole authoritative application store.
+code_learning's SQLite fallback is disabled because a second mutable copy can diverge
+from the platform database. Qdrant stores retrieval vectors, while PostgreSQL stores
+identity, learner data, workflow facts, task state, and audit metadata.
+
+Uploaded documents and parsed artifacts are data-plane objects; they are not source
+artifacts and must never be committed. The public repository contains only synthetic
+sample data and self-authored/attributed question-bank data.
+
+## Failure semantics
+
+| Dependency failure | Expected behavior |
+| --- | --- |
+| Redis unavailable | Protected auth, revocation, and shared-rate-limit requests fail closed with `503`; recovery restores traffic without accepting unverifiable state. |
+| PostgreSQL unavailable | Requests that need durable facts fail; the fusion path does not silently switch to SQLite. |
+| RabbitMQ delayed/unavailable | Producer behavior is bounded; failed work retries to a limit and enters a DLQ. |
+| Duplicate task event | Shared idempotency keys and monotonic terminal states prevent duplicate indexes and status regression. |
+| Application replica termination | The edge retries another healthy replica; readiness removes a terminating replica from new traffic where the runtime supports it. |
+
+Where these behaviors were tested is recorded in [Testing](testing.md) and
+[HA verification](ha.md).
+
+## Detailed component references
+
+- Learner architecture and endpoint contracts:
+  `code_learning/docs/teamflow/architecture/ARCHITECTURE.md` is intentionally not
+  published because it contains internal operational history. Use the backend and
+  frontend source plus this document for the public contract.
+- Platform design: [NexusFlow architecture](../NexusFlow/docs/architecture.md).
+- Platform deployment details: [NexusFlow deployment](../NexusFlow/docs/deployment.md).
+- Agent execution protocol: `NexusFlow/services/agent-hub/` and
+  `NexusFlow/proto/vectorization/v1/`.

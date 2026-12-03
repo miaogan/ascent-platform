@@ -1,0 +1,23 @@
+name: repository-checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-and-public-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check public tree
+        run: python scripts/check-public.py
+      - name: Check canonical documentation links
+        run: python scripts/check-docs.py

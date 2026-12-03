@@ -1,4 +1,13 @@
-# NexusFlow
+# NexusFlow · Part of Ascent
+
+> This directory is the AI platform component of the public **Ascent** repository.
+> Start with the [Ascent root guide](../README.md) and the canonical
+> [public documentation](../docs/README.md). The original project name is retained
+> for build and Compose compatibility.
+>
+> For this public preview, use the root `scripts/setup-local.ps1` command to generate
+> local keys and credentials. Never use a development default password in a shared or
+> publicly reachable environment.
 
 分布式文件向量化工作流：**Go 编排调度 + MinerU 解析 + LlamaIndex 数据加工 + Agent Hub 多智能体 + OpenSandbox 执行**。
 
@@ -231,7 +240,7 @@ make web-dev        # http://localhost:5173
 | API Key | `/api-keys` | 签发、吊销、作用域与知识库绑定，明文仅创建时展示（需 `apikey:write`） |
 | Webhook | `/webhooks` | 事件订阅、暂停/启用、签名密钥一次性展示、投递日志与载荷查看（需 `webhook:write`） |
 
-访问控制台会跳转 `/login`：用种子管理员 `admin / admin123` 登录，或自助注册（默认 viewer 角色），也可点"以匿名身份浏览"（需 `ALLOW_ANONYMOUS=true`）。登录后右上角显示当前身份、知识库切换器与当前库角色（管理员/编辑者/只读），导航按权限动态显示：拥有 `user:read` 可见"SubAgent 管理"、"反馈审阅"与"用户管理"，`kb:write` 可见"数据连接器"，`workflow:run` 可见"审批中心"，`trace:read` 可见"审计日志"，`apikey:write` / `webhook:write` 分别可见"API Key"与"Webhook"。SubAgent 页面写操作需 `user:write`，且 Hub 需开启 `AGENT_HUB_DYNAMIC_REGISTRATION`。知识库管理员可在"管理"弹窗中改名、删除与授权成员。
+访问控制台会跳转 `/login`：使用 `admin` 与部署时生成的 `SEED_ADMIN_PASSWORD` 登录。公开预览默认关闭自助注册与匿名访问。登录后右上角显示当前身份、知识库切换器与当前库角色（管理员/编辑者/只读），导航按权限动态显示：拥有 `user:read` 可见"SubAgent 管理"、"反馈审阅"与"用户管理"，`kb:write` 可见"数据连接器"，`workflow:run` 可见"审批中心"，`trace:read` 可见"审计日志"，`apikey:write` / `webhook:write` 分别可见"API Key"与"Webhook"。SubAgent 页面写操作需 `user:write`，且 Hub 需开启 `AGENT_HUB_DYNAMIC_REGISTRATION`。知识库管理员可在"管理"弹窗中改名、删除与授权成员。
 
 首次体验可一键导入示例数据（知识库、三篇文档、演示账号、API Key、示例工作流与 `demo.chart` 沙箱 SubAgent）：
 
@@ -410,7 +419,7 @@ PENDING → FETCHED → PARSING → PARSED → CHUNKED → EMBEDDED → INDEXED 
 | POST | `/v1/webhooks/:id/dead-letters/replay` | `webhook:write` | 批量重放 FAILED 投递（标记为 REPLAYED） |
 | POST | `/v1/openai/chat/completions` | API Key `chat:completions` 或 JWT `search:use` | OpenAI 兼容问答（流式 / 非流式，引用透传；支持 `system`、`temperature`、`max_tokens`） |
 
-首次启动会自动种子管理员：`admin / admin123`（可用 `SEED_ADMIN_*` 覆盖）。控制台 `/login` 登录后，`admin` 可在"用户管理"页创建账号、分配角色、启停用户，并新建自定义角色。未登录可点"以匿名身份浏览"（需 `ALLOW_ANONYMOUS=true`），匿名身份仅有 `search:use`，可使用检索与智能问答，但无任何管理权限。
+首次启动会自动种子管理员 `admin`，密码来自必填的 `SEED_ADMIN_PASSWORD`。控制台 `/login` 登录后，`admin` 可在"用户管理"页创建账号、分配角色、启停用户，并新建自定义角色。公开预览默认关闭匿名访问；如需本地匿名浏览，必须显式设置 `ALLOW_ANONYMOUS=true`。
 
 ## Agent Hub（RAG + 多 Agent 星型调度）
 

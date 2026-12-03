@@ -1,0 +1,49 @@
+# Licensing and content provenance
+
+## First-party code
+
+The root [LICENSE](../LICENSE) applies MIT terms to first-party Ascent code. The
+original learner application also retains its MIT license at
+`code_learning/LICENSE`.
+
+## Bundled third-party learning material
+
+### fe-interview
+
+- Source: <https://github.com/haizlin/fe-interview>
+- License: MIT
+- Copyright: 2019 haizhilin
+- Use: 20 AI-rewritten objective questions based on upstream HTML/CSS/JavaScript
+  topics.
+- Full upstream license and adaptation statement:
+  `code_learning/docs/question-bank-staging/NOTICE-fe-interview.md`.
+
+### Alibaba Cloud ACP learning quizzes
+
+- Source: <https://atomgit.com/alibabaclouddocs/aliyun_acp_learning>
+- License: Apache License 2.0
+- Use: 32 transcribed objective questions from the official open tutorial after
+  removing presentation markup.
+- Provenance: `code_learning/docs/question-bank-staging/PROVENANCE.md`.
+- License text: [Apache-2.0](../THIRD_PARTY_LICENSES/Apache-2.0.txt).
+
+Other question-bank entries are recorded as self-authored/AI-generated and manually
+reviewed in the provenance file. The Markdown and JSON files remain the source of
+record for counts and transformations.
+
+## Runtime dependencies and models
+
+Go modules, Python packages, npm packages, container images, fonts, and model weights
+are not relicensed by this repository. Their pinned versions and upstream licenses
+continue to apply.
+
+This source repository does not vendor those dependencies. Before distributing binary
+images or a hosted service, generate an SBOM and a transitive third-party notice set
+from the exact image contents. Verify model and dataset licenses separately from the
+software license.
+
+## Excluded private material
+
+The public snapshot does not include user résumés, uploaded customer documents,
+internal prompts, internal task records, production deployment keys, or private
+architecture material.

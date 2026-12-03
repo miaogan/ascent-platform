@@ -32,7 +32,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml ps
 - 控制台：http://127.0.0.1:8088
 - Gateway：http://127.0.0.1:18080（以 `.env` 的 `GATEWAY_PUBLISH_PORT` 为准）
 
-用种子管理员登录：`admin / admin123`。
+用种子管理员 `admin` 和部署时生成的 `SEED_ADMIN_PASSWORD` 登录。
 
 ## 2. 导入示例数据
 
@@ -86,7 +86,7 @@ GATEWAY=http://127.0.0.1:18080
 
 # 登录拿 token
 TOKEN=$(curl -s $GATEWAY/v1/auth/login -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"admin123"}' \
+  -d '{"username":"admin","password":"<SEED_ADMIN_PASSWORD>"}' \
   | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
 
 # 检索

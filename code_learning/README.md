@@ -1,4 +1,11 @@
-# 逃跑计划 · 外包工程师的跃迁工作台
+# code_learning · Ascent 组合项目的一部分
+
+> 本目录是公开产品 **Ascent** 的学习者应用，历史项目名仍用于兼容构建与相对路径。
+> 返回 [Ascent 根文档](../README.md)；统一架构、部署、HA、容量、安全与发布边界见
+> [`docs/`](../docs/README.md)。
+>
+> 本公开快照不包含旧的内部任务目录，因此下方历史任务链接可能不可用；当前产品说明、
+> 启动方式与验收以根文档为准。
 
 [![CI](https://github.com/miaogan/code_learning/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/miaogan/code_learning/actions/workflows/ci.yml?query=branch%3Amaster)
 

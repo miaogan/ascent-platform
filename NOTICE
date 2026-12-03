@@ -1,0 +1,33 @@
+Ascent
+Copyright (c) 2026 miaogan
+
+This repository combines first-party work from the code_learning and NexusFlow
+projects. First-party code is licensed under the MIT License in LICENSE. The
+code_learning subtree also retains its original MIT LICENSE.
+
+Bundled third-party learning material
+-------------------------------------
+
+1. fe-interview
+   Source: https://github.com/haizlin/fe-interview
+   License: MIT
+   Copyright (c) 2019 haizhilin
+   Location: code_learning/docs/question-bank-staging/04-fe-interview20.json
+   Full notice: code_learning/docs/question-bank-staging/NOTICE-fe-interview.md
+
+2. Alibaba Cloud ACP learning quizzes
+   Source: https://atomgit.com/alibabaclouddocs/aliyun_acp_learning
+   License: Apache License 2.0
+   Location: code_learning/docs/question-bank-staging/14-acp-official-quizzes.json
+   Provenance: code_learning/docs/question-bank-staging/PROVENANCE.md
+   License text: THIRD_PARTY_LICENSES/Apache-2.0.txt
+
+Runtime dependencies
+--------------------
+
+Go, Python, npm, container-image, model, and infrastructure dependencies are not
+vendored in this repository. Their exact versions are pinned by the relevant
+manifests and lock files. Distributors of compiled images or hosted services must
+preserve the notices required by those upstream packages and models. The repository
+does not grant a license to user-uploaded résumés, documents, model weights, or
+third-party datasets that are not committed here.

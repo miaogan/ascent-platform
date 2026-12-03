@@ -1,0 +1,82 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+!*.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/deploy/secrets/
+**/secrets/
+*.htpasswd
+
+# Databases and backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.backup
+backups/
+
+# Runtime uploads, logs, caches, and generated data
+*.log
+logs/
+**/logs/
+**/backend/data/
+**/.uploads/
+**/tmp/
+**/.tmp/
+**/.tmpbuild/
+coverage/
+**/coverage.out
+**/*.xml
+.pytest_cache/
+**/.pytest_cache/
+.ruff_cache/
+**/.ruff_cache/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Dependencies and build output
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+venv/
+**/venv/
+dist/
+**/dist/
+frontend/.vite/
+**/.vite/
+web/.vite/
+*.tsbuildinfo
+backend/bin/
+*.test
+
+# Local models, training output, audio, and evaluation reports
+models/
+outputs/
+**/finetune/out/
+**/tts/out/
+**/eval/report.json
+**/eval/feedback_report.json
+**/eval/regressions.jsonl
+**/eval/judge_report.json
+
+# IDE and operating-system files
+.idea/
+.vscode/
+.trae/
+.codegraph/
+.dsh/
+.DS_Store
+Thumbs.db
+
+# Container/runtime working directories
+data/
+.ascent-import/

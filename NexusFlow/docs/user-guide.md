@@ -29,7 +29,7 @@ make up                       # 构建并启动全部服务
 | Qdrant | http://127.0.0.1:6333 |
 | PostgreSQL | 127.0.0.1:${POSTGRES_PUBLISH_PORT:-5432} |
 
-首次启动会写入种子管理员：`admin / admin123`（可用 `SEED_ADMIN_*` 覆盖）。打开控制台会自动跳转登录页，登录后可看到“概览 / 文件管理 / 任务中心 / 检索测试 / 智能问答”等菜单；管理类菜单按权限动态显示。
+首次启动会写入种子管理员 `admin`，密码来自必填的 `SEED_ADMIN_PASSWORD`。打开控制台会自动跳转登录页，登录后可看到“概览 / 文件管理 / 任务中心 / 检索测试 / 智能问答”等菜单；管理类菜单按权限动态显示。
 
 未登录时可点“以匿名身份浏览”（需 `ALLOW_ANONYMOUS=true`）。匿名身份仅能检索与问答，不能上传、管理或查看审计。
 
@@ -221,7 +221,7 @@ SubAgent 数据节点：在画布中添加「SubAgent 调用」节点，右侧�
 ```bash
 GATEWAY=http://127.0.0.1:18080
 TOKEN=$(curl -s $GATEWAY/v1/auth/login -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"admin123"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+  -d '{"username":"admin","password":"<SEED_ADMIN_PASSWORD>"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
 
 curl -s $GATEWAY/v1/workflows/run -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \

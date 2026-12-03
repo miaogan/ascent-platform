@@ -54,7 +54,7 @@ kubectl -n nexusflow rollout status deploy/gateway
 kubectl -n nexusflow get pods,svc
 ```
 
-访问入口：`gateway` Service（LoadBalancer，8080）与控制台 `web`（LoadBalancer，80）。首次登录使用 `admin / admin123`，上线前务必修改 `SEED_ADMIN_PASSWORD`。
+访问入口：`gateway` Service（LoadBalancer，8080）与控制台 `web`（LoadBalancer，80）。首次登录使用 `admin` 与部署时必填的 `SEED_ADMIN_PASSWORD`；生产环境禁止使用开发默认口令。
 
 ## 5. HPA 与自定义指标
 

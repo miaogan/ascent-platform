@@ -1,0 +1,11 @@
+# Local HTTP development overlay for the fused single-node stack.
+#
+# This file is applied after docker-compose.fusion.yml. It does not weaken token
+# verification or Redis fail-closed behavior; it only allows loopback HTTP cookies
+# and disables the optional telemetry exporter for the minimal local profile.
+services:
+  backend:
+    environment:
+      APP_ENV: development
+      COOKIE_SECURE: "false"
+      OTEL_ENABLED: "false"

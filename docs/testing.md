@@ -1,0 +1,93 @@
+# Testing and evidence
+
+The public preview is backed by component tests and a combined local E2E run. This
+page records the evidence boundary; it does not promise that every test is fast,
+hermetic, or independent of a local model/cache.
+
+## Component results
+
+On the release snapshot:
+
+- Learner backend: 1,473 Python tests collected, one conditional skip; non-engineering
+  tests passed in isolated database shards and 42 engineering/static gates passed on
+  the host. Ruff passed.
+- NexusFlow backend: `go test ./...`, `go vet ./...`, and `go build ./...` passed.
+- Learner web: typecheck, lint, build, and 57 test files / 731 tests passed with a
+  15-second timeout.
+- Compose: both the single-node fusion and local HA configurations rendered
+  successfully.
+
+## Security and reliability scenarios
+
+- RS256 signing and verification, unknown `kid`, key rotation, public-only JWKS, and
+  rejection of production HMAC mode.
+- Access and refresh invalidation after logout, password change, administrator reset,
+  and account disable.
+- Redis outage on both gateway and learner backend: protected requests fail closed
+  and recover after Redis resumes.
+- Duplicate completed task delivery does not republish or regress state.
+- Delayed failure cannot overwrite a successful terminal state.
+- Retry exhaustion enters the dead-letter path; workflows cover cancellation and
+  retry.
+- Concurrent learner-backend startup uses a PostgreSQL advisory lock for schema/seed
+  initialization.
+
+## Combined E2E
+
+The final local stack verified:
+
+1. Administrator login with RS256 and `kid=jwt-2026-12`.
+2. Gateway `/v1/me` and learner `/api/me`.
+3. Markdown upload, parsing, 25 indexed chunks, and a `COMPLETED` task.
+4. A real `task.completed` delivery persisted as `succeeded`.
+5. RAG retrieval and chat.
+6. Sandbox code execution.
+7. Leap/no-op workflow execution.
+8. Learner frontend and `/admin/engine/` management entry.
+
+The temporary knowledge base and uploaded test file were removed after verification.
+
+## HA evidence
+
+The HA harness reports:
+
+- 24 containers, including two healthy replicas for each required application service.
+- Cross-replica login, logout, password change, refresh, and invalidation.
+- Shared rate limits that are not multiplied by replica count.
+- Redis fail-closed and recovery.
+- Rolling replacement of twelve application targets with no unhandled 5xx.
+- Cross-backend upload/read and idempotent duplicate webhook delivery.
+
+See [HA verification](ha.md) for commands and topology.
+
+## Reproducing
+
+```powershell
+python ./scripts/check-public.py
+python ./scripts/check-docs.py
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
+
+cd code_learning/backend
+python -m pytest -q
+python -m ruff check app tests
+
+cd ../../NexusFlow/backend
+go test ./...
+go vet ./...
+
+cd ../web
+npm ci
+npm test
+npm run build
+```
+
+Tests that require PostgreSQL, Redis, RabbitMQ, Qdrant, a model endpoint, Docker, or
+Git access are environment-sensitive. Record skips and the environment instead of
+reporting a blanket green result.
+
+## Limits
+
+- Local benchmark results use a single machine and local/no external model calls.
+- The HA harness does not test middleware failover or multi-zone networking.
+- Local FakeAI and synthetic evidence do not establish production model behavior.
+- The full test matrix must be rerun for every release candidate.

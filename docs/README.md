@@ -1,0 +1,19 @@
+# Documentation
+
+Start with the root [README](../README.md). The public documentation is organized
+around the questions needed to run, review, and release Ascent:
+
+| Topic | Document |
+| --- | --- |
+| Product and system boundaries | [Architecture](architecture.md) |
+| Single-node and HA operation | [Deployment](deployment.md) |
+| Multi-replica verification | [HA verification](ha.md) |
+| Local performance evidence | [Capacity](capacity.md) |
+| Test matrix and evidence | [Testing](testing.md) |
+| Public-tree audit and security posture | [Security audit](security.md) |
+| Paired release manifest and rollback | [Release](release.md) |
+| Third-party and content licensing | [Licensing](licensing.md) |
+
+Historical internal task folders are not part of the public repository. The
+canonical architecture, evidence, release boundary, and rollback rules are maintained
+in this directory to avoid two drifting copies.
