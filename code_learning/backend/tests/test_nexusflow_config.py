@@ -2,7 +2,7 @@
 
 口径：
 - 默认 `NEXUSFLOW_ENABLED=false`：不新增任何启动阻断，单机 / CI 零网络路径零变化；
-- 只有显式开启才校验 `JWT_SECRET` 与 `NEXUSFLOW_BASE_URL`；
+- 只有显式开启才校验验签配置与 `NEXUSFLOW_BASE_URL`；
 - 测试与运行环境无关：`_env_file=None` 关掉 backend/.env，参与判定的字段全部显式传入。
 """
 
@@ -28,7 +28,7 @@ def test_fusion_defaults_are_off_and_local() -> None:
 
     assert settings.nexusflow_enabled is False
     assert settings.auth_mode == "local"
-    assert settings.jwt_alg == "HS256"
+    assert settings.jwt_alg == "RS256"
     assert settings.jwt_leeway_s == 30
     assert settings.nexusflow_timeout_s == 30.0
     assert settings.nexusflow_stream_timeout_s == 1300.0
@@ -64,6 +64,49 @@ def test_enabled_with_complete_config_has_no_blockers() -> None:
         nexusflow_base_url="http://nexusflow-gateway:8080",
     )
 
+    assert settings.nexusflow_blockers() == []
+
+
+def test_production_requires_public_keys_and_rejects_shared_secret() -> None:
+    production = _settings(
+        nexusflow_enabled=True,
+        app_env="production",
+        auth_mode="jwt",
+        jwt_alg="RS256",
+        jwt_public_keys_file="/run/secrets/jwt_public_keys.json",
+        jwt_secret="",
+    )
+    assert production.nexusflow_blockers() == []
+
+    shared = _settings(
+        nexusflow_enabled=True,
+        app_env="production",
+        auth_mode="jwt",
+        jwt_alg="RS256",
+        jwt_public_keys_file="/run/secrets/jwt_public_keys.json",
+        jwt_secret="shared-secret",
+    )
+    assert any("禁止 JWT_SECRET" in item for item in shared.nexusflow_blockers())
+
+    no_keys = _settings(
+        nexusflow_enabled=True,
+        app_env="production",
+        auth_mode="jwt",
+        jwt_alg="RS256",
+        jwt_public_keys_file="",
+        jwt_secret="",
+    )
+    assert any("JWT_PUBLIC_KEYS_FILE" in item for item in no_keys.nexusflow_blockers())
+
+
+def test_nonproduction_can_use_public_keys_without_shared_secret() -> None:
+    settings = _settings(
+        nexusflow_enabled=True,
+        app_env="dev",
+        jwt_alg="RS256",
+        jwt_public_keys_file="/tmp/jwt_public_keys.json",
+        jwt_secret="",
+    )
     assert settings.nexusflow_blockers() == []
 
 

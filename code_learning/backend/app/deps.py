@@ -46,18 +46,6 @@ def password_change_allowed(method: str, path: str) -> bool:
     return (method.upper(), path) in _PASSWORD_CHANGE_ALLOWED
 
 
-def degraded_revocation_allowed(method: str, path: str) -> bool:
-    """Read-only grace while the shared revocation store is unavailable.
-
-    Logout stays reachable so an outage cannot trap a browser in a session it
-    is trying to discard. Mutating business and credential endpoints fail
-    closed; administrators never receive the grace path.
-    """
-    if method.upper() in {"GET", "HEAD", "OPTIONS"}:
-        return True
-    return method.upper() == "POST" and path == "/api/auth/logout"
-
-
 def synthetic_profile(principal: nf_auth.Principal) -> dict[str, Any]:
     """本地尚无对应资料时，用 JWT claims 拼一份满足 `MeResponse` 的最小档案。
 
@@ -149,17 +137,14 @@ def _principal_user(request: Request, principal: nf_auth.Principal) -> dict[str,
     if revoked:
         raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
     if revoked is None:
-        # 第 6 节降级口径：管理员与敏感入口 fail-closed，普通学员只读给予宽限。
-        if principal.has_permission("*") or not degraded_revocation_allowed(
-            request.method, request.url.path
-        ):
-            raise AppError(
-                AUTH_UNAVAILABLE,
-                "统一身份服务暂时不可用，请稍后重试",
-                status=503,
-                retryable=True,
-            )
-        logger.warning("auth.revocation_unknown user_id=%s", principal.user_id)
+        # Revocation is a security fact: no protected read or write may
+        # proceed while the authoritative store cannot answer.
+        raise AppError(
+            AUTH_UNAVAILABLE,
+            "统一身份服务暂时不可用，请稍后重试",
+            status=503,
+            retryable=True,
+        )
     if principal.must_change_password and not password_change_allowed(
         request.method, request.url.path
     ):

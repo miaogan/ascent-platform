@@ -1,6 +1,6 @@
-"""epic/blend 阶段 2：NexusFlow 统一身份（HS256）验签、吊销查询与登录代理。
+"""epic/blend 阶段 2：NexusFlow 统一身份验签、吊销查询与登录代理。
 
-刻意不引 PyJWT：签名算法固定 HS256，标准库 HMAC 足够，少一个安全敏感依赖。
+生产使用 Auth Service 签发的 RS256 令牌，业务侧只加载公钥；HS256 仅保留给非生产测试。
 口径与 NexusFlow `internal/tenant/jwt.go` / `internal/revocation/redis.go` 逐字对齐：
 
 - claims 至少含 `tenant_id` / `user_id` / `permissions` / `jti` / `exp`；
@@ -20,11 +20,15 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 import redis
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app.core.config import get_settings
 from app.core.errors import (
@@ -103,24 +107,51 @@ def _str_list(claims: dict[str, Any], name: str) -> tuple[str, ...]:
 
 
 def verify_token(raw: str) -> Principal:
-    """校验 HS256 签名与全部关键 claims，返回 `Principal`；失败抛 `TokenError`。"""
+    """校验 RS256 公钥签名（非生产可显式 HS256）与关键 claims。"""
     settings = get_settings()
-    secret = settings.jwt_secret.strip()
-    if not secret:
-        raise TokenError("JWT_SECRET 未配置")
     parts = (raw or "").split(".")
     if len(parts) != 3:
         raise TokenError("令牌格式不正确")
 
     header = _json_object(_b64decode(parts[0]), "header")
-    # 只做 HMAC-SHA256：配置写错也绝不放行非 HS256 的 header。
-    if settings.jwt_alg != "HS256" or header.get("alg") != "HS256":
-        raise TokenError("签名算法不受支持")
-
     signing_input = f"{parts[0]}.{parts[1]}".encode("ascii")
-    expected = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    if not hmac.compare_digest(expected, _b64decode(parts[2])):
-        raise TokenError("签名不匹配")
+    algorithm = header.get("alg")
+    if algorithm == "RS256":
+        if settings.jwt_alg.strip().upper() != "RS256":
+            raise TokenError("JWT_ALG 未启用 RS256")
+        key_path = settings.jwt_public_keys_file.strip()
+        if not key_path:
+            raise TokenError("JWT_PUBLIC_KEYS_FILE 未配置")
+        kid = header.get("kid")
+        if not isinstance(kid, str) or not kid:
+            raise TokenError("RS256 令牌缺少 kid")
+        public_key = _public_key_set(key_path).get(kid)
+        if public_key is None:
+            raise TokenError("未知的签名 kid")
+        try:
+            public_key.verify(
+                _b64decode(parts[2]),
+                signing_input,
+                padding.PKCS1v15(),
+                hashes.SHA256(),
+            )
+        except InvalidSignature as exc:
+            raise TokenError("签名不匹配") from exc
+    elif algorithm == "HS256":
+        # Shared HMAC is development-only. Any public-key rollout or production
+        # environment disables it completely.
+        if settings.is_production or settings.jwt_public_keys_file.strip():
+            raise TokenError("生产态或公钥模式下禁止 HS256")
+        secret = settings.jwt_secret.strip()
+        if not secret:
+            raise TokenError("JWT_SECRET 未配置")
+        expected = hmac.new(
+            secret.encode("utf-8"), signing_input, hashlib.sha256
+        ).digest()
+        if not hmac.compare_digest(expected, _b64decode(parts[2])):
+            raise TokenError("签名不匹配")
+    else:
+        raise TokenError("签名算法不受支持")
 
     claims = _json_object(_b64decode(parts[1]), "payload")
     exp = claims.get("exp")
@@ -174,10 +205,50 @@ def verify_token(raw: str) -> Principal:
     )
 
 
+def _public_key_set(path: str) -> dict[str, rsa.RSAPublicKey]:
+    """Load and cache the public-only key set for this process."""
+    global _public_keys, _public_keys_path
+    if _public_keys is not None and _public_keys_path == path:
+        return _public_keys
+    with _public_keys_lock:
+        if _public_keys is not None and _public_keys_path == path:
+            return _public_keys
+        try:
+            body = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise TokenError("JWT 公钥集不可读取") from exc
+        items = body.get("keys") if isinstance(body, dict) else None
+        if not isinstance(items, list) or not items:
+            raise TokenError("JWT 公钥集为空")
+        loaded: dict[str, rsa.RSAPublicKey] = {}
+        for item in items:
+            if not isinstance(item, dict):
+                raise TokenError("JWT 公钥项格式错误")
+            kid = item.get("kid")
+            pem = item.get("pem")
+            if not isinstance(kid, str) or not kid or not isinstance(pem, str):
+                raise TokenError("JWT 公钥项缺少 kid/pem")
+            if kid in loaded:
+                raise TokenError("JWT 公钥 kid 重复")
+            try:
+                key = serialization.load_pem_public_key(pem.encode("utf-8"))
+            except (TypeError, ValueError) as exc:
+                raise TokenError("JWT 公钥 PEM 无效") from exc
+            if not isinstance(key, rsa.RSAPublicKey):
+                raise TokenError("JWT 公钥必须为 RSA")
+            loaded[kid] = key
+        _public_keys = loaded
+        _public_keys_path = path
+        return loaded
+
+
 # --- jti 吊销（Redis DB 0）----------------------------------------------------
 
 _client: redis.Redis | None = None
 _client_lock = threading.Lock()
+_public_keys: dict[str, rsa.RSAPublicKey] | None = None
+_public_keys_path = ""
+_public_keys_lock = threading.Lock()
 
 
 def _revocation_url(url: str) -> str:
@@ -211,9 +282,12 @@ def _revocation_client() -> redis.Redis | None:
 
 def reset_revocation_client() -> None:
     """丢弃客户端（测试 / 切换 Redis 实例）。"""
-    global _client
+    global _client, _public_keys, _public_keys_path
     with _client_lock:
         client, _client = _client, None
+    with _public_keys_lock:
+        _public_keys = None
+        _public_keys_path = ""
     if client is not None:
         with contextlib.suppress(Exception):
             client.close()

@@ -26,6 +26,10 @@ services:
       # 融合部署只认 NexusFlow 统一身份：强制 JWT，杜绝本地账号 / 会话回退。
       AUTH_MODE: jwt
       NEXUSFLOW_ENABLED: "true"
+      # NexusFlow signs RS256 tokens; this service receives only public keys.
+      JWT_ALG: RS256
+      JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
+      JWT_SECRET: ""
       # 数据层彻底归一：PostgreSQL 是唯一权威库，不维护本地 SQLite 副本
       # （否则会产生第二份可漂移的业务数据）；PG 不可达时如实报降级并重试，不降级到本地库。
       DB_REPLICA_ENABLED: "false"
@@ -38,7 +42,8 @@ services:
       OTEL_SERVICE_NAME: code-learning
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     # 副本关闭后 /data 不再有任何写入方，卷一并移除，避免留下一个永远为空的持久卷。
-    volumes: !override []
+    volumes: !override
+      - ../NexusFlow/deploy/secrets/jwt_public_keys.json:/run/secrets/jwt_public_keys.json:ro
     env_file:
       - path: ./backend/.env
         required: false

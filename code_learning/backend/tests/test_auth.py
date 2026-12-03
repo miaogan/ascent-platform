@@ -252,13 +252,15 @@ def test_me_uses_current_claims_for_admin_gate(
     assert body["is_admin"] is True
 
 
-def test_revocation_outage_allows_reads_but_blocks_writes(
+def test_revocation_outage_fails_closed_for_reads_and_writes(
     client: TestClient, unified: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client.cookies.set("nf_at", _jwt())
     monkeypatch.setattr(nf_auth, "is_revoked", lambda _jti: None)
 
-    assert client.get("/api/me").status_code == 200
+    read = client.get("/api/me")
+    assert read.status_code == 503, read.text
+    assert read.json()["error"]["code"] == "AUTH_UNAVAILABLE"
     blocked = client.put(
         "/api/me/ai",
         json={

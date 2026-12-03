@@ -10,9 +10,12 @@ import hmac
 import json
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app.core import nf_auth
 from app.core.config import get_settings
@@ -30,6 +33,19 @@ def _sign(claims: dict[str, object]) -> str:
     signature = hmac.new(
         SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256
     ).digest()
+    return f"{header}.{payload}.{_b64(signature)}"
+
+
+def _sign_rs256(
+    claims: dict[str, object], key: rsa.RSAPrivateKey, kid: str = "key-1"
+) -> str:
+    header = _b64(json.dumps({"alg": "RS256", "typ": "JWT", "kid": kid}).encode())
+    payload = _b64(json.dumps(claims).encode())
+    signature = key.sign(
+        f"{header}.{payload}".encode(),
+        padding.PKCS1v15(),
+        hashes.SHA256(),
+    )
     return f"{header}.{payload}.{_b64(signature)}"
 
 
@@ -53,6 +69,8 @@ def make_token(**overrides: object) -> str:
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("JWT_SECRET", SECRET)
+    monkeypatch.setenv("JWT_ALG", "HS256")
+    monkeypatch.setenv("JWT_PUBLIC_KEYS_FILE", "")
     monkeypatch.setenv("AUTH_MODE", "local")
     monkeypatch.setenv("REDIS_URL", "")
     get_settings.cache_clear()
@@ -156,3 +174,56 @@ def test_identity_validation_status_mapping(
 
     monkeypatch.setattr(nf_auth, "_request", fake_request)
     assert asyncio.run(nf_auth.validate_access_token("token")) is expected
+
+
+def test_rs256_key_set_verifies_tokens_and_rejects_hmac(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    key_a = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key_b = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_a = key_a.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    public_b = key_b.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    key_file = tmp_path / "jwt-public-keys.json"
+    key_file.write_text(
+        json.dumps(
+            {
+                "keys": [
+                    {"kid": "key-a", "pem": public_a.decode()},
+                    {"kid": "key-b", "pem": public_b.decode()},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("JWT_ALG", "RS256")
+    monkeypatch.setenv("JWT_PUBLIC_KEYS_FILE", str(key_file))
+    get_settings.cache_clear()
+    nf_auth.reset_revocation_client()
+
+    claims = {
+        "tenant_id": "code_learning",
+        "user_id": "u-rs",
+        "roles": ["student"],
+        "permissions": ["search:use"],
+        "jti": "jti-rs",
+        "exp": int(time.time()) + 300,
+        "pwd_v": 1,
+        "must_change_password": False,
+        "email": "student@example.com",
+        "token_type": "access",
+    }
+    for kid, key in (("key-a", key_a), ("key-b", key_b)):
+        principal = nf_auth.verify_token(_sign_rs256(claims, key, kid))
+        assert principal.user_id == "u-rs"
+
+    with pytest.raises(nf_auth.TokenError):
+        nf_auth.verify_token(_sign_rs256(claims, key_a, "unknown"))
+    with pytest.raises(nf_auth.TokenError):
+        nf_auth.verify_token(make_token())

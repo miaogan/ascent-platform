@@ -366,10 +366,12 @@ class Settings(BaseSettings):
     nexusflow_base_url: str = "http://nexusflow-gateway:8080"
     #: `/admin/engine/` 的 Nginx 上游（阶段 5 才会真正接上）。
     nexusflow_web_upstream: str = "http://nexusflow-web:80"
-    #: 与 NexusFlow **同值**的 HS256 签名密钥；`nexusflow_enabled=true` 时为空即拒绝启动。
+    #: 仅开发/测试使用的旧 HS256 共享密钥。生产融合态拒绝该路径。
     jwt_secret: str = ""
-    #: 固定 HS256，与 NexusFlow 一致（保留配置项只为显式与部署审计）。
-    jwt_alg: str = "HS256"
+    #: 生产验签公钥集（JSON: {"keys":[{"kid","pem"}]}）。业务侧不持有私钥。
+    jwt_public_keys_file: str = ""
+    #: 验签算法。生产融合态固定 RS256。
+    jwt_alg: str = "RS256"
     #: 时钟偏移容忍（秒）。
     jwt_leeway_s: int = 30
     #: 迁移窗口认证模式：local（现状）/ dual（JWT 优先、回退本地会话）/ jwt（只认 JWT）。
@@ -653,10 +655,22 @@ class Settings(BaseSettings):
         if not self.nexusflow_enabled:
             return []
         problems: list[str] = []
-        if not self.jwt_secret.strip():
+        if self.is_production and not self.jwt_public_keys_file.strip():
             problems.append(
-                "NEXUSFLOW_ENABLED=true 时 JWT_SECRET 不能为空（必须与 NexusFlow 侧同值）"
+                "生产融合态必须配置 JWT_PUBLIC_KEYS_FILE（RS256 公钥集；业务侧不持有私钥）"
             )
+        if (
+            not self.is_production
+            and not self.jwt_public_keys_file.strip()
+            and not self.jwt_secret.strip()
+        ):
+            problems.append(
+                "开发/测试融合态需要 JWT_SECRET（生产态改用 JWT_PUBLIC_KEYS_FILE）"
+            )
+        if self.is_production and self.jwt_alg.strip().upper() != "RS256":
+            problems.append("生产融合态的 JWT_ALG 必须为 RS256")
+        if self.is_production and self.jwt_secret.strip():
+            problems.append("生产融合态禁止 JWT_SECRET；共享 HS256 密钥不得进入业务服务")
         base_url = self.nexusflow_base_url.strip()
         parsed = urlparse(base_url) if base_url else None
         if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:

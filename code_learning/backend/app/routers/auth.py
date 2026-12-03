@@ -109,7 +109,7 @@ def _jwt_login_response(data: dict[str, object], response: Response) -> MeRespon
             AUTH_UNAVAILABLE, "统一身份服务返回异常，请稍后重试", status=503, retryable=True
         )
     try:
-        # 自校验一次：JWT_SECRET / 租户 / claims 任一对不上都要在登录时就暴露。
+        # 自校验一次：公钥/kid / 租户 / claims 任一对不上都要在登录时就暴露。
         principal = nf_auth.verify_token(access)
     except nf_auth.TokenError as exc:
         logger.error("auth.jwt_self_check_failed error=%s", type(exc).__name__)
