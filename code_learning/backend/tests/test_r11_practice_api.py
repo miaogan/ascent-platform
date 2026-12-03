@@ -99,6 +99,10 @@ def test_paper_ok_and_no_answer_leak(client: Any) -> None:
             "essentiality",
             "prompt",
             "options",
+                "runtime",
+                "code_template",
+                "sample_input_json",
+                "sample_expected_stdout",
         }, f"题单字段不得增删（契约镜像）：{sorted(question)}"
         assert "answer" not in question and "explanation" not in question
 
@@ -286,6 +290,8 @@ def test_wrong_book_lists_last_wrong_and_filters_language(client: Any) -> None:
         "language",
         "direction",
         "difficulty",
+            "runtime",
+            "code_template",
         "last_wrong_at",
         "wrong_count",
     }

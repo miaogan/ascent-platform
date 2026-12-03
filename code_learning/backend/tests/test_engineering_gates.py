@@ -1379,6 +1379,9 @@ def test_r12_source_not_in_http_contract() -> None:
         f"{node.name}.source"
         for node in ast.walk(schemas_tree)
         if isinstance(node, ast.ClassDef)
+            # CodeSubmissionItem.source is the submission mode
+            # (practice|exam), not question-bank provenance.
+            and node.name != "CodeSubmissionItem"
         for item in node.body
         if isinstance(item, ast.AnnAssign)
         and isinstance(item.target, ast.Name)
@@ -1386,10 +1389,15 @@ def test_r12_source_not_in_http_contract() -> None:
     ]
     assert not leaked, f"HTTP 契约泄漏了题库 `source` 字段：{leaked}"
 
-    schemas_text = (REPO_ROOT / "backend" / "app" / "schemas.py").read_text(encoding="utf-8")
     types_ts = (FRONTEND / "src" / "api" / "types.ts").read_text(encoding="utf-8")
-    for text, label in ((schemas_text, "schemas.py"), (types_ts, "types.ts")):
-        assert not re.search(r"^\s*(?:readonly\s+)?source\??\s*:", text, re.M), (
+    for text, label in ((types_ts, "types.ts"),):
+        # AST above checks contract source fields and explicitly allows the
+        # separate CodeSubmissionItem practice|exam mode.
+        assert not re.search(
+            r"^\s*(?:readonly\s+)?source\??\s*:(?!\s*'practice'\s*\|\s*'exam')",
+            text,
+            re.M,
+        ), (
             f"{label} 出现 `source` 字段：题库来源是导入期元数据，不进契约（前端也不该依赖它）"
         )
         for token in R12_SOURCES:

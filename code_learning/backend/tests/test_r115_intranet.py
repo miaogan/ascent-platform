@@ -252,6 +252,12 @@ _TELEMETRY_IMPORT_RE = re.compile(
 _OUTBOUND_CALL_SITES = {
     # 自建 embedder 的健康探针（指向 AI_EMBED_BASE_URL，内网自建 TEI 即可）。
     "app/main.py",
+    # NexusFlow 统一身份代理（端点来自 NEXUSFLOW_BASE_URL；融合态才启用）。
+    "app/core/nf_auth.py",
+    # NexusFlow 业务能力客户端（检索 / 对话 / 沙箱 / 工作流，融合态才启用）。
+    "app/services/nexusflow.py",
+    # 管理员一次性迁移 / 知识库同步命令（人工执行，不在 Web 请求路径）。
+    "app/admin_cli.py",
     # 业务 LLM 调用（端点来自服务端配置或用户自带设置）。
     "app/services/ai/ai.py",
     # 可选远端 embedding（留空 AI_EMBED_MODEL 时走离线哈希，零出网）。
