@@ -216,6 +216,9 @@ func main() {
 		gateway.WithKnowledgeBases(pb.NewKnowledgeBaseServiceClient(userConn)),
 		gateway.WithRAGAgent(cfg.RAGAgentURL, cfg.AgentHubToken),
 		gateway.WithLLMGateway(cfg.LLMGatewayURL, cfg.LLMGatewayToken),
+		gateway.WithEmbeddings(
+			cfg.EmbeddingAPIBase, cfg.EmbeddingAPIKey, cfg.EmbeddingModel,
+		),
 		gateway.WithWorkflow(cfg.WorkflowTarget, cfg.WorkflowServiceToken),
 		gateway.WithConnectors(cfg.ConnectorTarget),
 		gateway.WithFeedbackStore(feedbackStore),

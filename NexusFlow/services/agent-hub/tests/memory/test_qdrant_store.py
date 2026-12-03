@@ -66,9 +66,15 @@ class _Content:
         ]
 
     def upsert_detailed(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int, list[dict[str, Any]]]:
         self.upsert_args = (tenant_id, user_id, candidates)
+        if scope:
+            self.rows[0].update(scope)
         return 1, 0, self.rows
 
     def fetch(self, tenant_id: str, user_id: str, ids: list[str]) -> list[dict[str, Any]]:
@@ -185,6 +191,32 @@ def test_qdrant_failure_does_not_break_content_write(monkeypatch: pytest.MonkeyP
 
     assert store.upsert("t1", "u1", [{"content": "x", "kind": "fact"}]) == (1, 0)
     assert content.upsert_args is not None
+
+
+def test_qdrant_payload_contains_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_qdrant(monkeypatch)
+    content = _Content()
+    client = _Client()
+    store = _store(content, client)
+    scope = {
+        "account_id": "u1",
+        "persona_id": "alpha",
+        "team_id": "team-a",
+        "profile": "private",
+        "shareable": False,
+    }
+
+    store.upsert(
+        "t1",
+        "u1",
+        [{"content": "scoped memory", "kind": "fact", "embedding": [0.1, 0.2]}],
+        scope,
+    )
+
+    payload = client.upserted[0]["points"][0].payload
+    assert payload["account_id"] == "u1"
+    assert payload["persona_id"] == "alpha"
+    assert payload["team_id"] == "team-a"
 
 
 def test_search_uses_qdrant_ids_then_postgres_content(

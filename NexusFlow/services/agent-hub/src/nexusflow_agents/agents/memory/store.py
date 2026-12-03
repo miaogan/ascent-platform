@@ -32,6 +32,90 @@ def _iso(value: Any) -> str:
 
 _UNSET = object()
 
+_SCOPE_DEFAULTS: dict[str, Any] = {
+    "account_id": "",
+    "persona_id": "_default",
+    "team_id": "_default",
+    "profile": "private",
+    "shareable": False,
+}
+
+
+def _scope_meta(scope: dict[str, Any] | None) -> dict[str, Any]:
+    raw = dict(scope or {})
+    profile = str(raw.get("profile") or "private")
+    if profile not in {"private", "public"}:
+        profile = "private"
+    return {
+        "account_id": str(raw.get("account_id") or ""),
+        "persona_id": str(raw.get("persona_id") or "_default"),
+        "team_id": str(raw.get("team_id") or "_default"),
+        "profile": profile,
+        "shareable": bool(raw.get("shareable") or False),
+    }
+
+
+def _row_scope(row: dict[str, Any]) -> dict[str, Any]:
+    return _scope_meta(row)
+
+
+def _same_scope(row: dict[str, Any], scope: dict[str, Any]) -> bool:
+    return _row_scope(row) == _scope_meta(scope)
+
+
+def _visible(row: dict[str, Any], user_id: str, scope: dict[str, Any]) -> bool:
+    """Apply the memory visibility contract before scoring a candidate."""
+    meta = _scope_meta(scope)
+    if meta["account_id"] and str(row.get("account_id") or "") != meta["account_id"]:
+        return False
+    if meta["profile"] == "public" and not bool(row.get("shareable")):
+        return False
+    if bool(row.get("shareable")):
+        return True
+    if (
+        str(row.get("user_id") or "") == user_id
+        and str(row.get("persona_id") or "_default") == meta["persona_id"]
+    ):
+        return True
+    return (
+        str(row.get("team_id") or "") == meta["team_id"]
+        and meta["team_id"] != "_default"
+        and str(row.get("persona_id") or "") == "_default"
+    )
+
+
+def _postgres_scope_filter(
+    user_id: str,
+    scope: dict[str, Any] | None,
+    args: list[Any],
+) -> str:
+    """Build the pre-ranking SQL predicate for memory visibility."""
+    if not scope:
+        args.append(user_id)
+        return "user_id = %s"
+    meta = _scope_meta(scope)
+    if meta["profile"] == "public":
+        if meta["account_id"]:
+            args.append(meta["account_id"])
+            return "shareable = TRUE AND account_id = %s"
+        return "shareable = TRUE"
+
+    clauses = ["shareable = TRUE"]
+    clauses.append(
+        "(user_id = %s AND (persona_id = %s OR persona_id = '_default'))"
+    )
+    args.extend([user_id, meta["persona_id"]])
+    if meta["team_id"] and meta["team_id"] != "_default":
+        clauses.append("(team_id = %s AND persona_id = '_default')")
+        args.append(meta["team_id"])
+    predicate = "(" + " OR ".join(clauses) + ")"
+    if meta["account_id"]:
+        # Account isolation is an additional hard boundary, never a way to
+        # broaden the owner/team/shareable grant.
+        args.append(meta["account_id"])
+        predicate += " AND account_id = %s"
+    return predicate
+
 
 def _parse_ts(value: Any) -> datetime | None:
     if isinstance(value, datetime):
@@ -65,7 +149,11 @@ def _resolve_expiry(candidate: dict[str, Any], ttl_days: int) -> str | None | ob
 
 class MemoryStore(Protocol):
     def upsert(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int]: ...
 
     def search(
@@ -75,10 +163,15 @@ class MemoryStore(Protocol):
         query_text: str,
         query_embedding: list[float] | None,
         top_k: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]: ...
 
     def list(
-        self, tenant_id: str, user_id: str, limit: int
+        self,
+        tenant_id: str,
+        user_id: str,
+        limit: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]: ...
 
     def update(
@@ -105,9 +198,14 @@ class InMemoryMemoryStore:
         self._ttl_days = ttl_days
 
     def upsert(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int]:
         created = merged = 0
+        meta = _scope_meta(scope)
         with self._lock:
             rows = self._data.setdefault((tenant_id, user_id), [])
             live = [row for row in rows if not _expired(row.get("expires_at"))]
@@ -116,12 +214,12 @@ class InMemoryMemoryStore:
                 content = clean_content(candidate.get("content") or "")
                 if not content:
                     continue
-                match = self._find(rows, content)
+                match = self._find(rows, content, meta)
                 if match is not None:
                     self._apply(match, candidate, content)
                     merged += 1
                 else:
-                    row = self._new_row(candidate, content)
+                    row = self._new_row(candidate, content, meta)
                     rows.append(row)
                     created += 1
         return created, merged
@@ -163,17 +261,27 @@ class InMemoryMemoryStore:
             return len(remaining) != len(rows)
 
     def _find(
-        self, rows: list[dict[str, Any]], content: str
+        self,
+        rows: list[dict[str, Any]],
+        content: str,
+        scope: dict[str, Any],
     ) -> dict[str, Any] | None:
         normalized = content.lower()
         for row in rows:
+            if not _same_scope(row, scope):
+                continue
             if row["normalized"] == normalized:
                 return row
             if lexical_score(row["content"], content) >= self._threshold:
                 return row
         return None
 
-    def _new_row(self, candidate: dict[str, Any], content: str) -> dict[str, Any]:
+    def _new_row(
+        self,
+        candidate: dict[str, Any],
+        content: str,
+        scope: dict[str, Any],
+    ) -> dict[str, Any]:
         ts = _now()
         expiry = _resolve_expiry(candidate, self._ttl_days)
         return {
@@ -185,6 +293,7 @@ class InMemoryMemoryStore:
             "expires_at": None if expiry is _UNSET else expiry,
             "created_at": ts,
             "updated_at": ts,
+            **_scope_meta(scope),
         }
 
     def _apply(
@@ -207,12 +316,38 @@ class InMemoryMemoryStore:
         query_text: str,
         query_embedding: list[float] | None,
         top_k: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
+        meta = _scope_meta(scope)
         with self._lock:
-            rows = [dict(row) for row in self._data.get((tenant_id, user_id), [])]
+            owner_rows = [
+                {**dict(row), "tenant_id": tenant_id, "user_id": user_id}
+                for row in self._data.get((tenant_id, user_id), [])
+            ]
+            if meta["team_id"] != "_default":
+                for (row_tenant, _row_user), rows in self._data.items():
+                    if row_tenant == tenant_id:
+                        owner_rows.extend(
+                            {
+                                **dict(row),
+                                "tenant_id": row_tenant,
+                                "user_id": _row_user,
+                            }
+                            for row in rows
+                        )
+            rows = list({
+                (
+                    str(row.get("tenant_id") or ""),
+                    str(row.get("user_id") or ""),
+                    str(row.get("id") or ""),
+                ): row
+                for row in owner_rows
+            }.values())
         scored: list[dict[str, Any]] = []
         for row in rows:
             if _expired(row.get("expires_at")):
+                continue
+            if scope is not None and not _visible(row, user_id, meta):
                 continue
             if query_embedding is not None:
                 score = cosine(query_embedding, row.get("embedding"))
@@ -224,11 +359,39 @@ class InMemoryMemoryStore:
         return scored[:top_k]
 
     def list(
-        self, tenant_id: str, user_id: str, limit: int
+        self,
+        tenant_id: str,
+        user_id: str,
+        limit: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
+        meta = _scope_meta(scope)
+        supplied = bool((scope or {}).get("_filters_supplied"))
+        shareable_supplied = bool((scope or {}).get("_shareable_supplied"))
         with self._lock:
             rows = [dict(row) for row in self._data.get((tenant_id, user_id), [])]
         rows = [row for row in rows if not _expired(row.get("expires_at"))]
+        if supplied:
+            rows = [
+                row
+                for row in rows
+                if (not meta["account_id"] or row.get("account_id") == meta["account_id"])
+                and (
+                    not meta["persona_id"]
+                    or meta["persona_id"] == "_default"
+                    or row.get("persona_id") == meta["persona_id"]
+                )
+                and (
+                    not meta["team_id"]
+                    or meta["team_id"] == "_default"
+                    or row.get("team_id") == meta["team_id"]
+                )
+                and (not meta["profile"] or row.get("profile") == meta["profile"])
+                and (
+                    not shareable_supplied
+                    or bool(row.get("shareable")) == meta["shareable"]
+                )
+            ]
         rows.sort(key=lambda item: item["updated_at"], reverse=True)
         return [{**row, "score": 0.0} for row in rows[:limit]]
 
@@ -289,6 +452,11 @@ class PostgresMemoryStore:
                     id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL,
                     user_id TEXT NOT NULL,
+                    account_id TEXT NOT NULL DEFAULT '',
+                    persona_id TEXT NOT NULL DEFAULT '_default',
+                    team_id TEXT NOT NULL DEFAULT '_default',
+                    profile TEXT NOT NULL DEFAULT 'private',
+                    shareable BOOLEAN NOT NULL DEFAULT FALSE,
                     kind TEXT NOT NULL,
                     content TEXT NOT NULL,
                     normalized TEXT NOT NULL,
@@ -303,6 +471,19 @@ class PostgresMemoryStore:
                 "ALTER TABLE rag_memories "
                 "ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ"
             )
+            for column, ddl in (
+                ("account_id", "TEXT NOT NULL DEFAULT ''"),
+                ("persona_id", "TEXT NOT NULL DEFAULT '_default'"),
+                ("team_id", "TEXT NOT NULL DEFAULT '_default'"),
+                ("profile", "TEXT NOT NULL DEFAULT 'private'"),
+                ("shareable", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ):
+                conn.execute(
+                    f"ALTER TABLE rag_memories ADD COLUMN IF NOT EXISTS {column} {ddl}"
+                )
+            conn.execute(
+                "UPDATE rag_memories SET account_id = user_id WHERE account_id = ''"
+            )
             if self._dim:
                 conn.execute(
                     "ALTER TABLE rag_memories "
@@ -311,6 +492,11 @@ class PostgresMemoryStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS rag_memories_owner_idx "
                 "ON rag_memories (tenant_id, user_id, updated_at DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS rag_memories_scope_idx "
+                "ON rag_memories "
+                "(tenant_id, account_id, persona_id, team_id, shareable, updated_at DESC)"
             )
             statements = index_statements(
                 index_type=self._index_type,
@@ -327,13 +513,23 @@ class PostgresMemoryStore:
                     logger.warning("vector index setup failed: %s", exc)
 
     def upsert(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int]:  # pragma: no cover - real database only
-        created, merged, _ = self.upsert_detailed(tenant_id, user_id, candidates)
+        created, merged, _ = self.upsert_detailed(
+            tenant_id, user_id, candidates, scope
+        )
         return created, merged
 
     def upsert_detailed(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int, list[dict[str, Any]]]:  # pragma: no cover - real database only
         """Persist content and return the rows touched by this batch.
 
@@ -342,10 +538,12 @@ class PostgresMemoryStore:
         """
         created = merged = 0
         changed: list[dict[str, Any]] = []
+        meta = _scope_meta(scope)
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT id, content, kind, normalized, expires_at
+                SELECT id, content, kind, normalized, expires_at,
+                       account_id, persona_id, team_id, profile, shareable
                 FROM rag_memories
                 WHERE tenant_id = %s AND user_id = %s
                 ORDER BY updated_at DESC
@@ -363,7 +561,7 @@ class PostgresMemoryStore:
                 if not content:
                     continue
                 normalized = content.lower()
-                match = self._find(existing, content)
+                match = self._find(existing, content, meta)
                 embedding = candidate.get("embedding")
                 kind = candidate.get("kind") or "fact"
                 expiry = _resolve_expiry(candidate, self._ttl_days)
@@ -376,6 +574,7 @@ class PostgresMemoryStore:
                             "content": content,
                             "kind": kind,
                             "normalized": normalized,
+                            **meta,
                         }
                     )
                     if expiry is not _UNSET:
@@ -388,13 +587,21 @@ class PostgresMemoryStore:
                             "content": content,
                             "kind": kind,
                             "embedding": embedding,
+                            **meta,
                         }
                     )
                     merged += 1
                 else:
                     new_id = uuid.uuid4().hex
                     self._insert(
-                        conn, new_id, tenant_id, user_id, candidate, content, expiry
+                        conn,
+                        new_id,
+                        tenant_id,
+                        user_id,
+                        candidate,
+                        content,
+                        expiry,
+                        meta,
                     )
                     existing.append(
                         {
@@ -403,6 +610,7 @@ class PostgresMemoryStore:
                             "kind": kind,
                             "normalized": normalized,
                             "expires_at": None if expiry is _UNSET else expiry,
+                            **meta,
                         }
                     )
                     changed.append(
@@ -411,16 +619,22 @@ class PostgresMemoryStore:
                             "content": content,
                             "kind": kind,
                             "embedding": embedding,
+                            **meta,
                         }
                     )
                     created += 1
         return created, merged, changed
 
     def _find(
-        self, rows: list[dict[str, Any]], content: str
+        self,
+        rows: list[dict[str, Any]],
+        content: str,
+        scope: dict[str, Any],
     ) -> dict[str, Any] | None:
         normalized = content.lower()
         for row in rows:
+            if not _same_scope(row, scope):
+                continue
             if row["normalized"] == normalized:
                 return row
             if lexical_score(row["content"], content) >= self._threshold:
@@ -436,20 +650,28 @@ class PostgresMemoryStore:
         candidate: dict[str, Any],
         content: str,
         expiry: Any = _UNSET,
+        scope: dict[str, Any] | None = None,
     ) -> None:
         embedding = candidate.get("embedding")
         expires = None if expiry is _UNSET else expiry
+        meta = _scope_meta(scope)
         if self._dim and embedding:
             conn.execute(
                 """
                 INSERT INTO rag_memories
-                    (id, tenant_id, user_id, kind, content, normalized, embedding, expires_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s::vector, %s)
+                    (id, tenant_id, user_id, account_id, persona_id, team_id,
+                     profile, shareable, kind, content, normalized, embedding, expires_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s)
                 """,
                 (
                     memory_id,
                     tenant_id,
                     user_id,
+                    meta["account_id"],
+                    meta["persona_id"],
+                    meta["team_id"],
+                    meta["profile"],
+                    meta["shareable"],
                     candidate.get("kind") or "fact",
                     content,
                     content.lower(),
@@ -461,13 +683,19 @@ class PostgresMemoryStore:
             conn.execute(
                 """
                 INSERT INTO rag_memories
-                    (id, tenant_id, user_id, kind, content, normalized, expires_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    (id, tenant_id, user_id, account_id, persona_id, team_id,
+                     profile, shareable, kind, content, normalized, expires_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     memory_id,
                     tenant_id,
                     user_id,
+                    meta["account_id"],
+                    meta["persona_id"],
+                    meta["team_id"],
+                    meta["profile"],
+                    meta["shareable"],
                     candidate.get("kind") or "fact",
                     content,
                     content.lower(),
@@ -542,23 +770,28 @@ class PostgresMemoryStore:
         query_text: str,
         query_embedding: list[float] | None,
         top_k: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:  # pragma: no cover - real database only
+        scope_args: list[Any] = []
+        predicate = _postgres_scope_filter(user_id, scope, scope_args)
         with self._connect() as conn:
             self._apply_runtime_settings(conn)
             if self._dim and query_embedding:
                 literal = vector_literal(query_embedding)
                 rows = conn.execute(
-                    """
+                    f"""
                     SELECT id, content, kind, expires_at,
+                           created_at, updated_at, account_id, persona_id,
+                           team_id, profile, shareable,
                            1 - (embedding <=> %s::vector) AS score
                     FROM rag_memories
-                    WHERE tenant_id = %s AND user_id = %s
+                    WHERE tenant_id = %s AND {predicate}
                       AND embedding IS NOT NULL
                       AND (expires_at IS NULL OR expires_at > now())
                     ORDER BY embedding <=> %s::vector
                     LIMIT %s
                     """,
-                    (literal, tenant_id, user_id, literal, top_k),
+                    (literal, tenant_id, *scope_args, literal, top_k),
                 ).fetchall()
                 return [
                     {
@@ -566,21 +799,30 @@ class PostgresMemoryStore:
                         "content": row["content"],
                         "kind": row["kind"],
                         "expires_at": _iso(row["expires_at"]) if row.get("expires_at") else None,
+                        "created_at": _iso(row["created_at"]) if row.get("created_at") else None,
+                        "updated_at": _iso(row["updated_at"]) if row.get("updated_at") else None,
+                        "account_id": row.get("account_id") or "",
+                        "persona_id": row.get("persona_id") or "_default",
+                        "team_id": row.get("team_id") or "_default",
+                        "profile": row.get("profile") or "private",
+                        "shareable": bool(row.get("shareable")),
                         "score": round(float(row["score"]), 4),
                     }
                     for row in rows
                 ]
 
             rows = conn.execute(
-                """
-                SELECT id, content, kind, expires_at
+                f"""
+                SELECT id, content, kind, expires_at,
+                       created_at, updated_at, account_id, persona_id,
+                       team_id, profile, shareable
                 FROM rag_memories
-                WHERE tenant_id = %s AND user_id = %s
+                WHERE tenant_id = %s AND {predicate}
                   AND (expires_at IS NULL OR expires_at > now())
                 ORDER BY updated_at DESC
                 LIMIT %s
                 """,
-                (tenant_id, user_id, self._max_candidates),
+                (tenant_id, *scope_args, self._max_candidates),
             ).fetchall()
 
         scored = [
@@ -589,6 +831,13 @@ class PostgresMemoryStore:
                 "content": row["content"],
                 "kind": row["kind"],
                 "expires_at": _iso(row["expires_at"]) if row.get("expires_at") else None,
+                "created_at": _iso(row["created_at"]) if row.get("created_at") else None,
+                "updated_at": _iso(row["updated_at"]) if row.get("updated_at") else None,
+                "account_id": row.get("account_id") or "",
+                "persona_id": row.get("persona_id") or "_default",
+                "team_id": row.get("team_id") or "_default",
+                "profile": row.get("profile") or "private",
+                "shareable": bool(row.get("shareable")),
                 "score": round(lexical_score(query_text, row["content"]), 4),
             }
             for row in rows
@@ -598,20 +847,28 @@ class PostgresMemoryStore:
         return scored[:top_k]
 
     def fetch(
-        self, tenant_id: str, user_id: str, ids: list[str]
+        self,
+        tenant_id: str,
+        user_id: str,
+        ids: list[str],
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:  # pragma: no cover - real database only
         """Load memory content for vector hits; Postgres is the source of truth."""
         if not ids:
             return []
+        scope_args: list[Any] = []
+        predicate = _postgres_scope_filter(user_id, scope, scope_args)
         with self._connect() as conn:
             rows = conn.execute(
-                """
-                SELECT id, content, kind, expires_at
+                f"""
+                SELECT id, content, kind, expires_at,
+                       created_at, updated_at, account_id, persona_id,
+                       team_id, profile, shareable
                 FROM rag_memories
-                WHERE tenant_id = %s AND user_id = %s AND id = ANY(%s)
+                WHERE tenant_id = %s AND {predicate} AND id = ANY(%s)
                   AND (expires_at IS NULL OR expires_at > now())
                 """,
-                (tenant_id, user_id, list(ids)),
+                (tenant_id, *scope_args, list(ids)),
             ).fetchall()
         return [
             {
@@ -619,6 +876,13 @@ class PostgresMemoryStore:
                 "content": row["content"],
                 "kind": row["kind"],
                 "expires_at": _iso(row["expires_at"]) if row.get("expires_at") else None,
+                "created_at": _iso(row["created_at"]) if row.get("created_at") else None,
+                "updated_at": _iso(row["updated_at"]) if row.get("updated_at") else None,
+                "account_id": row.get("account_id") or "",
+                "persona_id": row.get("persona_id") or "_default",
+                "team_id": row.get("team_id") or "_default",
+                "profile": row.get("profile") or "private",
+                "shareable": bool(row.get("shareable")),
             }
             for row in rows
         ]
@@ -704,19 +968,47 @@ class PostgresMemoryStore:
                     yield dict(row)
 
     def list(
-        self, tenant_id: str, user_id: str, limit: int
+        self,
+        tenant_id: str,
+        user_id: str,
+        limit: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:  # pragma: no cover - real database only
+        supplied = bool((scope or {}).get("_filters_supplied"))
+        shareable_supplied = bool((scope or {}).get("_shareable_supplied"))
+        meta = _scope_meta(scope)
+        args: list[Any] = [tenant_id, user_id]
+        filters = ["tenant_id = %s", "user_id = %s"]
+        if supplied:
+            if meta["account_id"]:
+                filters.append("account_id = %s")
+                args.append(meta["account_id"])
+            if meta["persona_id"] and meta["persona_id"] != "_default":
+                filters.append("persona_id = %s")
+                args.append(meta["persona_id"])
+            if meta["team_id"] and meta["team_id"] != "_default":
+                filters.append("team_id = %s")
+                args.append(meta["team_id"])
+            if scope and scope.get("profile"):
+                filters.append("profile = %s")
+                args.append(meta["profile"])
+            if shareable_supplied:
+                filters.append("shareable = %s")
+                args.append(meta["shareable"])
+        args.append(limit)
         with self._connect() as conn:
             rows = conn.execute(
-                """
-                SELECT id, content, kind, expires_at
+                f"""
+                SELECT id, content, kind, expires_at,
+                       created_at, updated_at, account_id, persona_id,
+                       team_id, profile, shareable
                 FROM rag_memories
-                WHERE tenant_id = %s AND user_id = %s
+                WHERE {' AND '.join(filters)}
                   AND (expires_at IS NULL OR expires_at > now())
                 ORDER BY updated_at DESC
                 LIMIT %s
                 """,
-                (tenant_id, user_id, limit),
+                tuple(args),
             ).fetchall()
         return [
             {
@@ -724,6 +1016,13 @@ class PostgresMemoryStore:
                 "content": row["content"],
                 "kind": row["kind"],
                 "expires_at": _iso(row["expires_at"]) if row.get("expires_at") else None,
+                "created_at": _iso(row["created_at"]) if row.get("created_at") else None,
+                "updated_at": _iso(row["updated_at"]) if row.get("updated_at") else None,
+                "account_id": row.get("account_id") or "",
+                "persona_id": row.get("persona_id") or "_default",
+                "team_id": row.get("team_id") or "_default",
+                "profile": row.get("profile") or "private",
+                "shareable": bool(row.get("shareable")),
                 "score": 0.0,
             }
             for row in rows
@@ -861,16 +1160,25 @@ class QdrantMemoryStore:
             embedding = _parse_vector(row.get("embedding"))
             if not embedding:
                 continue
+            payload = {
+                "memory_id": str(row["id"]),
+                "tenant_id": str(row.get("tenant_id") or tenant_id),
+                "user_id": str(row.get("user_id") or user_id),
+                "kind": str(row.get("kind") or "fact"),
+            }
+            if "account_id" in row:
+                payload.update({
+                    "account_id": str(row.get("account_id") or ""),
+                    "persona_id": str(row.get("persona_id") or "_default"),
+                    "team_id": str(row.get("team_id") or "_default"),
+                    "profile": str(row.get("profile") or "private"),
+                    "shareable": bool(row.get("shareable") or False),
+                })
             points.append(
                 qmodels.PointStruct(
                     id=self.point_id(str(row["id"])),
                     vector={"dense": embedding},
-                    payload={
-                        "memory_id": str(row["id"]),
-                        "tenant_id": str(row.get("tenant_id") or tenant_id),
-                        "user_id": str(row.get("user_id") or user_id),
-                        "kind": str(row.get("kind") or "fact"),
-                    },
+                    payload=payload,
                 )
             )
         return points
@@ -889,11 +1197,20 @@ class QdrantMemoryStore:
         return len(points)
 
     def upsert(
-        self, tenant_id: str, user_id: str, candidates: list[dict[str, Any]]
+        self,
+        tenant_id: str,
+        user_id: str,
+        candidates: list[dict[str, Any]],
+        scope: dict[str, Any] | None = None,
     ) -> tuple[int, int]:
-        created, merged, rows = self._content.upsert_detailed(
-            tenant_id, user_id, candidates
-        )
+        if scope is None:
+            created, merged, rows = self._content.upsert_detailed(
+                tenant_id, user_id, candidates
+            )
+        else:
+            created, merged, rows = self._content.upsert_detailed(
+                tenant_id, user_id, candidates, scope
+            )
         if rows and self._try_init():
             try:
                 self._upsert_points(rows, tenant_id, user_id)
@@ -913,19 +1230,60 @@ class QdrantMemoryStore:
         user_id: str,
         query_embedding: list[float],
         top_k: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[tuple[str, float]]:
         from qdrant_client import models as qmodels
 
-        flt = qmodels.Filter(
-            must=[
+        meta = _scope_meta(scope)
+        must = [
+            qmodels.FieldCondition(
+                key="tenant_id", match=qmodels.MatchValue(value=tenant_id)
+            )
+        ]
+        if scope is None:
+            must.append(
                 qmodels.FieldCondition(
-                    key="tenant_id", match=qmodels.MatchValue(value=tenant_id)
-                ),
+                    key="user_id", match=qmodels.MatchValue(value=user_id)
+                )
+            )
+            flt = qmodels.Filter(must=must)
+        else:
+            should = [
                 qmodels.FieldCondition(
                     key="user_id", match=qmodels.MatchValue(value=user_id)
                 ),
+                qmodels.FieldCondition(
+                    key="shareable", match=qmodels.MatchValue(value=True)
+                ),
             ]
-        )
+            if meta["team_id"] and meta["team_id"] != "_default":
+                should.extend(
+                    [
+                        qmodels.FieldCondition(
+                            key="team_id",
+                            match=qmodels.MatchValue(value=meta["team_id"]),
+                        ),
+                        qmodels.FieldCondition(
+                            key="persona_id",
+                            match=qmodels.MatchValue(value="_default"),
+                        ),
+                    ]
+                )
+            if meta["account_id"]:
+                must.append(
+                    qmodels.FieldCondition(
+                        key="account_id",
+                        match=qmodels.MatchValue(value=meta["account_id"]),
+                    )
+                )
+            if meta["profile"] == "public":
+                must.append(
+                    qmodels.FieldCondition(
+                        key="shareable", match=qmodels.MatchValue(value=True)
+                    )
+                )
+                should = None
+            flt = qmodels.Filter(must=must, should=should)
         result = self._client.query_points(
             collection_name=self._collection,
             query=query_embedding,
@@ -951,30 +1309,46 @@ class QdrantMemoryStore:
         query_text: str,
         query_embedding: list[float] | None,
         top_k: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         if self._strict and not query_embedding:
             raise RuntimeError("memory embedding is required in strict Ascent mode")
         if query_embedding and self._try_init():
             try:
-                hits = self._query_points(tenant_id, user_id, query_embedding, top_k)
+                hits = self._query_points(
+                    tenant_id, user_id, query_embedding, top_k, scope
+                )
                 if hits:
-                    rows = self._content.fetch(
-                        tenant_id, user_id, [memory_id for memory_id, _ in hits]
-                    )
+                    ids = [memory_id for memory_id, _ in hits]
+                    if scope is None:
+                        rows = self._content.fetch(tenant_id, user_id, ids)
+                    else:
+                        rows = self._content.fetch(
+                            tenant_id, user_id, ids, scope
+                        )
                     by_id = {str(row["id"]): row for row in rows}
                     out = []
                     for memory_id, score in hits:
                         row = by_id.get(memory_id)
                         if row is None:
                             continue
-                        out.append(
-                            {
-                                "id": row["id"],
-                                "content": row["content"],
-                                "kind": row.get("kind") or "fact",
-                                "score": round(score, 4),
-                            }
-                        )
+                        item = {
+                            "id": row["id"],
+                            "content": row["content"],
+                            "kind": row.get("kind") or "fact",
+                            "score": round(score, 4),
+                        }
+                        if "account_id" in row:
+                            item.update({
+                                "created_at": row.get("created_at"),
+                                "updated_at": row.get("updated_at"),
+                                "account_id": row.get("account_id") or "",
+                                "persona_id": row.get("persona_id") or "_default",
+                                "team_id": row.get("team_id") or "_default",
+                                "profile": row.get("profile") or "private",
+                                "shareable": bool(row.get("shareable")),
+                            })
+                        out.append(item)
                     if out:
                         return out
             except Exception as exc:  # noqa: BLE001
@@ -988,12 +1362,24 @@ class QdrantMemoryStore:
                     raise
         if self._strict:
             return []
-        return self._content.search(tenant_id, user_id, query_text, None, top_k)
+        if scope is None:
+            return self._content.search(
+                tenant_id, user_id, query_text, None, top_k
+            )
+        return self._content.search(
+            tenant_id, user_id, query_text, None, top_k, scope
+        )
 
     def list(
-        self, tenant_id: str, user_id: str, limit: int
+        self,
+        tenant_id: str,
+        user_id: str,
+        limit: int,
+        scope: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        return self._content.list(tenant_id, user_id, limit)
+        if scope is None:
+            return self._content.list(tenant_id, user_id, limit)
+        return self._content.list(tenant_id, user_id, limit, scope)
 
     def update(
         self,
