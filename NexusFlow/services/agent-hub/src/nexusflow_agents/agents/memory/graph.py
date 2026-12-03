@@ -203,6 +203,8 @@ class ExtractGraph:
 
     def _extract(self, state: ExtractState) -> dict[str, Any]:
         messages = state.get("messages") or []
+        if self._settings.strict and self._llm is None:
+            raise RuntimeError("memory extraction LLM is required in strict Ascent mode")
         if self._llm is not None and messages:
             try:
                 candidates = self._extract_with_llm(
@@ -211,8 +213,10 @@ class ExtractGraph:
                 if candidates:
                     EXTRACTIONS.labels(source="llm").inc()
                     return {"candidates": candidates, "source": "llm"}
-            except Exception as exc:  # noqa: BLE001 - fall back to rules
+            except Exception as exc:  # noqa: BLE001
                 logger.warning("memory llm failed, using rules: %s", exc)
+                if self._settings.strict:
+                    raise
 
         candidates = extract_rules(
             messages,

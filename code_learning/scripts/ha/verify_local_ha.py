@@ -75,6 +75,20 @@ class Verifier:
             json={"email": "admin", "password": self.admin_password},
         )
         self.record("code_learning.login", code_login)
+        rag_query = self._seed_rag_document(admin)
+        seeded_search = self.client.post(
+            "/api/rag/search",
+            json={"query": rag_query, "mode": "hybrid", "limit": 5},
+        )
+        self.record("rag.seeded_search", seeded_search)
+        self.checks.append(
+            {
+                "name": "rag.search_has_nexusflow_hits",
+                "ok": seeded_search.is_success
+                and isinstance(seeded_search.json().get("items"), list)
+                and bool(seeded_search.json().get("items")),
+            }
+        )
         business_replicas: Counter[str] = Counter()
         business_statuses: Counter[int] = Counter()
         for _ in range(24):
@@ -112,6 +126,21 @@ class Verifier:
             json={"query": "Redis 缓存故障降级", "mode": "hybrid", "limit": 5},
         )
         self.record("rag.search", rag)
+        if self._rag_task_id:
+            removed = self.client.delete(
+                f"/v1/tasks/{self._rag_task_id}?kb_id=kb_sys_tutorials",
+                headers={"Authorization": f"Bearer {admin['access_token']}"},
+            )
+            self.record("rag.seed_cleanup", removed)
+        local_index = self.client.post("/api/rag/rebuild")
+        self.record(
+            "rag.local_index_disabled",
+            local_index,
+            expected={503},
+            detail=str(local_index.json().get("error", {}).get("code", "")),
+        )
+        memories = self.client.get("/api/taifu/memories")
+        self.record("memory.list_via_nexusflow", memories)
 
         sandbox = self.client.post(
             "/api/sandbox/execute",
@@ -192,6 +221,7 @@ class Verifier:
             self.record("api_key.cleanup", revoked, expected={200})
 
         self._identity_cross_replica(admin)
+        self._memory_roundtrip(admin)
         self._webhook_roundtrip(admin)
         self._edge_console()
         return {
@@ -199,6 +229,54 @@ class Verifier:
             "base_url": self.base_url,
             "checks": self.checks,
         }
+
+    _rag_task_id = ""
+
+    def _seed_rag_document(self, admin: dict[str, Any]) -> str:
+        marker = f"ascent-rag-hit-{uuid.uuid4().hex[:12]}"
+        content = (
+            "# Ascent RAG marker\n\n"
+            f"{marker} 表示融合学习平台通过 NexusFlow、LlamaIndex 和 Qdrant "
+            "提供统一检索能力。"
+        ).encode()
+        uploaded = self.client.post(
+            "/v1/files",
+            headers={"Authorization": f"Bearer {admin['access_token']}"},
+            data={
+                "kb_id": "kb_sys_tutorials",
+                "source_type": "tutorial",
+                "chapter_id": "ha-rag",
+                "section_id": marker,
+                "title": "Ascent RAG marker",
+            },
+            files={"file": ("ha-rag-marker.md", content, "text/markdown")},
+        )
+        self.record("rag.seed_upload", uploaded, expected={202})
+        if not uploaded.is_success:
+            return marker
+        task_id = str(uploaded.json().get("task_id") or "")
+        self._rag_task_id = task_id
+        if not task_id:
+            return marker
+        deadline = time.perf_counter() + 90
+        final_status = ""
+        while time.perf_counter() < deadline:
+            task = self.client.get(
+                f"/v1/tasks/{task_id}?kb_id=kb_sys_tutorials",
+                headers={"Authorization": f"Bearer {admin['access_token']}"},
+            )
+            final_status = str(task.json().get("status") or "") if task.is_success else ""
+            if final_status.upper() in {"INDEXED", "COMPLETED", "FAILED"}:
+                break
+            time.sleep(1)
+        self.checks.append(
+            {
+                "name": "rag.seed_indexed",
+                "ok": final_status.upper() in {"INDEXED", "COMPLETED"},
+                "status": final_status,
+            }
+        )
+        return marker
 
     def _identity_cross_replica(self, admin: dict[str, Any]) -> None:
         suffix = uuid.uuid4().hex[:8]
@@ -318,6 +396,47 @@ class Verifier:
                 f"/v1/users/{user_id}", headers=admin_headers
             )
             self.record("identity.user_cleanup", deleted)
+
+    def _memory_roundtrip(self, admin: dict[str, Any]) -> None:
+        headers = {"Authorization": f"Bearer {admin['access_token']}"}
+        marker = f"ha-memory-{uuid.uuid4().hex[:10]}"
+        extracted = self.client.post(
+            "/v1/memories/extract",
+            headers=headers,
+            json={
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": f"请记住 {marker} 是我偏好的学习主题",
+                    }
+                ]
+            },
+        )
+        self.record("memory.extract_via_nexusflow", extracted)
+        memory_ids = [
+            str(item.get("id") or "")
+            for item in (
+                extracted.json().get("memories", []) if extracted.is_success else []
+            )
+            if item.get("id")
+        ]
+        listed = self.client.get("/api/taifu/memories")
+        self.record("memory.list_after_extract", listed)
+        if listed.is_success:
+            visible = {
+                str(item.get("id") or "")
+                for item in listed.json().get("items", [])
+                if item.get("id")
+            }
+            self.checks.append(
+                {
+                    "name": "memory.content_visible_to_owner",
+                    "ok": any(memory_id in visible for memory_id in memory_ids),
+                }
+            )
+        for memory_id in memory_ids:
+            removed = self.client.delete(f"/v1/memories/{memory_id}", headers=headers)
+            self.record("memory.cleanup", removed)
 
     def _edge_console(self) -> None:
         console = self.client.get("/admin/engine/")

@@ -85,9 +85,7 @@ def test_sparse_recall_queries_companion_collection(
     client = _FakeClient()
     monkeypatch.setattr(recall_mod, "_qdrant_client", lambda collection: client)
 
-    chunks = recall_mod._sparse_recall(
-        "dense sparse", 5, {"kb_id": "default", "tenant_id": "t1"}
-    )
+    chunks = recall_mod._sparse_recall("dense sparse", 5, {"kb_id": "default", "tenant_id": "t1"})
 
     assert len(chunks) == 1
     assert chunks[0].chunk_id == "point-1"
@@ -106,6 +104,7 @@ def test_sparse_recall_falls_back_when_collection_is_missing(
 ) -> None:
     _install_fake_qdrant(monkeypatch)
     monkeypatch.setattr(recall_mod.settings, "sparse_enabled", True)
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", False)
     client = _FakeClient(exists=False)
     monkeypatch.setattr(recall_mod, "_qdrant_client", lambda collection: client)
 
@@ -115,6 +114,7 @@ def test_sparse_recall_falls_back_when_collection_is_missing(
 def test_sparse_recall_skips_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_fake_qdrant(monkeypatch)
     monkeypatch.setattr(recall_mod.settings, "sparse_enabled", False)
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", False)
     monkeypatch.setattr(
         recall_mod,
         "_qdrant_client",
@@ -124,9 +124,35 @@ def test_sparse_recall_skips_when_disabled(monkeypatch: pytest.MonkeyPatch) -> N
     assert recall_mod._sparse_recall("dense", 5, {"kb_id": "default"}) == []
 
 
+def test_sparse_recall_fails_closed_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(recall_mod.settings, "sparse_enabled", False)
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", True)
+    with pytest.raises(recall_mod.RecallUnavailable):
+        recall_mod._sparse_recall("dense", 5, {"kb_id": "default"})
+
+
+def test_sparse_recall_fails_closed_when_companion_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_qdrant(monkeypatch)
+    monkeypatch.setattr(recall_mod.settings, "sparse_enabled", True)
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", True)
+
+    class _MissingSparse:
+        def collection_exists(self, collection: str) -> bool:
+            return not collection.endswith("__sparse")
+
+    monkeypatch.setattr(recall_mod, "_qdrant_client", lambda collection: _MissingSparse())
+    with pytest.raises(recall_mod.RecallUnavailable):
+        recall_mod._sparse_recall("dense", 5, {"kb_id": "default"})
+
+
 def test_bm25_route_merges_legacy_results_until_backfilled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", False)
     route = types.SimpleNamespace(type="bm25", top_k=3)
     sparse = recall_mod.Chunk("point-1", "sparse hit", 0.9, source="bm25")
     legacy = [
@@ -139,6 +165,24 @@ def test_bm25_route_merges_legacy_results_until_backfilled(
     chunks = recall_mod.retrieve(route, "dense sparse", {})
 
     assert [chunk.chunk_id for chunk in chunks] == ["point-1", "point-2"]
+
+
+def test_strict_bm25_route_never_uses_legacy_scroll(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(recall_mod.settings, "strict_retrieval", True)
+    route = types.SimpleNamespace(type="bm25", top_k=3)
+    sparse = recall_mod.Chunk("point-1", "sparse hit", 0.9, source="bm25")
+    monkeypatch.setattr(recall_mod, "_sparse_recall", lambda *_: [sparse])
+    monkeypatch.setattr(
+        recall_mod,
+        "_bm25_recall",
+        lambda *_args, **_kwargs: pytest.fail("legacy BM25 must not run"),
+    )
+
+    chunks = recall_mod.retrieve(route, "dense sparse", {})
+
+    assert [chunk.chunk_id for chunk in chunks] == ["point-1"]
 
 
 class _ScrollClient:

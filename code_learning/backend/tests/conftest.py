@@ -263,7 +263,13 @@ def _prepare_database() -> Iterator[None]:
     # 每例的 `_NEUTRAL_AI_ENV`，否则会覆盖模块内用例自己 monkeypatch 的
     # JWT_SECRET / Webhook 密钥（monkeypatch 在用例结束后才还原）。
     os.environ["NEXUSFLOW_ENABLED"] = "false"
+    os.environ["LEGACY_TEST_RUNTIME"] = "true"
+    os.environ["DB_REPLICA_ENABLED"] = "true"
     os.environ["AUTH_MODE"] = "local"
+    # Legacy unit fixtures exercise the isolated local indexing algorithms.
+    # These are test-only and cannot start a deployment because production and
+    # fused startup guards reject this configuration.
+    os.environ["VECTOR_MODE"] = "auto"
     os.environ["JWT_SECRET"] = ""
     os.environ["NEXUSFLOW_WEBHOOK_SECRET"] = ""
     with tempfile.TemporaryDirectory(prefix="skillcoach-test-replica-") as replica_dir:

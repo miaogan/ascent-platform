@@ -42,9 +42,7 @@ def test_cooccurrence_graph_ranks_matching_chunk_first() -> None:
 
 
 def test_query_expands_one_hop_neighbours() -> None:
-    document_graph = build_cooccurrence_graph(
-        [Chunk("a", "alpha beta"), Chunk("b", "beta gamma")]
-    )
+    document_graph = build_cooccurrence_graph([Chunk("a", "alpha beta"), Chunk("b", "beta gamma")])
     ids = [chunk.chunk_id for chunk in query_graph(document_graph, "alpha", 2)]
     assert ids[0] == "a"  # direct entity match ranks first
     assert "b" in ids  # reached through the shared "beta" neighbour
@@ -53,7 +51,9 @@ def test_query_expands_one_hop_neighbours() -> None:
 def test_graph_falls_back_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "")
     monkeypatch.setattr(graph.settings, "llm_api_key", "")
-    assert build_graph(_docs()).mode == "cooccurrence"
+    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
+    with pytest.raises(graph.GraphUnavailable):
+        build_graph(_docs())
 
 
 def test_llm_extraction_builds_entity_graph(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,11 +69,7 @@ def test_llm_extraction_builds_entity_graph(monkeypatch: pytest.MonkeyPatch) -> 
             return None
 
         def json(self) -> dict:
-            return {
-                "choices": [
-                    {"message": {"content": json.dumps(payload)}}
-                ]
-            }
+            return {"choices": [{"message": {"content": json.dumps(payload)}}]}
 
     monkeypatch.setattr(graph.httpx, "post", lambda *a, **k: _Resp())
 
@@ -85,21 +81,32 @@ def test_llm_extraction_builds_entity_graph(monkeypatch: pytest.MonkeyPatch) -> 
     assert ("NexusFlow", "RRF") in document_graph.edges
 
 
-def test_llm_failure_falls_back_to_cooccurrence(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_llm_failure_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "http://llm/v1")
     monkeypatch.setattr(graph.settings, "llm_api_key", "sk-test")
+    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("llm down")
 
     monkeypatch.setattr(graph.httpx, "post", boom)
+    with pytest.raises(graph.GraphUnavailable):
+        build_graph(_docs())
+
+
+def test_standalone_compatibility_can_use_cooccurrence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(graph.settings, "llm_base_url", "")
+    monkeypatch.setattr(graph.settings, "llm_api_key", "")
+    monkeypatch.setattr(graph.settings, "strict_retrieval", False)
     assert build_graph(_docs()).mode == "cooccurrence"
 
 
-def test_graph_extract_endpoint_reports_entities(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Keep the endpoint test offline even when a local .env configures an LLM.
+def test_graph_extract_endpoint_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "")
     monkeypatch.setattr(graph.settings, "llm_api_key", "")
+    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
 
     from fastapi.testclient import TestClient
 
@@ -110,10 +117,5 @@ def test_graph_extract_endpoint_reports_entities(monkeypatch: pytest.MonkeyPatch
         "/v1/graph/extract",
         json={"markdown": "NexusFlow 使用 Go 编排。\n\n检索使用 RRF 融合。"},
     )
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["success"] is True
-    assert body["mode"] == "cooccurrence"
-    terms = {entity["term"] for entity in body["entities"]}
-    assert "nexusflow" in terms
-    assert body["relations"]
+    assert resp.status_code == 503
+    assert "LLAMAINDEX_LLM" in resp.json()["detail"]

@@ -188,6 +188,8 @@ async def _search_tutorials_remote(args: dict[str, str]) -> ToolOutcome:
         )
     except Exception as exc:  # 平台检索失败退化为空结果
         logger.warning("coach.nexusflow_search_failed error=%s", type(exc).__name__)
+        if get_settings().nexusflow_enabled:
+            raise
         hits = []
     entries = [
         (
@@ -434,6 +436,8 @@ async def _plan_node(state: AgentState, client: AIClient) -> dict[str, Any]:
         goal = draft.goal.strip()[:200]
     except Exception as exc:  # 规划失败不阻断：兜底计划 + 如实记账
         logger.warning("coach.plan_failed error=%s", type(exc).__name__)
+        if get_settings().nexusflow_enabled:
+            raise
         steps, goal = [], ""
     if not steps:
         steps, fallback = _default_plan(state["question"]), True
@@ -469,6 +473,8 @@ async def _act_node(state: AgentState, client: AIClient) -> dict[str, Any]:
                 outcome = await outcome
         except Exception as exc:  # 单个工具失败不连坐整场编排
             logger.warning("coach.tool_failed tool=%s error=%s", step["tool"], type(exc).__name__)
+            if get_settings().nexusflow_enabled:
+                raise
             outcome = _empty(step["tool"], "工具执行失败，已跳过")
         record = {"tool": step["tool"], "args": step.get("args") or {}, **outcome}
         executed.append(record)
@@ -513,6 +519,8 @@ async def _reflect_node(state: AgentState, client: AIClient) -> dict[str, Any]:
         extra = [] if sufficient else _sanitize_steps(list(draft.extra_steps))
     except Exception as exc:
         logger.warning("coach.reflect_failed error=%s", type(exc).__name__)
+        if get_settings().nexusflow_enabled:
+            raise
         sufficient, missing, extra = True, [], []
     exhausted = int(state.get("rounds", 0)) >= MAX_ACT_ROUNDS
     pending = [] if exhausted else extra
@@ -547,6 +555,8 @@ async def _final_node(state: AgentState, client: AIClient) -> dict[str, Any]:
         actions = [str(item)[:120] for item in draft.actions[:5]]
     except Exception as exc:
         logger.warning("coach.brief_failed error=%s", type(exc).__name__)
+        if get_settings().nexusflow_enabled:
+            raise
         answer, cited, actions = "编排已完成，但结论生成失败，请稍后在「讲席」重试。", [], []
     valid: list[dict[str, str]] = []
     for ref in cited:

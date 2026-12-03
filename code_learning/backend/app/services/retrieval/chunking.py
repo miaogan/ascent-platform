@@ -19,6 +19,7 @@
 两条路径的输出都受 `MAX_CHUNK_CHARS` 上限约束，落库口径一致。
 """
 
+# UNSUPPORTED compatibility implementation. NexusFlow/LlamaIndex owns fused chunking.
 from __future__ import annotations
 
 import logging

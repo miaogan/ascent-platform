@@ -68,11 +68,12 @@ func (s *GRPCService) Search(ctx context.Context, req *pb.SearchRequest) (*pb.Se
 
 	tenantID := tenant.FromIncoming(ctx).TenantID
 	res, err := s.engine.Search(ctx, SearchOptions{
-		Query:     req.GetQuery(),
-		Routes:    routes,
-		FinalTopN: int(req.GetFinalTopN()),
-		Filters:   scopedFilters(req.GetFilters(), tenantID, req.GetKbId()),
-		TenantID:  tenantID,
+		Query:       req.GetQuery(),
+		Routes:      routes,
+		FinalTopN:   int(req.GetFinalTopN()),
+		RerankModel: req.GetRerankModel(),
+		Filters:     scopedFilters(req.GetFilters(), tenantID, req.GetKbId()),
+		TenantID:    tenantID,
 	})
 	if err != nil {
 		return nil, err

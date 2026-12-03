@@ -34,18 +34,14 @@ def stale_ids(old_ids: set[str], new_ids: set[str]) -> list[str]:
     return sorted(old_ids - new_ids)
 
 
-def reusable_ids(
-    old_models: dict[str, str], new_ids: set[str], fingerprint: str
-) -> set[str]:
+def reusable_ids(old_models: dict[str, str], new_ids: set[str], fingerprint: str) -> set[str]:
     """Chunk ids whose content and embedding model are unchanged.
 
     Stable ids are derived from ``(task_id, chunk_index, content)``. Reusing a
     point is only safe when its payload records the same embedding model;
     points written before fingerprints existed are re-embedded once.
     """
-    return {
-        chunk_id for chunk_id in new_ids if old_models.get(chunk_id) == fingerprint
-    }
+    return {chunk_id for chunk_id in new_ids if old_models.get(chunk_id) == fingerprint}
 
 
 def embedding_fingerprint(request: IndexRequest) -> str:
@@ -59,11 +55,7 @@ def _task_point_models(client, collection: str, task_id: str) -> dict[str, str]:
     if not client.collection_exists(collection):
         return {}
     flt = qmodels.Filter(
-        must=[
-            qmodels.FieldCondition(
-                key="task_id", match=qmodels.MatchValue(value=task_id)
-            )
-        ]
+        must=[qmodels.FieldCondition(key="task_id", match=qmodels.MatchValue(value=task_id))]
     )
     models: dict[str, str] = {}
     offset = None
@@ -105,11 +97,7 @@ def _sparse_points(task_id: str, nodes) -> list:
         points.append(
             qmodels.PointStruct(
                 id=node.node_id,
-                vector={
-                    SPARSE_VECTOR_NAME: qmodels.SparseVector(
-                        indices=indices, values=values
-                    )
-                },
+                vector={SPARSE_VECTOR_NAME: qmodels.SparseVector(indices=indices, values=values)},
                 payload=_sparse_payload(task_id, node),
             )
         )
@@ -126,9 +114,7 @@ def _ensure_sparse_collection(client, collection: str) -> str:
                 collection_name=sparse_collection,
                 vectors_config={},
                 sparse_vectors_config={
-                    SPARSE_VECTOR_NAME: qmodels.SparseVectorParams(
-                        modifier=qmodels.Modifier.IDF
-                    )
+                    SPARSE_VECTOR_NAME: qmodels.SparseVectorParams(modifier=qmodels.Modifier.IDF)
                 },
             )
             logger.info("created sparse collection %s", sparse_collection)
@@ -140,7 +126,7 @@ def _ensure_sparse_collection(client, collection: str) -> str:
 
 
 def _write_sparse(client, collection: str, task_id: str, nodes) -> bool:
-    """Best-effort sparse companion write; dense retrieval stays usable on failure."""
+    """Writes the sparse companion; strict mode rejects a partial index."""
     try:
         sparse_collection = _ensure_sparse_collection(client, collection)
         points = _sparse_points(task_id, nodes)
@@ -151,7 +137,9 @@ def _write_sparse(client, collection: str, task_id: str, nodes) -> bool:
                 wait=True,
             )
         return True
-    except Exception as exc:  # noqa: BLE001 - bm25 route can fall back to scroll
+    except Exception as exc:  # strict mode reports the outage
+        if settings.strict_retrieval:
+            raise RuntimeError(f"sparse indexing is unavailable: {exc}") from exc
         logger.warning("sparse indexing failed for %s: %s", collection, exc)
         return False
 
@@ -170,10 +158,10 @@ def _delete_sparse_points(client, collection: str, ids: list[str]) -> None:
             points_selector=qmodels.PointIdsList(points=ids),
             wait=True,
         )
-    except Exception as exc:  # noqa: BLE001 - stale sparse points retry next run
-        logger.warning(
-            "delete stale sparse points failed for %s: %s", sparse_collection, exc
-        )
+    except Exception as exc:  # strict mode reports the outage
+        if settings.strict_retrieval:
+            raise RuntimeError(f"stale sparse-point cleanup is unavailable: {exc}") from exc
+        logger.warning("delete stale sparse points failed for %s: %s", sparse_collection, exc)
 
 
 def index_markdown(request: IndexRequest) -> IndexResponse:
@@ -196,7 +184,9 @@ def index_markdown(request: IndexRequest) -> IndexResponse:
         # Snapshot the previous points before the upsert so the cleanup below
         # only removes what the rebuild actually replaced.
         old_models = _task_point_models(qdrant, collection, request.task_id)
-    except Exception as exc:  # noqa: BLE001 - cleanup is best-effort
+    except Exception as exc:  # strict mode rejects unsafe cleanup
+        if settings.strict_retrieval:
+            raise RuntimeError(f"cannot snapshot the existing index safely: {exc}") from exc
         logger.warning("snapshot old points failed for %s: %s", collection, exc)
         qdrant = None
 
@@ -244,7 +234,9 @@ def index_markdown(request: IndexRequest) -> IndexResponse:
                     wait=True,
                 )
                 deleted = len(stale)
-            except Exception as exc:  # noqa: BLE001 - stale points retry next run
+            except Exception as exc:  # strict mode reports the outage
+                if settings.strict_retrieval:
+                    raise RuntimeError(f"stale-point cleanup is unavailable: {exc}") from exc
                 logger.warning("delete stale points failed for %s: %s", collection, exc)
             if sparse_written:
                 _delete_sparse_points(qdrant, collection, stale)

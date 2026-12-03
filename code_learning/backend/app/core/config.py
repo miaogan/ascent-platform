@@ -280,7 +280,7 @@ class Settings(BaseSettings):
     # --- r117 向量检索后端（与 DB_MODE 同构的三选一 + 自动档） -----------------
     #: `auto`：pgvector 可用则用 pgvector，否则装了 faiss 用 faiss，最后回落 sqlite。
     #: 显式档位不可用时**启动即报错**（Literal 校验 + resolve 时中文原因），不静默换档。
-    vector_mode: Literal["auto", "pgvector", "sqlite", "faiss", "milvus"] = "auto"
+    vector_mode: Literal["auto", "pgvector", "sqlite", "faiss", "milvus", "nexusflow"] = "nexusflow"
     #: faiss 索引目录：每个 kind 一个 `<kind>.faiss`（向量）+ `<kind>.json`（ord→chunk_id 映射）。
     #: 默认跟 sqlite_path 同根（`data/`），备份业务库时一起拷走。
     vector_faiss_dir: str = "data/rag-vectors"
@@ -361,7 +361,11 @@ class Settings(BaseSettings):
     # --- epic/blend 阶段 1：NexusFlow 融合开关（默认关闭，单机行为零变化）--------
     #: 总开关。false（默认）时不初始化任何 NexusFlow 客户端、不建立外网连接，
     #: 全部走现有本地实现与 FakeAI；只有显式开启才会做下面的启动校验。
-    nexusflow_enabled: bool = False
+    #: NexusFlow is a hard dependency in Ascent. This field is test-only input;
+    #: every deployment must keep it true.
+    nexusflow_enabled: bool = True
+    #: Unit-fixture-only escape hatch. Deployments must never set this.
+    legacy_test_runtime: bool = False
     #: 内网 gateway 地址，仅服务端使用（浏览器永远不直连）。
     nexusflow_base_url: str = "http://nexusflow-gateway:8080"
     #: `/admin/engine/` 的 Nginx 上游（阶段 5 才会真正接上）。
@@ -375,7 +379,7 @@ class Settings(BaseSettings):
     #: 时钟偏移容忍（秒）。
     jwt_leeway_s: int = 30
     #: 迁移窗口认证模式：local（现状）/ dual（JWT 优先、回退本地会话）/ jwt（只认 JWT）。
-    auth_mode: Literal["local", "dual", "jwt"] = "local"
+    auth_mode: Literal["local", "dual", "jwt"] = "jwt"
     #: 普通请求超时（秒）。
     nexusflow_timeout_s: float = 30.0
     #: SSE / 长任务超时（秒），与现有 Nginx 读超时同档。
@@ -398,6 +402,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _reject_conflicting_db_modes(self) -> "Settings":
         """单机模式本身就是「SQLite 即权威库」，与「禁用副本」互斥，不能静默取其一。"""
+        if not self.nexusflow_enabled and not self.legacy_test_runtime:
+            raise ValueError(
+                "NEXUSFLOW_ENABLED=false is unsupported; LEGACY_TEST_RUNTIME is "
+                "allowed only inside isolated unit fixtures"
+            )
         if not self.db_replica_enabled and self.is_sqlite_mode:
             raise ValueError(
                 "DB_MODE=sqlite 与 DB_REPLICA_ENABLED=false 互斥："
@@ -671,6 +680,21 @@ class Settings(BaseSettings):
             problems.append("生产融合态的 JWT_ALG 必须为 RS256")
         if self.is_production and self.jwt_secret.strip():
             problems.append("生产融合态禁止 JWT_SECRET；共享 HS256 密钥不得进入业务服务")
+        if self.auth_mode != "jwt":
+            problems.append("AUTH_MODE must be jwt in fused Ascent")
+        if self.db_replica_enabled or self.is_sqlite_mode:
+            problems.append(
+                "fused Ascent requires PostgreSQL with DB_REPLICA_ENABLED=false"
+            )
+        if self.rag_seed_tutorials or self.rag_seed_questions:
+            problems.append(
+                "RAG_SEED_TUTORIALS and RAG_SEED_QUESTIONS must be false; "
+                "NexusFlow owns indexing"
+            )
+        if str(self.vector_mode).strip().lower() != "nexusflow":
+            problems.append(
+                "legacy vector backends are unsupported; use NexusFlow/Qdrant"
+            )
         base_url = self.nexusflow_base_url.strip()
         parsed = urlparse(base_url) if base_url else None
         if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -684,6 +708,26 @@ class Settings(BaseSettings):
         if not self.is_production:
             return []
         problems: list[str] = []
+        if not self.nexusflow_enabled:
+            problems.append("NEXUSFLOW_ENABLED must be true; only fused Ascent is supported")
+        if self.legacy_test_runtime:
+            problems.append("LEGACY_TEST_RUNTIME is forbidden outside isolated unit fixtures")
+        if self.auth_mode != "jwt":
+            problems.append("AUTH_MODE must be jwt; local and dual auth are unsupported")
+        if self.is_sqlite_mode or self.db_replica_enabled:
+            problems.append(
+                "DB_MODE must be postgres and DB_REPLICA_ENABLED=false; "
+                "fused Ascent uses shared PostgreSQL only"
+            )
+        if self.rag_seed_tutorials or self.rag_seed_questions:
+            problems.append(
+                "RAG_SEED_TUTORIALS and RAG_SEED_QUESTIONS must be false; "
+                "NexusFlow owns indexing"
+            )
+        if str(self.vector_mode).strip().lower() != "nexusflow":
+            problems.append(
+                "legacy vector backends are unsupported; retrieval must use NexusFlow/Qdrant"
+            )
         if not self.cookie_secure:
             problems.append(
                 "COOKIE_SECURE 必须为 true（公网只走 HTTPS；http 下会话 Cookie 会被明文传输）"

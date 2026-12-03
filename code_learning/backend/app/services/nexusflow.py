@@ -25,9 +25,9 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import (
     AUTH_REQUIRED,
+    CAPABILITY_UNAVAILABLE,
     FORBIDDEN,
     HTTP_ERROR,
-    NEXUSFLOW_UNAVAILABLE,
     NOT_FOUND,
     SERVICE_BUSY,
     VALIDATION_ERROR,
@@ -55,7 +55,7 @@ SANDBOX_TIMEOUT_S = 90.0
 
 def unavailable() -> AppError:
     return AppError(
-        NEXUSFLOW_UNAVAILABLE,
+        CAPABILITY_UNAVAILABLE,
         "检索与知识库服务暂时不可用，请稍后重试",
         status=503,
         retryable=True,
@@ -376,6 +376,66 @@ async def ensure_personal_kb(access_token: str, user_id: str) -> dict[str, Any]:
     if not isinstance(kb, dict) or not kb.get("id"):
         raise unavailable()
     return kb
+
+
+async def list_memories(
+    access_token: str, *, limit: int = 20
+) -> list[dict[str, Any]]:
+    size = max(1, min(int(limit), 100))
+    response = await _request(
+        "GET", f"/v1/memories?limit={size}", access_token=access_token, retries=1
+    )
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise unavailable() from exc
+    if not isinstance(payload, list):
+        raise unavailable()
+    return [item for item in payload if isinstance(item, dict)]
+
+
+async def search_memories(
+    access_token: str, query: str, *, top_k: int = 8
+) -> list[dict[str, Any]]:
+    body = {"query": query, "top_k": max(1, min(int(top_k), 20))}
+    response = await _request(
+        "POST", "/v1/memories/search", access_token=access_token, json_body=body
+    )
+    payload = _json_object(response)
+    items = payload.get("memories")
+    if not isinstance(items, list):
+        raise unavailable()
+    return [item for item in items if isinstance(item, dict)]
+
+
+async def extract_memories(
+    access_token: str, messages: list[dict[str, str]]
+) -> dict[str, Any]:
+    response = await _request(
+        "POST",
+        "/v1/memories/extract",
+        access_token=access_token,
+        json_body={"messages": messages},
+    )
+    payload = _json_object(response)
+    memories = payload.get("memories")
+    if not isinstance(memories, list):
+        raise unavailable()
+    return {
+        "created": int(payload.get("created") or 0),
+        "merged": int(payload.get("merged") or 0),
+        "memories": [item for item in memories if isinstance(item, dict)],
+    }
+
+
+async def delete_memory(access_token: str, memory_id: str) -> bool:
+    response = await _request(
+        "DELETE",
+        "/v1/memories/" + quote(memory_id, safe=""),
+        access_token=access_token,
+    )
+    payload = _json_object(response)
+    return bool(payload.get("deleted"))
 
 
 async def upload_file(

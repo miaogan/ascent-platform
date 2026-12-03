@@ -1,6 +1,6 @@
 # Deployment
 
-This repository supports two local operating modes:
+This repository supports one architecture with two local topologies:
 
 1. **Single-node local**: one application instance per service, designed for
    development and acceptance on `http://127.0.0.1:8080`.
@@ -10,6 +10,10 @@ This repository supports two local operating modes:
 Neither mode is a production deployment recipe. Production must add TLS, domain and
 CORS policy, secret management, managed data services, resource limits, backup and
 restore drills, and a capacity test using the intended model stack.
+
+Both topologies are fused: NexusFlow owns identity, retrieval, embeddings, models,
+workflows, sandbox execution, and long-term memory. A learner-only Compose stack is
+not a supported operating mode. See [Capability boundary](capability-boundary.md).
 
 ## Prerequisites
 
@@ -111,9 +115,19 @@ receive the public-key JSON only.
 - `CORS_ORIGINS`
 - `COOKIE_SECURE`
 - `SECRET_KEY` for non-JWT local state
+- `NEXUSFLOW_AI_MODEL` and the public-only JWKS mount
 
-The fusion overlay forces JWT mode, disables SQLite fallback, disables duplicate local
-index seeding, and points the backend at the shared NexusFlow network.
+The fusion overlay forces JWT mode, sets `DB_MODE=postgres`, disables SQLite fallback,
+disables duplicate local index seeding, sets `VECTOR_MODE=nexusflow`, and points the
+backend at the shared NexusFlow network. NexusFlow runs the memory agent with
+`MEMORY_STRICT=true`, so long-term memory uses its configured LLM, embedding endpoint,
+PostgreSQL, and Qdrant without lexical or pgvector fallback.
+
+LlamaIndex runs with `LLAMAINDEX_STRICT_RETRIEVAL=true`: a missing sparse companion,
+failed embedding/rerank call, or failed graph model returns `503` instead of an
+application-side BM25/co-occurrence/RRF-only result. The optional graph route stays
+unregistered unless `QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM
+backend are configured together.
 
 ## Single-node versus multi-replica
 

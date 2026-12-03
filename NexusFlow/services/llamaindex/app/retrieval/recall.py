@@ -84,15 +84,15 @@ def _chunk_from_point(point, source: str) -> Chunk | None:
 
 
 def _vector_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]:
-    from llama_index.core import VectorStoreIndex
-    from llama_index.vector_stores.qdrant import QdrantVectorStore
-
     collection = _collection(filters)
     client = _qdrant_client(collection)
     # A KB collection is created on first index; searching an empty KB must be
     # an empty result rather than a recall outage.
     if not client.collection_exists(collection):
         return []
+    from llama_index.core import VectorStoreIndex
+    from llama_index.vector_stores.qdrant import QdrantVectorStore
+
     store = QdrantVectorStore(client=client, collection_name=collection)
     index = VectorStoreIndex.from_vector_store(store, embed_model=_embedding())
 
@@ -145,11 +145,13 @@ def _scroll_documents(filters: dict[str, str]) -> list[Chunk]:
 def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]:
     """Qdrant sparse recall over the companion collection.
 
-    Returns an empty list when sparse indexing is disabled, the companion
-    collection does not exist yet, or the query has no tokens, so the caller
-    can fall back to the legacy scroll + BM25 implementation.
+    An empty knowledge base is a successful empty result. A configured sparse
+    route without its companion index is an unavailable capability in strict
+    mode; it must never silently fall back to application-side BM25.
     """
     if not settings.sparse_enabled:
+        if settings.strict_retrieval:
+            raise RecallUnavailable("sparse recall is disabled")
         return []
 
     from qdrant_client import models as qmodels
@@ -162,7 +164,11 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
 
     client = _qdrant_client(collection)
     try:
+        if not client.collection_exists(collection):
+            return []
         if not client.collection_exists(sparse_collection):
+            if settings.strict_retrieval:
+                raise RecallUnavailable("sparse index is missing")
             return []
         result = client.query_points(
             collection_name=sparse_collection,
@@ -173,7 +179,11 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
             with_payload=False,
         )
         points = getattr(result, "points", result) or []
-    except Exception as exc:  # noqa: BLE001 - fall back to scroll BM25
+    except RecallUnavailable:
+        raise
+    except Exception as exc:  # report the dependency failure
+        if settings.strict_retrieval:
+            raise RecallUnavailable(f"sparse recall is unavailable: {exc}") from exc
         logger.warning("sparse recall failed for %s: %s", sparse_collection, exc)
         return []
     if not points:
@@ -181,10 +191,10 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
 
     ids = [str(point.id) for point in points]
     try:
-        records = client.retrieve(
-            collection_name=collection, ids=ids, with_payload=True
-        )
-    except Exception as exc:  # noqa: BLE001 - fall back to scroll BM25
+        records = client.retrieve(collection_name=collection, ids=ids, with_payload=True)
+    except Exception as exc:  # report the dependency failure
+        if settings.strict_retrieval:
+            raise RecallUnavailable(f"sparse result hydration is unavailable: {exc}") from exc
         logger.warning("sparse content lookup failed for %s: %s", collection, exc)
         return []
 
@@ -201,6 +211,8 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
             continue
         chunk.score = float(point.score or 0.0)
         out.append(chunk)
+    if settings.strict_retrieval and len(out) != len(points):
+        raise RecallUnavailable("sparse index contains points without source content")
     return out
 
 
@@ -224,6 +236,15 @@ def _bm25_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]
 
 
 def _graph_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]:
+    if settings.strict_retrieval:
+        if not lightrag_engine.enabled():
+            raise RecallUnavailable("graph recall requires a configured LightRAG backend")
+        return lightrag_engine.query(
+            filters.get("tenant_id", ""),
+            filters.get("kb_id", "default"),
+            query,
+            top_k,
+        )
     if lightrag_engine.enabled():
         chunks = lightrag_engine.query(
             filters.get("tenant_id", ""),
@@ -281,15 +302,11 @@ def expand_parent_context(
         return chunks
 
     def load_rows(task_id: str) -> list[Chunk]:
-        must = [
-            qmodels.FieldCondition(key="task_id", match=qmodels.MatchValue(value=task_id))
-        ]
+        must = [qmodels.FieldCondition(key="task_id", match=qmodels.MatchValue(value=task_id))]
         tenant = filters.get("tenant_id", "")
         if tenant:
             must.append(
-                qmodels.FieldCondition(
-                    key="tenant_id", match=qmodels.MatchValue(value=tenant)
-                )
+                qmodels.FieldCondition(key="tenant_id", match=qmodels.MatchValue(value=tenant))
             )
         points, _ = client.scroll(
             collection_name=collection,
@@ -308,9 +325,7 @@ def expand_parent_context(
         if not rows:
             expanded.extend(hits)
             continue
-        position = {
-            int(row.meta.get("chunk_index") or 0): idx for idx, row in enumerate(rows)
-        }
+        position = {int(row.meta.get("chunk_index") or 0): idx for idx, row in enumerate(rows)}
         ranges: list[tuple[int, int]] = []
         for hit in hits:
             index = int(hit.meta.get("chunk_index") or 0)
@@ -368,6 +383,8 @@ def retrieve(route, query: str, filters: dict[str, str]) -> list[Chunk]:
     """Dispatch one recall route. Heavy imports stay inside the branches so
     the API can boot without optional integrations installed."""
     if route.type == "bm25":
+        if settings.strict_retrieval:
+            return _sparse_recall(query, route.top_k, filters)
         sparse = _sparse_recall(query, route.top_k, filters)
         if len(sparse) >= route.top_k:
             return sparse

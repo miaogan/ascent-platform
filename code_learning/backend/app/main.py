@@ -25,6 +25,7 @@ from app.core import db, metrics, redis_cache, repository
 from app.core.config import Settings, get_settings
 from app.core.db import close_pool, init_db
 from app.core.errors import (
+    AI_UNAVAILABLE,
     FORBIDDEN,
     HTTP_ERROR,
     INTERNAL_ERROR,
@@ -34,6 +35,7 @@ from app.core.errors import (
     SERVICE_BUSY,
     VALIDATION_ERROR,
     AppError,
+    capability_unavailable,
 )
 from app.core.observability import (
     REQUEST_ID_HEADER,
@@ -260,6 +262,8 @@ def _vector_label(settings: Settings) -> tuple[str, str, bool]:
     Milvus 地址剥掉凭据再打印（URI 里可能带 `user:pass@host`），地址本身是运维自己的
     配置、可以出现，密码不行 —— 与「错误文案不含端点 / Key」同一口径。
     """
+    if settings.nexusflow_enabled:
+        return "nexusflow", "NexusFlow / LlamaIndex / Qdrant", True
     handle = resolve_vector_store(settings)
     if not handle.ready or handle.store is None:
         return handle.mode, f"{handle.mode} 未就绪（{handle.reason}）", False
@@ -554,6 +558,9 @@ def _seed_business_data(*, rag_strict: bool) -> None:
     question_bank.ensure_seeded()
     # r98：题库检索由 `pg_trgm` GIN 索引支撑，重建入口保留为空操作（索引随写入自动维护）。
     repository.rebuild_question_search()
+    if get_settings().nexusflow_enabled:
+        logger.info("rag.local_seed.disabled owner=nexusflow")
+        return
     # r140：题库向量索引与教程索引分开补。内网 faiss 档常见「教程已建、题库未建」，
     # 在这里按 `has_kind('question')` 幂等补齐，让检索开箱即用。两种档位都不阻断启动：
     # 远程 embedding 缺 Key / faiss 未装都只留一条日志，服务照常起、检索页给中文提示。
@@ -797,6 +804,12 @@ def create_app() -> FastAPI:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
         request_id = _request_id_of(request)
+        if (
+            get_settings().nexusflow_enabled
+            and exc.status == 503
+            and exc.code in (AI_UNAVAILABLE, "NEXUSFLOW_UNAVAILABLE")
+        ):
+            exc = capability_unavailable("AI 服务", exc.message)
         log = logger.error if exc.status >= 500 else logger.warning
         log(
             "http.app_error request_id=%s code=%s status=%s path=%s message=%s",
@@ -935,7 +948,8 @@ def create_app() -> FastAPI:
     def health() -> HealthResponse:
         # r9：请求内 live 读取（不是 create_app 的 import 期快照），切供应商后无需重启即可被探活观测。
         # 只透传 `resolve_ai()` 的结果，不在这里做任何就绪判定 / 文案拼接（唯一出口在 config）。
-        runtime = get_settings().resolve_ai()
+        settings = get_settings()
+        runtime = settings.resolve_ai()
         db_state = _db_probe_state()
         redis_state = redis_cache.status()
         runtime_db = db.runtime_state()
@@ -943,7 +957,7 @@ def create_app() -> FastAPI:
             # 200 = Web 进程可服务，不等于全部依赖就绪；真正状态看下方分项。
             status="ok" if db_state == "up" and redis_state in ("up", "memory") else "degraded",
             version=APP_VERSION,
-            ai_configured=runtime.ready,
+            ai_configured=settings.nexusflow_enabled or runtime.ready,
             # 当前实际业务读写在哪个库：`postgresql`（正常）/ `sqlite`。
             # `sqlite` 有两种情形，靠 `db_replica` 与 `status` 区分：离线副本正在服务
             # （degraded + ready/stale），或单机模式下的权威库（ok + na）。
@@ -959,10 +973,10 @@ def create_app() -> FastAPI:
                 else ("ready" if runtime_db["replica_ready"] else "stale")
             ),
             # r105：本地 embedder 探活（哈希档恒为 na；远程档 60s 缓存探活一次）。
-            rag_embedder=_embedder_probe_state(),
-            ai_provider=runtime.provider,
-            ai_model=runtime.model,
-            ai_json_mode=runtime.json_mode,
+            rag_embedder="nexusflow" if settings.nexusflow_enabled else _embedder_probe_state(),
+            ai_provider="nexusflow" if settings.nexusflow_enabled else runtime.provider,
+            ai_model=settings.nexusflow_ai_model if settings.nexusflow_enabled else runtime.model,
+            ai_json_mode="none" if settings.nexusflow_enabled else runtime.json_mode,
         )
 
     return app

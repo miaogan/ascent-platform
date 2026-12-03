@@ -12,7 +12,13 @@ from collections.abc import Callable
 
 from app.core.config import get_settings
 from app.core.context import get_access_token
-from app.core.errors import AI_UNAVAILABLE, UNSUPPORTED_TYPE, VALIDATION_ERROR, AppError
+from app.core.errors import (
+    AI_UNAVAILABLE,
+    UNSUPPORTED_TYPE,
+    VALIDATION_ERROR,
+    AppError,
+    capability_unavailable,
+)
 from app.services.ai import nexusflow_ai
 from app.services.ai.ai import AIClient
 from app.services.resume.parser import ParsedResume, build_parsed
@@ -123,6 +129,10 @@ async def extract_resume_text(
         client = nexusflow_ai.vision_client_for_token(get_access_token())
     if client is None:
         runtime = get_settings().resolve_vision()
+        if get_settings().nexusflow_enabled:
+            raise capability_unavailable(
+                "图片简历识别", "NexusFlow 多模态能力不可用，Ascent 不回退本地视觉模型"
+            )
         if not runtime.ready:
             # 未开通视觉：明确提示改用 PDF，绝不静默降级、也不返回含糊错误。
             raise AppError(AI_UNAVAILABLE, runtime.reason, status=503)

@@ -24,8 +24,10 @@ from app.core.context import (
 from app.core.errors import (
     AI_UNAVAILABLE,
     AUTH_REQUIRED,
+    CAPABILITY_UNAVAILABLE,
     EMPTY_FILE,
     INTERNAL_ERROR,
+    NEXUSFLOW_UNAVAILABLE,
     NOT_FOUND,
     VALIDATION_ERROR,
     AppError,
@@ -202,6 +204,8 @@ async def read_resume_index_status(resume_id: str, request: Request) -> ResumeIn
             try:
                 task = await nexusflow.get_task(access, task_id, kb_id=kb_id)
             except AppError as exc:
+                if exc.code in (CAPABILITY_UNAVAILABLE, NEXUSFLOW_UNAVAILABLE):
+                    raise
                 # 轮询失败不把状态接口打成 5xx：保留「处理中」并回显原因，前端可稍后重试。
                 return ResumeIndexStatus(
                     synced=True,

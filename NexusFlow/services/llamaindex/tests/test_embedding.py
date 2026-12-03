@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import pytest
@@ -27,8 +26,7 @@ def _capture(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         calls.append({"url": url, "headers": headers, "json": json})
         inputs = json["input"]
         data = [
-            {"index": idx, "embedding": [float(len(text)), 0.5]}
-            for idx, text in enumerate(inputs)
+            {"index": idx, "embedding": [float(len(text)), 0.5]} for idx, text in enumerate(inputs)
         ]
         return _Resp({"data": data})
 

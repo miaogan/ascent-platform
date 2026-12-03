@@ -369,6 +369,10 @@ func (g *Gateway) Router() *gin.Engine {
 	// RAG chat: multi-turn Q&A over the retrieval corpus, scoped to the caller.
 	v1.POST("/chat", RequirePermission("search:use"), g.chat)
 	v1.POST("/chat/stream", RequirePermission("search:use"), g.chatStream)
+	v1.GET("/memories", RequirePermission("search:use"), g.listMemories)
+	v1.POST("/memories/search", RequirePermission("search:use"), g.searchMemories)
+	v1.POST("/memories/extract", RequirePermission("search:use"), g.extractMemories)
+	v1.DELETE("/memories/:id", RequirePermission("search:use"), g.deleteMemory)
 	v1.GET("/conversations", RequirePermission("search:use"), g.listConversations)
 	v1.GET("/conversations/:id", RequirePermission("search:use"), g.getConversation)
 	// Rewind a conversation to just before a message (re-ask / roll back a turn).

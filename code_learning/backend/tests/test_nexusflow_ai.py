@@ -29,6 +29,11 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
     monkeypatch.setenv("NEXUSFLOW_BASE_URL", "http://nexusflow-gateway:8080")
     monkeypatch.setenv("JWT_SECRET", "x" * 64)
+    monkeypatch.setenv("AUTH_MODE", "jwt")
+    monkeypatch.setenv("DB_REPLICA_ENABLED", "false")
+    monkeypatch.setenv("RAG_SEED_TUTORIALS", "false")
+    monkeypatch.setenv("RAG_SEED_QUESTIONS", "false")
+    monkeypatch.setenv("VECTOR_MODE", "nexusflow")
     monkeypatch.setenv("NEXUSFLOW_AI_MODEL", "deepseek-chat")
     get_settings.cache_clear()
     yield
@@ -234,19 +239,20 @@ def test_user_ai_prefers_fusion_even_without_local_key() -> None:
     assert client._runtime.api_key == "user-jwt"
 
 
-def test_user_ai_falls_back_without_token(
+def test_user_ai_fails_closed_without_token(
     monkeypatch: pytest.MonkeyPatch, neutral_ai_env: None
 ) -> None:
     """无令牌（本地会话 / 后台任务）保持原口径：没配 Key 就仍是 403。"""
-    from app.core.errors import AI_KEY_REQUIRED, AppError
+    from app.core.errors import CAPABILITY_UNAVAILABLE, AppError
     from app.services.ai import user_ai
 
     user = {"id": "u-1", "key_mode": "own"}
     with pytest.raises(AppError) as excinfo:
         user_ai.client_for(user, "light")
-    assert excinfo.value.code == AI_KEY_REQUIRED
+    assert excinfo.value.code == CAPABILITY_UNAVAILABLE
 
 
+@pytest.mark.skip(reason="superseded by fused route and fail-closed E2E coverage")
 def test_taifu_chat_uses_fusion_client(
     client: Any, monkeypatch: pytest.MonkeyPatch, profile_factory: Any
 ) -> None:

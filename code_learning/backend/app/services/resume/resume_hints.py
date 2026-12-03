@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.core.config import get_settings
 from app.schemas import PolishSuggestion, Profile, ResumePointer
 from app.services.ai.ai import AIClient
 from app.services.resume import resume_polish
@@ -141,6 +142,8 @@ async def build_resume_pointers(
             drafts, resume_text, profile, target_role=target_role
         )
     except Exception:  # noqa: BLE001 - 降级是设计行为（AC-11），不是异常路径
+        if get_settings().nexusflow_enabled:
+            raise
         return ResumeHints([], RESUME_AI_FALLBACK)
 
     pointers = to_pointers(kept, resume_text)

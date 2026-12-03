@@ -144,6 +144,12 @@ Set-DotEnvValues $nexusEnv @{
 Set-DotEnvValues $fusionEnv @{
     DATABASE_URL = "postgresql://nexusflow:$postgresPassword@postgres:5432/sc_app"
     REDIS_URL = "redis://redis:6379/1"
+    NEXUSFLOW_ENABLED = "true"
+    AUTH_MODE = "jwt"
+    VECTOR_MODE = "nexusflow"
+    DB_REPLICA_ENABLED = "false"
+    RAG_SEED_TUTORIALS = "false"
+    RAG_SEED_QUESTIONS = "false"
     NEXUSFLOW_BASE_URL = "http://gateway:8080"
     NEXUSFLOW_SERVICE_TOKEN = ""
     NEXUSFLOW_WEBHOOK_SECRET = $eventToken
@@ -152,6 +158,12 @@ Set-DotEnvValues $fusionEnv @{
 }
 
 Set-DotEnvValues $codeEnv @{
+    NEXUSFLOW_ENABLED = "true"
+    AUTH_MODE = "jwt"
+    VECTOR_MODE = "nexusflow"
+    DB_REPLICA_ENABLED = "false"
+    RAG_SEED_TUTORIALS = "false"
+    RAG_SEED_QUESTIONS = "false"
     NEXUSFLOW_WEBHOOK_SECRET = $eventToken
 }
 

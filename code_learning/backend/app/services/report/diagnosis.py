@@ -22,6 +22,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from app.core import repository
+from app.core.config import get_settings
 from app.core.errors import NOT_FOUND, VALIDATION_ERROR, AppError
 from app.schemas import (
     InterviewSettings,
@@ -391,6 +392,10 @@ async def build_report(
         ),
         return_exceptions=True,
     )
+    if get_settings().nexusflow_enabled:
+        for result in (copies, hints):
+            if isinstance(result, BaseException):
+                raise result
     shortfalls, weak_items, role = _degrade_copies(copies, shortfalls, weak_items, role)
     if not isinstance(hints, resume_hints.ResumeHints):
         hints = resume_hints.ResumeHints([], coach_copy.RESUME_AI_FALLBACK)
@@ -442,6 +447,8 @@ async def _enrich_coach(
     has_role = role.model is not None
     if not weakness and not has_role:
         # 两块都没内容就不发请求（零额外延迟，也避免为一句空话付一次模型调用）。
+        if get_settings().nexusflow_enabled:
+            raise
         return weakness, role
     request = {
         "weaknesses": [
@@ -618,6 +625,8 @@ async def _enrich_copy(
             _ReportCopyDraft,
         )
     except Exception:  # AI 降级是设计行为（AC-5 可用性），不是异常路径
+        if get_settings().nexusflow_enabled:
+            raise
         return shortfalls
 
     copies = {copy.name.strip(): copy for copy in draft.shortfalls}

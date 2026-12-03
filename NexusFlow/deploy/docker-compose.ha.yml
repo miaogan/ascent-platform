@@ -44,3 +44,10 @@ services:
 networks:
   default:
     name: epic-blend-ha
+
+volumes:
+  # Reuse the preserved NexusFlow model cache instead of re-downloading the
+  # embedding and reranker weights into every local HA project.
+  hf-cache:
+    external: true
+    name: nexusflow_hf-cache

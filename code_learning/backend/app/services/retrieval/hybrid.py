@@ -20,12 +20,15 @@ r119 精排（可选）：`AI_RERANK_BASE_URL` 配置后，semantic / hybrid 在
 接真实语义模型只需配 `AI_EMBED_MODEL`，管线零改动；评测报告按 embedder 名如实标注。
 """
 
+# UNSUPPORTED compatibility implementation. Fused Ascent searches in NexusFlow.
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 from app.core import repository
+from app.core.config import get_settings
+from app.core.errors import capability_unavailable
 from app.services.retrieval.embeddings import resolve_embedder
 from app.services.retrieval.rerank import rerank_order, resolve_reranker
 from app.services.retrieval.vector_backends import resolve_vector_store
@@ -151,6 +154,8 @@ def search_chunks(
     r119：配置了 `AI_RERANK_BASE_URL` 时 semantic / hybrid 先精排再截断，
     `reranked` 字段报告是否真的精排过（精排失败 fail-open 并给 notice）。
     """
+    if get_settings().nexusflow_enabled:
+        raise capability_unavailable("RAG 检索", "本地检索已停用，请使用 NexusFlow")
     needle = str(query or "").strip()
     size = max(1, min(int(top_k or 5), MAX_TOP_K))
     if mode not in RAG_SEARCH_MODES:

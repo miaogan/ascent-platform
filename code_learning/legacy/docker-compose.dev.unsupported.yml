@@ -12,6 +12,7 @@
 #
 # 只覆盖 services 里的 ports，不动其它任何定义；生产部署不要带这个文件。
 
+# UNSUPPORTED historical local dependency ports. Fused Ascent uses the shared stack.
 services:
   postgres:
     ports:

@@ -22,8 +22,10 @@ class Settings(BaseSettings):
 
     qdrant_url: str = "http://127.0.0.1:6333"
     collection_prefix: str = "nexusflow"
-    # Qdrant sparse recall. Disable to fall back to the legacy scroll + BM25
-    # implementation (useful when the companion sparse collection is absent).
+    # Fused Ascent must fail closed when a configured retrieval dependency is
+    # unavailable. Legacy local/rule-based fallbacks are unsupported.
+    strict_retrieval: bool = True
+    # Qdrant sparse recall. Required while strict retrieval is enabled.
     sparse_enabled: bool = True
     # Re-indexing reuses points whose stable chunk id (content hash) is
     # unchanged, skipping their embedding call. Switch models -> full rebuild.
@@ -48,9 +50,8 @@ class Settings(BaseSettings):
     parent_expand_max_chunks: int = 12
     parent_expand_max_chars: int = 4000
 
-    # LightRAG-style graph route. With an LLM configured, entities/relations are
-    # extracted by the model; otherwise (or on failure) the route degrades to a
-    # co-occurrence word graph built from the same chunks.
+    # Graph route. Strict mode requires the configured LLM/LightRAG backend;
+    # model or storage failures are returned as capability errors.
     graph_cache_seconds: float = 60.0
     graph_llm_timeout_seconds: float = 20.0
     graph_max_llm_chunks: int = 20

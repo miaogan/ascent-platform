@@ -25,6 +25,7 @@ faiss 选 `IndexIDMap2(IndexFlatIP)` 而不是 IVF / HNSW：向量先 L2 归一�
 题库涨到十万级再换 `IndexIVFFlat`，是 `write()` 里的一行改动，检索层无感。
 """
 
+# UNSUPPORTED compatibility implementation. Fused Ascent never selects this store.
 from __future__ import annotations
 
 import hashlib

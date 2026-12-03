@@ -61,6 +61,62 @@ def test_search_raises_when_every_route_fails(monkeypatch):
         )
 
 
+def test_search_fails_closed_when_any_route_fails(monkeypatch):
+    import asyncio
+
+    import pytest
+
+    monkeypatch.setattr(pipeline.settings, "strict_retrieval", True)
+
+    def retrieve(route, query, filters):
+        if route.type == "bm25":
+            raise RuntimeError("sparse index down")
+        return [Chunk("v1", "vector hit")]
+
+    monkeypatch.setattr(pipeline, "retrieve", retrieve)
+    with pytest.raises(pipeline.RecallUnavailable):
+        asyncio.run(
+            pipeline.search(
+                SearchRequest(
+                    query="anything",
+                    routes=[
+                        RecallRoute(type="vector"),
+                        RecallRoute(type="bm25"),
+                    ],
+                )
+            )
+        )
+
+
+def test_search_fails_closed_when_rerank_fails(monkeypatch):
+    import asyncio
+
+    import pytest
+
+    monkeypatch.setattr(pipeline.settings, "strict_retrieval", True)
+    monkeypatch.setattr(pipeline.settings, "rerank_url", "http://rerank")
+    monkeypatch.setattr(
+        pipeline,
+        "retrieve",
+        lambda route, query, filters: [Chunk("v1", "vector hit")],
+    )
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("rerank down")
+
+    monkeypatch.setattr(pipeline, "rerank", fail)
+    with pytest.raises(pipeline.RecallUnavailable):
+        asyncio.run(
+            pipeline.search(
+                SearchRequest(
+                    query="anything",
+                    routes=[RecallRoute(type="vector")],
+                    rerank_model="bge",
+                )
+            )
+        )
+
+
 def test_recall_returns_empty_for_a_missing_collection(monkeypatch):
     from app.retrieval import recall
 

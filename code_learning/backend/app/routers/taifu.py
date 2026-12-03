@@ -15,20 +15,23 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.core import repository
-from app.core.errors import AppError
+from app.core import nf_auth, repository
+from app.core.config import get_settings
+from app.core.errors import AUTH_REQUIRED, AppError
 from app.deps import CurrentUser, current_user
 from app.schemas import (
     TaifuChatRequest,
     TaifuClearResult,
     TaifuMemories,
+    TaifuMemoryItem,
     TaifuMemoryResult,
     TaifuReply,
     TaifuThread,
 )
+from app.services import nexusflow
 from app.services.ai import guardrails, user_ai
 from app.services.taifu import ai_sdk, graph, policy, taifu
 
@@ -185,18 +188,51 @@ def clear_thread() -> TaifuClearResult:
 
 
 @router.get("/memories", response_model=TaifuMemories, summary="查看太傅记住的长期事实（可审计）")
-def list_memories() -> TaifuMemories:
+async def list_memories(request: Request) -> TaifuMemories:
     # 记忆必须可查看：用户有权知道自己被「记住」了什么，才能决定要不要忘掉。
+    if get_settings().nexusflow_enabled:
+        token = nf_auth.token_from_request(request)
+        if not token:
+            raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
+        rows = await nexusflow.list_memories(token)
+        return TaifuMemories(
+            items=[
+                TaifuMemoryItem(
+                    id=str(item.get("id") or ""),
+                    content=str(item.get("content") or ""),
+                    created_at=str(item.get("created_at") or ""),
+                )
+                for item in rows
+                if item.get("id") and item.get("content")
+            ]
+        )
     return TaifuMemories(items=repository.list_taifu_memories())
 
 
 @router.delete(
     "/memories/{memory_id}", response_model=TaifuMemoryResult, summary="忘掉一条长期记忆"
 )
-def forget_memory(memory_id: str) -> TaifuMemoryResult:
+async def forget_memory(memory_id: str, request: Request) -> TaifuMemoryResult:
+    if get_settings().nexusflow_enabled:
+        token = nf_auth.token_from_request(request)
+        if not token:
+            raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
+        deleted = await nexusflow.delete_memory(token, memory_id)
+        return TaifuMemoryResult(deleted=1 if deleted else 0)
     return TaifuMemoryResult(deleted=repository.delete_taifu_memory(memory_id))
 
 
 @router.delete("/memories", response_model=TaifuMemoryResult, summary="忘掉全部长期记忆")
-def forget_all_memories() -> TaifuMemoryResult:
+async def forget_all_memories(request: Request) -> TaifuMemoryResult:
+    if get_settings().nexusflow_enabled:
+        token = nf_auth.token_from_request(request)
+        if not token:
+            raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
+        rows = await nexusflow.list_memories(token, limit=100)
+        deleted = 0
+        for item in rows:
+            memory_id = str(item.get("id") or "")
+            if memory_id and await nexusflow.delete_memory(token, memory_id):
+                deleted += 1
+        return TaifuMemoryResult(deleted=deleted)
     return TaifuMemoryResult(deleted=repository.delete_taifu_memories())

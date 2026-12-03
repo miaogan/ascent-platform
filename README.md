@@ -18,6 +18,11 @@ Ascent. It combines two previously separate projects:
 The internal directory names are intentionally unchanged so existing build paths,
 Compose files, tests, and project documentation remain valid.
 
+Ascent supports only the fused runtime. The learner application does not start or
+fall back to a standalone `code_learning` stack, local pgvector/FAISS/Milvus index,
+local model, or local long-term-memory store. See
+[Capability boundary](docs/capability-boundary.md) for the complete failure contract.
+
 There is no nested `ascent-platform` checkout. Run the documented commands from this
 repository root; the separately maintained `code_learning` and `NexusFlow` GitHub
 repositories remain the archival sources for their original branches.
@@ -34,6 +39,8 @@ The following loop was exercised end to end against the combined stack:
 4. Retrieve grounded evidence and use RAG chat.
 5. Run a sandboxed code action and a Leap workflow.
 6. Open both the learner console and the embedded administration console.
+7. Verify missing NexusFlow/Qdrant/model dependencies return
+   `CAPABILITY_UNAVAILABLE` without entering a local fallback.
 
 The local multi-replica harness also verified login and token invalidation across
 replicas, Redis fail-closed behavior, shared tenant/API-key rate limits, concurrent
@@ -88,7 +95,7 @@ flowchart LR
   Query --> Llama
   Query --> Qdrant[(Qdrant)]
   Gateway --> AgentHub[Agent Hub]
-  Backend --> PG[(PostgreSQL / pgvector)]
+  Backend --> PG[(Shared PostgreSQL)]
   Auth --> PG
   Gateway --> Redis[(Redis)]
   Worker --> Object[(Object storage)]

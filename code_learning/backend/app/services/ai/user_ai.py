@@ -28,6 +28,7 @@ from app.core.errors import (
     AI_QUOTA_EXCEEDED,
     VALIDATION_ERROR,
     AppError,
+    capability_unavailable,
 )
 from app.services.ai import nexusflow_ai
 from app.services.ai.ai import AIClient
@@ -280,6 +281,10 @@ def client_for(user: dict[str, Any], level: Level) -> AIClient:
     fused = nexusflow_ai.client_for_token(get_access_token())
     if fused is not None:
         return fused
+    if get_settings().nexusflow_enabled:
+        raise capability_unavailable(
+            "AI 服务", "NexusFlow 令牌或模型网关不可用；Ascent 不启用本地模型或规则回退"
+        )
     runtime = runtime_for_user(user)
     capability = capability_of(user)
     if capability == CAP_NONE or (capability == CAP_LIGHT and level == "heavy"):

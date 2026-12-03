@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
@@ -115,15 +116,17 @@ func (e *Engine) Search(ctx context.Context, opts SearchOptions) (Result, error)
 			routes = append(routes, Route{Type: name, TopK: 20})
 		}
 	}
+	for _, route := range routes {
+		if _, ok := e.retrievers[route.Type]; !ok {
+			root.SetStatus(tracing.StatusError, "unknown recall route")
+			return Result{}, fmt.Errorf("%w: unknown route %s", ErrNoRecall, route.Type)
+		}
+	}
 
 	var wg sync.WaitGroup
 	results := make(chan recallResult, len(routes))
 	for _, route := range routes {
-		retriever, ok := e.retrievers[route.Type]
-		if !ok {
-			e.logger.Warn("unknown recall route", "route", route.Type)
-			continue
-		}
+		retriever := e.retrievers[route.Type]
 		topK := route.TopK
 		if topK <= 0 {
 			topK = 20
@@ -152,9 +155,12 @@ func (e *Engine) Search(ctx context.Context, opts SearchOptions) (Result, error)
 	succeeded := 0
 	for res := range results {
 		if res.err != nil {
-			// Fail-open: a single broken route must not take the query down.
-			e.logger.Warn("recall route failed", "route", res.name, "error", res.err)
-			continue
+			// Fused Ascent fails closed: returning a partial RRF list would
+			// silently lower recall when one required retrieval path is down.
+			root.SetStatus(tracing.StatusError, "recall unavailable")
+			return Result{}, fmt.Errorf(
+				"%w: %s recall unavailable: %v", ErrNoRecall, res.name, res.err,
+			)
 		}
 		succeeded++
 		if len(res.chunks) == 0 {
@@ -182,6 +188,10 @@ func (e *Engine) Search(ctx context.Context, opts SearchOptions) (Result, error)
 		topN = 5
 	}
 
+	if strings.TrimSpace(opts.RerankModel) != "" && e.reranker == nil && len(fused) > 0 {
+		root.SetStatus(tracing.StatusError, "rerank unavailable")
+		return Result{}, fmt.Errorf("rerank unavailable: RERANK_URL is not configured")
+	}
 	if e.reranker != nil && len(fused) > 0 {
 		attrs := map[string]any{"input_count": len(fused), "top_n": topN}
 		if m, ok := e.reranker.(interface{ Model() string }); ok {
@@ -191,12 +201,13 @@ func (e *Engine) Search(ctx context.Context, opts SearchOptions) (Result, error)
 		reranked, err := e.reranker.Rerank(ctx, opts.Query, fused, topN)
 		if err != nil {
 			rspan.RecordError(err)
-			e.logger.Warn("rerank failed, falling back to RRF", "error", err)
-		} else {
-			rspan.SetOutput(map[string]any{"output_count": len(reranked)})
-			fused = reranked
-			out.RerankApplied = true
+			rspan.End()
+			root.SetStatus(tracing.StatusError, "rerank unavailable")
+			return Result{}, fmt.Errorf("rerank unavailable: %w", err)
 		}
+		rspan.SetOutput(map[string]any{"output_count": len(reranked)})
+		fused = reranked
+		out.RerankApplied = true
 		rspan.End()
 	}
 

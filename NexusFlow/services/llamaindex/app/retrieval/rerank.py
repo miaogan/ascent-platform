@@ -7,8 +7,8 @@ from app.retrieval.fusion import Chunk
 
 
 def rerank(query: str, chunks: list[Chunk], model: str, top_n: int) -> list[Chunk]:
-    """Call a Cross-Encoder rerank service. Raises on failure so the caller
-    can degrade to RRF ordering (fail-open).
+    """Call a Cross-Encoder rerank service. Raises on failure; strict fused
+    retrieval reports the capability as unavailable instead of returning RRF.
 
     Supports three wire protocols: ``generic`` (bge / Cohere style, the original
     payload), ``dashscope`` (Aliyun text-rerank, authenticated bearer call) and

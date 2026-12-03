@@ -27,7 +27,7 @@ fi
 : "${PUBLIC_DOMAIN:?deploy.env 里缺 PUBLIC_DOMAIN}"
 : "${ACME_EMAIL:?deploy.env 里缺 ACME_EMAIL}"
 
-COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file deploy.env"
+COMPOSE="docker compose -f docker-compose.yml -f docker-compose.fusion.yml -f docker-compose.prod.yml --env-file deploy.env"
 CERT_DIR="$PWD/certs"
 ACME_DIR="$PWD/certbot/www"
 

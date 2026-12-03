@@ -5,7 +5,7 @@
 （faiss / pymilvus 都不往 `app/` 源码里引入出网调用）。
 """
 
-from __future__ import annotations
+from __future__ import annotations  # UNSUPPORTED optional FAISS/Milvus tests, not collected.
 
 import json
 import logging

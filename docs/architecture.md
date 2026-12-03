@@ -20,7 +20,7 @@ calls platform APIs; platform services do not import learner application code.
 - API gateway, RS256 auth service, user/RBAC service, tenant metering, and API keys.
 - Knowledge-base management, ingestion, document parsing, processing workers, and
   webhook dispatch.
-- Qdrant/pgvector retrieval, BM25, RRF, reranking, parent context expansion, and RAG.
+- Qdrant retrieval, sparse/BM25 fusion, reranking, parent context expansion, and RAG.
 - Agent Hub, workflow engine, local/remote sandbox adapters, and the management
   console.
 
@@ -89,6 +89,8 @@ sample data and self-authored/attributed question-bank data.
 | RabbitMQ delayed/unavailable | Producer behavior is bounded; failed work retries to a limit and enters a DLQ. |
 | Duplicate task event | Shared idempotency keys and monotonic terminal states prevent duplicate indexes and status regression. |
 | Application replica termination | The edge retries another healthy replica; readiness removes a terminating replica from new traffic where the runtime supports it. |
+| NexusFlow, LlamaIndex, Qdrant, or model service unavailable | The affected learner capability returns `503 CAPABILITY_UNAVAILABLE`; no local vector store, local model, or empty-result fallback is used. |
+| Long-term memory service unavailable | Memory read/write/delete fails explicitly; learner memory is never silently copied to a local store. |
 
 Where these behaviors were tested is recorded in [Testing](testing.md) and
 [HA verification](ha.md).

@@ -21,11 +21,7 @@ def _task_filter(task_id: str):
     from qdrant_client import models as qmodels
 
     return qmodels.Filter(
-        must=[
-            qmodels.FieldCondition(
-                key="task_id", match=qmodels.MatchValue(value=task_id)
-            )
-        ]
+        must=[qmodels.FieldCondition(key="task_id", match=qmodels.MatchValue(value=task_id))]
     )
 
 
@@ -44,9 +40,7 @@ def delete_document(request: DeleteRequest, client=None) -> DeleteResponse:
         flt = _task_filter(request.task_id)
         try:
             deleted = int(
-                client.count(
-                    collection_name=collection, count_filter=flt, exact=True
-                ).count
+                client.count(collection_name=collection, count_filter=flt, exact=True).count
             )
         except Exception:  # noqa: BLE001 - counting is advisory, deletion still proceeds
             deleted = 0
@@ -70,8 +64,6 @@ def delete_document(request: DeleteRequest, client=None) -> DeleteResponse:
     from app.retrieval import lightrag_engine
 
     if lightrag_engine.enabled():
-        lightrag_engine.delete_document(
-            request.tenant_id, request.kb_id, request.task_id
-        )
+        lightrag_engine.delete_document(request.tenant_id, request.kb_id, request.task_id)
 
     return DeleteResponse(success=True, deleted=deleted, collection=collection)

@@ -6,6 +6,7 @@ around the questions needed to run, review, and release Ascent:
 | Topic | Document |
 | --- | --- |
 | Product and system boundaries | [Architecture](architecture.md) |
+| Runtime and failure boundary | [Capability boundary](capability-boundary.md) |
 | Single-node and HA operation | [Deployment](deployment.md) |
 | Multi-replica verification | [HA verification](ha.md) |
 | Local performance evidence | [Capacity](capacity.md) |

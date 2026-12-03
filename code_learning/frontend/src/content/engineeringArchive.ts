@@ -22,7 +22,7 @@ export const ENGINEERING_STATS: { label: string; value: string }[] = [
   { label: '容器', value: '4 服务' },
 ]
 
-export const ENGINEERING_ARCHIVE: ArchiveCard[] = [
+const ENGINEERING_ARCHIVE_LEGACY: ArchiveCard[] = [
   {
     tag: 'IDEMPOTENCY',
     title: '幂等三件套',
@@ -78,3 +78,16 @@ export const ENGINEERING_ARCHIVE: ArchiveCard[] = [
     ],
   },
 ]
+export const ENGINEERING_ARCHIVE: ArchiveCard[] = ENGINEERING_ARCHIVE_LEGACY.map((card) =>
+  card.tag === 'RAG PIPELINE'
+    ? {
+        ...card,
+        title: 'NexusFlow 统一 RAG',
+        points: [
+          '知识库文件由 NexusFlow 解析、切块、Embedding 并写入 Qdrant；code_learning 不保存第二套向量主链路',
+          '检索与问答经 NexusFlow Gateway 统一进入 LlamaIndex / Qdrant，引用仍校验为真实命中 chunk',
+          'NexusFlow、LlamaIndex、Qdrant 或模型服务不可用时返回 CAPABILITY_UNAVAILABLE，不自动回退本地索引或规则结果',
+        ],
+      }
+    : card,
+)

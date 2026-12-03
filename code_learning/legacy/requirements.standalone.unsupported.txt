@@ -1,0 +1,35 @@
+# 运行时
+fastapi>=0.110  # UNSUPPORTED legacy standalone dependency snapshot.
+uvicorn[standard]>=0.29
+pydantic>=2.6
+pydantic-settings>=2.2
+python-multipart>=0.0.9
+httpx>=0.27
+pypdf>=4.0
+python-docx>=1.1
+# r23：用户自带 API Key 的密文存储（Fernet）
+cryptography>=42.0
+# r98：数据层 PostgreSQL（二进制包免编译，slim 镜像可直接装）
+psycopg[binary]>=3.2
+psycopg-pool>=3.2
+# r98：限流窗口 / 会话缓存 / 读缓存 / 分布式锁的共享层
+redis>=5.0
+# 可观测：/metrics 暴露 HTTP 请求计数与耗时，供 Prometheus 抓取。
+prometheus-client>=0.21
+# OpenTelemetry 依赖在 Dockerfile 单独一层安装，避免改动本文件导致主依赖全量重装。
+
+# 开发 / 测试
+pytest>=8.0
+ruff>=0.4
+
+# r83：太傅编排层（只做图，不用 langchain 模型抽象 —— 出网仍走 services/ai）
+langgraph>=1.2
+
+# r103：RAG 文本切分（只用 node_parser 的 SentenceSplitter；未装时自研切分兜底，
+# 检索/嵌入/融合全部走自研，不引入 langchain 模型抽象）
+
+# ---- r117 向量检索后端（可选依赖：缺哪个档就不可用，进程照常起，给中文提示）----
+# faiss-cpu：VECTOR_MODE=faiss 的文件型向量索引（16.6MB wheel，仅依赖 numpy + packaging）。
+#   wheel 是平台专属（cp39-abi3），内网离线安装要按目标平台分别准备（服务器 linux x86_64）。
+# pymilvus：VECTOR_MODE=milvus 连内网 Milvus（纯 Python，会带 grpcio / pandas）。
+#   用本地 PersistentClient（faiss / sqlite 档）时完全用不到，可不装。

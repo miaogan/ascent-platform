@@ -767,11 +767,13 @@ class QdrantMemoryStore:
         content_store: Any | None = None,
         client: Any | None = None,
         ensure_collection: bool = True,
+        strict: bool = False,
     ) -> None:
         self._dim = embedding_dim
         self._collection = collection
         self._qdrant_url = qdrant_url
         self._ensure_on_init = ensure_collection
+        self._strict = strict
         self._lock = threading.Lock()
         self._content = content_store or PostgresMemoryStore(
             dsn,
@@ -807,9 +809,11 @@ class QdrantMemoryStore:
                 if self._ensure_on_init:
                     self._ensure_collection()
                 self._ready = True
-            except Exception as exc:  # noqa: BLE001 - lexical fallback stays available
+            except Exception as exc:  # noqa: BLE001
                 self._retry_at = now + 30.0
                 logger.warning("qdrant memory store init failed: %s", exc)
+                if self._strict:
+                    raise
                 return False
         return True
 
@@ -893,10 +897,14 @@ class QdrantMemoryStore:
         if rows and self._try_init():
             try:
                 self._upsert_points(rows, tenant_id, user_id)
-            except Exception as exc:  # noqa: BLE001 - content is already durable
+            except Exception as exc:  # noqa: BLE001
                 logger.warning(
                     "qdrant memory sync failed for %s/%s: %s", tenant_id, user_id, exc
                 )
+                if self._strict:
+                    raise
+        elif rows and self._strict:
+            raise RuntimeError("Qdrant is unavailable; memory write is incomplete")
         return created, merged
 
     def _query_points(
@@ -944,6 +952,8 @@ class QdrantMemoryStore:
         query_embedding: list[float] | None,
         top_k: int,
     ) -> list[dict[str, Any]]:
+        if self._strict and not query_embedding:
+            raise RuntimeError("memory embedding is required in strict Ascent mode")
         if query_embedding and self._try_init():
             try:
                 hits = self._query_points(tenant_id, user_id, query_embedding, top_k)
@@ -967,13 +977,17 @@ class QdrantMemoryStore:
                         )
                     if out:
                         return out
-            except Exception as exc:  # noqa: BLE001 - lexical fallback stays available
+            except Exception as exc:  # noqa: BLE001
                 logger.warning(
                     "qdrant memory recall failed for %s/%s: %s",
                     tenant_id,
                     user_id,
                     exc,
                 )
+                if self._strict:
+                    raise
+        if self._strict:
+            return []
         return self._content.search(tenant_id, user_id, query_text, None, top_k)
 
     def list(
@@ -1006,8 +1020,12 @@ class QdrantMemoryStore:
                     payload={"kind": row["kind"]},
                     points=[self.point_id(memory_id)],
                 )
-            except Exception as exc:  # noqa: BLE001 - content is already durable
+            except Exception as exc:  # noqa: BLE001
                 logger.warning("qdrant memory payload sync failed: %s", exc)
+                if self._strict:
+                    raise
+        elif row is not None and kind and self._strict:
+            raise RuntimeError("Qdrant is unavailable; memory update is incomplete")
         return row
 
     def delete(self, tenant_id: str, user_id: str, memory_id: str) -> bool:
@@ -1018,8 +1036,12 @@ class QdrantMemoryStore:
                     collection_name=self._collection,
                     points_selector=[self.point_id(memory_id)],
                 )
-            except Exception as exc:  # noqa: BLE001 - content is already durable
+            except Exception as exc:  # noqa: BLE001
                 logger.warning("qdrant memory delete failed: %s", exc)
+                if self._strict:
+                    raise
+        elif deleted and self._strict:
+            raise RuntimeError("Qdrant is unavailable; memory delete is incomplete")
         return deleted
 
     def backfill(self, batch_size: int = 500) -> int:

@@ -29,6 +29,7 @@
 都走这一条登记，内网/气隙部署把 `AI_RERANK_BASE_URL` 留空即可完全关闭。
 """
 
+# UNSUPPORTED compatibility implementation. Fused Ascent reranks inside NexusFlow.
 from __future__ import annotations
 
 import logging

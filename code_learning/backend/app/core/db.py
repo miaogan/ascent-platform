@@ -1100,6 +1100,8 @@ def _rag_column_shapes(conn: Connection) -> tuple[str, int]:
 
 
 def _ensure_rag_embedding_column(conn: Connection, vector_ok: bool) -> None:
+    if get_settings().nexusflow_enabled:
+        return
     """按 pgvector 可用性补 `rag_chunks.embedding` 列（幂等），并在**引擎/维度变化**时自愈。
 
     维度取 `AI_EMBED_DIM`（默认 256）：它是索引的一部分，换 embedder 导致维度
@@ -2318,7 +2320,8 @@ def _init_pg_schema() -> None:
     让这套约定比 SQLite 时代更结实（不必先查 `PRAGMA` 再补）。
     """
     trgm_ok = _try_create_trgm()
-    vector_ok = _try_create_vector()
+    fused = get_settings().nexusflow_enabled
+    vector_ok = False if fused else _try_create_vector()
     with connection(force_pg=True) as conn:
         conn.executescript(SCHEMA)                    # 1. 业务表
         _ensure_columns(conn, _ADDED_COLUMNS)         # 2. r11 追加列（幂等）

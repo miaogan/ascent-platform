@@ -99,7 +99,7 @@ class GraphRelation(BaseModel):
 
 class GraphExtractResponse(BaseModel):
     success: bool = True
-    # llm when entities came from the model, cooccurrence for the fallback.
+    # llm when entities came from the model; cooccurrence is standalone-only.
     mode: str = "cooccurrence"
     entities: list[GraphEntity] = Field(default_factory=list)
     relations: list[GraphRelation] = Field(default_factory=list)

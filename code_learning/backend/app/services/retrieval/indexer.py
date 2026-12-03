@@ -11,6 +11,7 @@
 同模型下同内容则逐字节稳定，供评测与排障对账。
 """
 
+# UNSUPPORTED compatibility implementation. Fused Ascent never builds local indexes.
 from __future__ import annotations
 
 import hashlib
@@ -19,8 +20,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core import repository
+from app.core.config import get_settings
 from app.core.db import rag_embedding_mode
-from app.core.errors import AI_UNAVAILABLE, AppError
+from app.core.errors import AI_UNAVAILABLE, AppError, capability_unavailable
 from app.services.retrieval import tutorial_seed
 from app.services.retrieval.chunking import split_tutorial_blocks
 from app.services.retrieval.embeddings import EmbedderRuntime, resolve_embedder
@@ -136,6 +138,8 @@ def _store_or_raise() -> Any:
 
 def rebuild_question_index(runtime: EmbedderRuntime | None = None) -> dict[str, Any]:
     """题库索引全量替换 + 索引状态原子更新。返回摘要（HTTP 层直接投影）。"""
+    if get_settings().nexusflow_enabled:
+        raise capability_unavailable("RAG 索引重建", "索引由 NexusFlow 统一管理")
     current = _runtime_or_raise(runtime)
     mode = rag_embedding_mode()
     if mode == "missing":
@@ -164,6 +168,8 @@ def ingest_tutorial_chunks(
     语义上这是「重建 tutorial 索引」而不是「追加」——少推一节不会报错，但那一节
     的旧 chunk 会被删掉（整份替换）。前端契约因此必须是全量推送。
     """
+    if get_settings().nexusflow_enabled:
+        raise capability_unavailable("教程索引摄取", "索引由 NexusFlow 统一管理")
     current = _runtime_or_raise(runtime)
     if rag_embedding_mode() == "missing":
         raise AppError(
@@ -225,6 +231,23 @@ def ingest_tutorial_chunks(
 
 
 def index_status() -> dict[str, Any]:
+    if get_settings().nexusflow_enabled:
+        return {
+            "built": False,
+            "embedder": "nexusflow",
+            "dim": 0,
+            "engine": "nexusflow",
+            "vector_mode": "nexusflow",
+            "vector_engine": "qdrant",
+            "vector_notice": "检索由 NexusFlow / LlamaIndex / Qdrant 提供",
+            "chunk_count": 0,
+            "question_chunks": 0,
+            "tutorial_chunks": 0,
+            "built_at": "",
+            "stale": False,
+            "embedder_kind": "nexusflow",
+            "notice": "RAG 索引由 NexusFlow 统一管理",
+        }
     """RAG 索引状态快照（只读）：status / rebuild / ingest 三处共用同一口径。"""
     runtime = resolve_embedder()
     state = repository.rag_state_get()
@@ -286,6 +309,8 @@ def ensure_question_indexed(runtime: EmbedderRuntime | None = None) -> dict[str,
     又浪费；且题库内容变化有明确的「考工页重建」路径。全量替换语义保证半次写入不会
     留下半份索引。
     """
+    if get_settings().nexusflow_enabled:
+        return None
     current = runtime or resolve_embedder()
     handle = resolve_vector_store()
     if handle.store is None or not handle.ready:
@@ -310,6 +335,8 @@ def ensure_tutorials_indexed(runtime: EmbedderRuntime | None = None) -> dict[str
     教程内容有变化时走两条明确路径——前端点「推送教程正文」，或删掉 tutorial chunk 后重启。
     `ingest_tutorial_chunks` 本身是「整份替换」，所以「0 条才灌」不会留下半份索引。
     """
+    if get_settings().nexusflow_enabled:
+        return None
     items = tutorial_seed.load_items()
     if not items:
         return None

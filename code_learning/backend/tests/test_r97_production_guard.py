@@ -27,6 +27,15 @@ READY: dict[str, object] = {
     # 这条不进 READY 的话「配置齐全」用例会因为有 1 个 blocker 而意外变红。
     "redis_url": "redis://redis:6379/0",
     "database_url": "postgresql://sc_user:real-password@postgres:5432/sc_app",
+    "nexusflow_enabled": True,
+    "nexusflow_base_url": "http://gateway:8080",
+    "auth_mode": "jwt",
+    "jwt_public_keys_file": "/run/secrets/jwt_public_keys.json",
+    "db_replica_enabled": False,
+    "rag_seed_tutorials": False,
+    "rag_seed_questions": False,
+    "vector_mode": "nexusflow",
+    "legacy_test_runtime": False,
 }
 
 

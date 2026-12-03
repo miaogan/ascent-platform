@@ -8,6 +8,8 @@
  * 错误统一抛 `SseError`，由调用方决定映射成 `ApiError` 还是回落轮询。
  */
 
+import { userFacingErrorMessage } from './errors'
+
 export interface SseFrame {
   event: string
   data: string
@@ -78,7 +80,7 @@ export async function streamSse(
     } catch {
       /* 非 JSON 错误体：用默认文案 */
     }
-    throw new SseError(code, message, response.status, retryable)
+    throw new SseError(code, userFacingErrorMessage(code, message), response.status, retryable)
   }
   if (response.body === null) return
   const reader = response.body.getReader()

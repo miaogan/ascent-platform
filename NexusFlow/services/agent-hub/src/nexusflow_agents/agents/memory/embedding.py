@@ -21,13 +21,18 @@ class HttpEmbedder:
         self._model = settings.embedding_model
         self._timeout = settings.embedding_timeout_seconds
         self._enabled = settings.embedding_enabled
+        self._strict = settings.strict
 
     @property
     def enabled(self) -> bool:
         return self._enabled
 
     def embed(self, texts: list[str]) -> list[list[float]] | None:
-        if not self._enabled or not texts:
+        if not self._enabled:
+            if self._strict:
+                raise RuntimeError("memory embedding service is not configured")
+            return None
+        if not texts:
             return None
         try:
             resp = httpx.post(
@@ -44,4 +49,6 @@ class HttpEmbedder:
             return vectors
         except Exception as exc:  # noqa: BLE001 - embeddings are best-effort
             logger.warning("embedding request failed: %s", exc)
+            if self._strict:
+                raise
             return None

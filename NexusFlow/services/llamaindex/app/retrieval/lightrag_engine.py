@@ -9,6 +9,7 @@ Enabled only when ``LLAMAINDEX_LIGHTRAG_ENABLED=true`` and an
 OpenAI-compatible LLM is configured. Any failure degrades to the in-house graph
 so the retrieval route keeps serving.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -26,6 +27,11 @@ from app.retrieval.fusion import Chunk
 
 logger = logging.getLogger(__name__)
 
+
+class LightRAGUnavailable(RuntimeError):
+    pass
+
+
 _SCOPE = re.compile(r"[^a-zA-Z0-9_.-]+")
 # LightRAG keeps one storage set per process and its PostgreSQL storages share
 # asyncpg pools. Every call below runs in its own asyncio event loop, so two
@@ -37,9 +43,7 @@ _lightrag_lock = threading.Lock()
 
 def enabled() -> bool:
     return bool(
-        settings.lightrag_enabled
-        and settings.llm_base_url.strip()
-        and settings.llm_api_key.strip()
+        settings.lightrag_enabled and settings.llm_base_url.strip() and settings.llm_api_key.strip()
     )
 
 
@@ -143,9 +147,7 @@ def _chunk_id(item: dict[str, Any], index: int) -> str:
     raw = str(item.get("chunk_id") or item.get("reference_id") or "")
     if raw:
         return raw
-    digest = hashlib.sha1(
-        str(item.get("content") or index).encode("utf-8")
-    ).hexdigest()[:16]
+    digest = hashlib.sha1(str(item.get("content") or index).encode("utf-8")).hexdigest()[:16]
     return f"lightrag-{digest}"
 
 
@@ -174,9 +176,7 @@ def _to_chunks(data: dict[str, Any], limit: int) -> list[Chunk]:
     return out
 
 
-async def _query_async(
-    workspace: str, query: str, mode: str, top_k: int
-) -> list[Chunk]:
+async def _query_async(workspace: str, query: str, mode: str, top_k: int) -> list[Chunk]:
     from lightrag import QueryParam
 
     rag = _build_rag(workspace)
@@ -198,35 +198,37 @@ def query(
     top_k: int,
     mode: str = "",
 ) -> list[Chunk]:
-    """Returns LightRAG chunk evidence, or ``[]`` when disabled/unavailable."""
-    if not enabled() or not query.strip():
+    """Returns LightRAG chunk evidence; strict mode reports backend failures."""
+    if not query.strip():
+        return []
+    if not enabled():
+        if settings.strict_retrieval:
+            raise LightRAGUnavailable("LightRAG is not configured")
         return []
     workspace = workspace_for(tenant_id, kb_id)
-    # Do not queue behind a long entity-extraction job: the graph route falls
-    # back to the in-house graph, which keeps answers available.
     timeout = settings.lightrag_query_timeout_seconds
     if not _lightrag_lock.acquire(timeout=timeout):
+        if settings.strict_retrieval:
+            raise LightRAGUnavailable("LightRAG is busy indexing")
         logger.warning("lightrag busy indexing, skipping graph query for %s", workspace)
         return []
     try:
         return asyncio.run(
             asyncio.wait_for(
-                _query_async(
-                    workspace, query, mode or settings.lightrag_query_mode, top_k
-                ),
+                _query_async(workspace, query, mode or settings.lightrag_query_mode, top_k),
                 timeout=timeout,
             )
         )
-    except Exception as exc:  # noqa: BLE001 - fall back to the in-house graph
+    except Exception as exc:  # strict mode reports the outage
+        if settings.strict_retrieval:
+            raise LightRAGUnavailable(f"LightRAG query failed: {exc}") from exc
         logger.warning("lightrag query failed for %s: %s", workspace, exc)
         return []
     finally:
         _lightrag_lock.release()
 
 
-async def _insert_async(
-    workspace: str, doc_id: str, file_name: str, markdown: str
-) -> None:
+async def _insert_async(workspace: str, doc_id: str, file_name: str, markdown: str) -> None:
     rag = _build_rag(workspace)
     await rag.initialize_storages()
     try:
@@ -239,7 +241,7 @@ async def _insert_async(
 
 
 def _insert_worker(
-    workspace: str, doc_id: str, file_name: str, markdown: str
+    workspace: str, doc_id: str, file_name: str, markdown: str, *, strict: bool = False
 ) -> None:
     with _lightrag_lock:
         try:
@@ -250,7 +252,9 @@ def _insert_worker(
                 )
             )
             logger.info("lightrag indexed doc %s in %s", doc_id, workspace)
-        except Exception as exc:  # noqa: BLE001 - indexing must keep working
+        except Exception as exc:  # strict mode reports the outage
+            if strict:
+                raise LightRAGUnavailable(f"LightRAG indexing failed: {exc}") from exc
             logger.warning("lightrag index failed for %s/%s: %s", workspace, doc_id, exc)
 
 
@@ -265,6 +269,9 @@ def insert_document(
     if not enabled() or not markdown.strip():
         return
     workspace = workspace_for(tenant_id, kb_id)
+    if settings.strict_retrieval:
+        _insert_worker(workspace, doc_id, file_name, markdown, strict=True)
+        return
     thread = threading.Thread(
         target=_insert_worker,
         args=(workspace, doc_id, file_name, markdown),
@@ -290,5 +297,7 @@ def delete_document(tenant_id: str, kb_id: str, doc_id: str) -> None:
     with _lightrag_lock:
         try:
             asyncio.run(_delete_async(workspace, doc_id))
-        except Exception as exc:  # noqa: BLE001 - cascade delete is best-effort
+        except Exception as exc:  # strict mode reports the outage
+            if settings.strict_retrieval:
+                raise LightRAGUnavailable(f"LightRAG deletion failed: {exc}") from exc
             logger.warning("lightrag delete failed for %s/%s: %s", workspace, doc_id, exc)

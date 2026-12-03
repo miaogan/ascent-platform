@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core import nf_auth
 from app.core.config import get_settings
+from app.core.errors import AUTH_REQUIRED, AppError
 from app.deps import current_user
 from app.schemas import JdKbEvidenceItem, JdMatchRequest, JdMatchResult
 from app.services import nexusflow
@@ -80,6 +81,7 @@ async def read_jd_match(payload: JdMatchRequest, request: Request) -> JdMatchRes
         return result
     access = nf_auth.token_from_request(request)
     if not access:
+        raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
         # dual / local 档没有 JWT：保持本地纯函数结果，不发后厂请求。
         return result
     # 只给画像里没证据的技术词补材料：已经找到证据的条目不缺课。

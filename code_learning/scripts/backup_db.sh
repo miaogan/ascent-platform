@@ -29,10 +29,10 @@ KEEP="${KEEP:-14}"
 DEST="${DEST:-backups}"
 COMPOSE="${COMPOSE:-docker compose}"
 FORMAT="${BACKUP_FORMAT:-custom}"
-DB_USER="${POSTGRES_USER:-postgres}"
+DB_USER="${POSTGRES_USER:-nexusflow}"
 DB_NAME="${POSTGRES_DB:-sc_app}"
 # 融合部署下 postgres 不在 code_learning 的 compose 项目里，用容器名直连。
-PG_CONTAINER="${PG_CONTAINER:-}"
+PG_CONTAINER="${PG_CONTAINER:-nexusflow-postgres-1}"
 
 run_pg() {
   if [ -n "$PG_CONTAINER" ]; then

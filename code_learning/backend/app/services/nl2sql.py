@@ -44,7 +44,7 @@ from pydantic import BaseModel
 from app.core import db, repository
 from app.core.config import get_settings
 from app.core.context import get_current_user_id
-from app.core.errors import AppError
+from app.core.errors import CAPABILITY_UNAVAILABLE, AppError
 from app.services.ai.ai import AIClient
 
 logger = logging.getLogger("app.nl2sql")
@@ -284,6 +284,8 @@ async def query(question: str, *, client: AIClient | None = None) -> dict[str, A
             db.readonly_query, wrapped, params, timeout_s=settings.nl2sql_timeout_s
         )
     except AppError as exc:
+        if exc.code == CAPABILITY_UNAVAILABLE:
+            raise
         _audit(text, draft_sql, executed_sql, status, exc.message, 0, started)
         return _fail(exc.message, label="数据查询失败", draft_sql=draft_sql)
     except Exception as exc:  # noqa: BLE001 - 这里是查询链路的唯一兜底出口

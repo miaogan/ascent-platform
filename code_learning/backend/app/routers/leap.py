@@ -11,7 +11,13 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core import nf_auth
 from app.core.config import get_settings
-from app.core.errors import AI_UNAVAILABLE, FORBIDDEN, AppError
+from app.core.errors import (
+    AI_UNAVAILABLE,
+    AUTH_REQUIRED,
+    FORBIDDEN,
+    AppError,
+    capability_unavailable,
+)
 from app.deps import current_user
 from app.schemas import LeapArchive, LeapDiagnosis
 from app.services import nexusflow
@@ -39,11 +45,13 @@ async def diagnose(request: Request) -> LeapDiagnosis:
     settings = get_settings()
     definition_id = settings.nexusflow_leap_workflow_id.strip()
     if not settings.nexusflow_enabled or not definition_id:
-        return LeapDiagnosis(notice=_NOT_CONFIGURED)
+        raise capability_unavailable(
+            "跃迁诊断", "NexusFlow 工作流尚未配置（NEXUSFLOW_LEAP_WORKFLOW_ID）"
+        )
     # 服务令牌优先：学员 JWT 没有 `workflow:run`，诊断必须由服务端代跑并带用户身份。
     token = settings.nexusflow_service_token.strip() or nf_auth.token_from_request(request)
     if not token:
-        return LeapDiagnosis(notice=_NO_TOKEN)
+        raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
     archive = build_leap_archive()
     try:
         result = await nexusflow.run_definition(

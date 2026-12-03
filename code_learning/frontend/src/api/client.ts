@@ -106,6 +106,7 @@ import type {
   TimelineEvent,
 } from './types'
 import { reportKeyRequired } from '../state/aiGate'
+import { userFacingErrorMessage } from '../lib/errors'
 import { SseError, streamSse } from '../lib/sse'
 
 /** 练习统计查询参数（r11）：与题单同口径，但**不带 limit**（命中数不受题量截断）。 */
@@ -184,7 +185,12 @@ async function rawRequest(path: string, init: RequestInit = {}): Promise<Respons
       if (body.error.code === 'AI_KEY_REQUIRED') reportKeyRequired(body.error.message)
       // 首登强制改密（403）同理：壳层统一跳到设置页的改密表单，页面不必各自处理。
       if (body.error.code === 'PASSWORD_CHANGE_REQUIRED') passwordChangeRequiredHandler?.()
-      throw new ApiError(body.error.code, body.error.message, response.status, body.error.retryable)
+      throw new ApiError(
+        body.error.code,
+        userFacingErrorMessage(body.error.code, body.error.message),
+        response.status,
+        body.error.retryable,
+      )
     }
     throw new ApiError('HTTP_ERROR', `服务返回异常（HTTP ${response.status}）`, response.status, true)
   }

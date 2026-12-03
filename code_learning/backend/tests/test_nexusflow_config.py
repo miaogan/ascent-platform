@@ -14,7 +14,13 @@ from app.core.config import Settings
 
 def _settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "nexusflow_enabled": False,
+        "nexusflow_enabled": True,
+        "legacy_test_runtime": False,
+        "auth_mode": "jwt",
+        "db_replica_enabled": False,
+        "rag_seed_tutorials": False,
+        "rag_seed_questions": False,
+        "vector_mode": "nexusflow",
         "jwt_secret": "",
         "nexusflow_base_url": "http://nexusflow-gateway:8080",
     }
@@ -22,21 +28,42 @@ def _settings(**overrides: object) -> Settings:
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]
 
 
-def test_fusion_defaults_are_off_and_local() -> None:
+def test_fusion_defaults_require_nexusflow_jwt() -> None:
     """默认关闭 + 本地认证：未配置任何 NEXUSFLOW_* 时与单机现状逐字一致。"""
     settings = _settings()
 
-    assert settings.nexusflow_enabled is False
-    assert settings.auth_mode == "local"
+    assert settings.nexusflow_enabled is True
+    assert settings.auth_mode == "jwt"
     assert settings.jwt_alg == "RS256"
     assert settings.jwt_leeway_s == 30
     assert settings.nexusflow_timeout_s == 30.0
     assert settings.nexusflow_stream_timeout_s == 1300.0
 
 
+def test_disabling_nexusflow_requires_explicit_test_runtime() -> None:
+    with pytest.raises(ValidationError, match="LEGACY_TEST_RUNTIME"):
+        Settings(_env_file=None, nexusflow_enabled=False, legacy_test_runtime=False)
+
+
+def test_production_rejects_legacy_vector_modes() -> None:
+    settings = _settings(
+        app_env="production",
+        jwt_public_keys_file="/run/secrets/jwt_public_keys.json",
+        jwt_secret="",
+        vector_mode="faiss",
+    )
+
+    assert any("legacy vector" in item for item in settings.production_blockers())
+
+
 def test_disabled_switch_never_blocks_startup() -> None:
     """关闭时密钥为空 / 地址非法都不该拦住单机启动（阶段 1 的硬门禁）。"""
-    settings = _settings(nexusflow_enabled=False, jwt_secret="", nexusflow_base_url="not-a-url")
+    settings = _settings(
+        nexusflow_enabled=False,
+        legacy_test_runtime=True,
+        jwt_secret="",
+        nexusflow_base_url="not-a-url",
+    )
 
     assert settings.nexusflow_blockers() == []
 

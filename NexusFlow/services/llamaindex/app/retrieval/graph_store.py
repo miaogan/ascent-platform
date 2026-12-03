@@ -6,6 +6,7 @@ so restarts and replicas reuse it instead of re-scrolling Qdrant and re-running
 entity extraction. Payloads are keyed by a tenant-scoped collection string, so
 graphs never cross tenant boundaries.
 """
+
 from __future__ import annotations
 
 import logging
@@ -191,9 +192,7 @@ def get_graph_store() -> GraphStore | None:
     if settings.graph_store_driver.strip().lower() != "postgres":
         return None
     if not settings.graph_database_url.strip():
-        logger.warning(
-            "graph store driver is postgres but LLAMAINDEX_GRAPH_DATABASE_URL is empty"
-        )
+        logger.warning("graph store driver is postgres but LLAMAINDEX_GRAPH_DATABASE_URL is empty")
         return None
     try:
         return PostgresGraphStore(settings.graph_database_url)

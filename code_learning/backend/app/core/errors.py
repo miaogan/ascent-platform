@@ -24,6 +24,7 @@ AUTH_RATE_LIMITED = "AUTH_RATE_LIMITED"
 AUTH_UNAVAILABLE = "AUTH_UNAVAILABLE"
 #: 融合能力（检索 / 知识库 / 沙箱 / 工作流）不可达或返回异常：明确 503，不回退本地 AI。
 NEXUSFLOW_UNAVAILABLE = "NEXUSFLOW_UNAVAILABLE"
+CAPABILITY_UNAVAILABLE = "CAPABILITY_UNAVAILABLE"
 #: JWT claims 标记 must_change_password=true 时，除改密 / 登出 / me 外的接口统一拒绝。
 PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
 #: 按客户端 IP 的请求限流（r70）：与 `AUTH_RATE_LIMITED`（按邮箱的登录锁定）口径不同。
@@ -69,6 +70,18 @@ def database_unavailable() -> AppError:
     return AppError(
         DATABASE_UNAVAILABLE,
         "数据服务暂时不可用，请稍后重试",
+        status=503,
+        retryable=True,
+    )
+
+
+def capability_unavailable(capability: str, detail: str = "") -> AppError:
+    """Return the stable failure code for unavailable fused capabilities."""
+    reason = detail.strip().rstrip("。；; ")
+    suffix = f"：{reason}" if reason else ""
+    return AppError(
+        CAPABILITY_UNAVAILABLE,
+        f"该能力当前不可用{suffix}，请稍后重试",
         status=503,
         retryable=True,
     )

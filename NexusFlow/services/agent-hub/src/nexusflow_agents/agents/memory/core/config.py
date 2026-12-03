@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     driver: str = ""
     qdrant_url: str = ""
     qdrant_collection: str = "nexusflow_memories"
+    #: Ascent sets this true: no in-memory, pgvector, lexical, or rule fallback.
+    strict: bool = False
 
     # pgvector index tuning for the legacy postgres driver (ignored by qdrant).
     # hnsw: better recall at higher build cost; ivfflat: cheaper, needs data
@@ -84,6 +86,8 @@ class Settings(BaseSettings):
     @property
     def store_kind(self) -> str:
         driver = self.driver.strip().lower()
+        if self.strict:
+            return "qdrant"
         if driver in {"memory", "postgres", "qdrant"}:
             return driver
         if self.database_url.strip():

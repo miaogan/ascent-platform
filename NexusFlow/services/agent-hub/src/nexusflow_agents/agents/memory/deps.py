@@ -23,6 +23,8 @@ def get_embedder() -> HttpEmbedder:
 
 def build_store(settings: Settings) -> MemoryStore:
     kind = settings.store_kind
+    if settings.strict and kind != "qdrant":
+        raise ValueError("Ascent requires MEMORY_DRIVER=qdrant with Postgres and Qdrant")
     if kind == "memory":
         return InMemoryMemoryStore(settings.dedupe_threshold, ttl_days=settings.ttl_days)
 
@@ -40,6 +42,7 @@ def build_store(settings: Settings) -> MemoryStore:
             dedupe_threshold=settings.dedupe_threshold,
             max_candidates=settings.max_recall_candidates,
             ttl_days=settings.ttl_days,
+            strict=settings.strict,
         )
 
     if not settings.driver.strip():

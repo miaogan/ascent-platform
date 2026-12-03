@@ -28,7 +28,11 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 
 from app.core import repository
+from app.core.config import get_settings
+from app.core.context import get_access_token
+from app.core.errors import capability_unavailable
 from app.schemas import TaifuReply
+from app.services import nexusflow
 from app.services.ai.ai import AIClient
 from app.services.taifu import brief, policy, tools
 
@@ -85,7 +89,7 @@ def _input_hint(arguments: str) -> dict[str, Any]:
     return hint
 
 
-def _prepare(
+async def _prepare(
     state: TaifuState, client: AIClient | None = None
 ) -> dict[str, Any]:
     """读档案摘要、历史、摘要与记忆，拼首轮提示词；明细**不在这里读**，交给工具。
@@ -114,7 +118,15 @@ def _prepare(
     overflow = len(recent) > policy.HISTORY_LIMIT
     history = recent[-policy.HISTORY_LIMIT:]
     summary = repository.get_taifu_summary()
-    memories = repository.list_taifu_memories()
+    if get_settings().nexusflow_enabled:
+        token = get_access_token()
+        if not token:
+            raise capability_unavailable(
+                "长期记忆", "NexusFlow 登录令牌不可用；Ascent 不回退本地记忆库"
+            )
+        memories = await nexusflow.list_memories(token)
+    else:
+        memories = repository.list_taifu_memories()
     prompt = policy.build_agent_prompt(
         sections,
         history,
@@ -128,8 +140,9 @@ def _prepare(
         profile=profile,
         report=report,
         attempts=attempts,
-        memories=[item["content"] for item in memories],
+        memories=[str(item.get("content") or "") for item in memories],
         client=client,
+        access_token=get_access_token(),
     )
     _emit(
         {
@@ -311,6 +324,8 @@ async def _summarize(
         )
     except Exception as exc:  # noqa: BLE001 - 摘要是可选增强，任何失败都不该让回答失败
         logger.warning("taifu.summary.failed error=%s", type(exc).__name__)
+        if get_settings().nexusflow_enabled:
+            raise
         return ""
     return policy.sanitize_summary(draft.summary)
 
@@ -391,9 +406,9 @@ def build(client: AIClient):
     async def agent_node(state: TaifuState) -> dict[str, Any]:
         return await _agent(state, client)
 
-    def prepare_node(state: TaifuState) -> dict[str, Any]:
+    async def prepare_node(state: TaifuState) -> dict[str, Any]:
         # 同步节点：保持原来的执行语义（读库是同步阻塞的），只是把客户端一并带下去。
-        return _prepare(state, client)
+        return await _prepare(state, client)
 
     async def finalize_node(state: TaifuState) -> dict[str, Any]:
         return await _finalize(state, client)

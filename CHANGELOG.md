@@ -15,6 +15,18 @@ paired release manifest under `docs/release.md`.
   backups outside the public tree.
 - Added enforced repository naming rules and renamed safe documentation, evidence,
   license, and offline-fixture paths while preserving runtime contracts.
+- Removed the standalone learner runtime and second local pgvector stack from the
+  supported deployment; historical Compose files are isolated under
+  `code_learning/legacy/`.
+- Unified learner RAG, embedding, AI, and long-term-memory failures under
+  `CAPABILITY_UNAVAILABLE` with no local vector, model, lexical, cache, or rule-based
+  fallback.
+- Made LlamaIndex retrieval strict: missing sparse indexes, graph/model failures,
+  rerank failures, and parent-context failures now return `503` instead of local BM25,
+  co-occurrence, or RRF-only results. The optional graph route requires explicit
+  LightRAG configuration.
+- Added authenticated NexusFlow memory proxy routes and strict memory-agent behavior
+  requiring the configured LLM, embedding endpoint, PostgreSQL, and Qdrant.
 
 ## [0.1.0] - 2026-12-03
 

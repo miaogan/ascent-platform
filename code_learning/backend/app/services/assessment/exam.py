@@ -42,7 +42,7 @@ from uuid import uuid4
 
 from app.core import repository
 from app.core.config import get_settings
-from app.core.errors import NEXUSFLOW_UNAVAILABLE, NOT_FOUND, VALIDATION_ERROR, AppError
+from app.core.errors import CAPABILITY_UNAVAILABLE, NOT_FOUND, VALIDATION_ERROR, AppError
 from app.schemas import (
     ExamKind,
     ExamOption,
@@ -310,7 +310,7 @@ async def submit_run(
             code = raw.strip() if isinstance(raw, str) else ""
             if code and cases and not access_token:
                 raise AppError(
-                    NEXUSFLOW_UNAVAILABLE,
+                    CAPABILITY_UNAVAILABLE,
                     "本卷含代码题，但当前没有可用的代码沙箱令牌，请检查融合配置后重试",
                     status=503,
                     retryable=True,

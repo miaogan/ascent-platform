@@ -17,8 +17,9 @@ from typing import Any, TypedDict
 
 from app.core import repository
 from app.core.config import get_settings
+from app.core.errors import capability_unavailable
 from app.schemas import Profile, Report
-from app.services import nl2sql
+from app.services import nexusflow, nl2sql
 from app.services.taifu import policy
 from app.services.taifu.brief import clip
 from app.services.taifu.deep_read import (
@@ -218,6 +219,7 @@ class ToolContext:
         attempts: list[dict[str, Any]],
         memories: list[str],
         client: Any = None,
+        access_token: str = "",
     ) -> None:
         self.profile = profile
         self.report = report
@@ -227,6 +229,7 @@ class ToolContext:
         #: `AIClient()` 会静默回落到服务端配置，用户填的 Key 就白填了。
         #: 类型不标 `AIClient`：`tools` 不该为了一个注解去依赖出网模块的导入顺序。
         self.client = client
+        self.access_token = access_token
         self._memories = list(memories)
         self._document_loaded = False
         self._document_text: str | None = None
@@ -267,7 +270,7 @@ async def run(name: str, arguments: str, context: ToolContext) -> ToolResult:
     if name == "compare_reports":
         return _compare()
     if name == "remember":
-        return _remember(context, str(args.get("content") or ""))
+        return await _remember(context, str(args.get("content") or ""))
     if name == "query_my_data":
         return await _query_data(context, str(args.get("question") or ""))
     return _fail(f"没有这个工具：{clip(name, 20)}")
@@ -451,8 +454,26 @@ def _delta(label: str, old: float | None, new: float | None) -> str:
     return f"{label}：{round(float(old))} → {round(float(new))}（{diff:+d}）"
 
 
-def _remember(context: ToolContext, content: str) -> ToolResult:
-    written = context.remember(clip(content, policy.MEMORY_ITEM_MAX))
+async def _remember(context: ToolContext, content: str) -> ToolResult:
+    if get_settings().nexusflow_enabled:
+        if not context.access_token:
+            raise capability_unavailable("长期记忆", "NexusFlow 登录令牌不可用")
+        cleaned = policy.sanitize_memories(
+            [clip(content, policy.MEMORY_ITEM_MAX)], context._memories
+        )
+        if not cleaned:
+            return _fail("这条不适合记住（太短、超长，或与已有记忆重复）")
+        result = await nexusflow.extract_memories(
+            context.access_token, [{"role": "user", "content": cleaned[0]}]
+        )
+        if int(result.get("created") or 0) + int(result.get("merged") or 0) <= 0:
+            return _fail("NexusFlow 未写入这条记忆，请稍后重试")
+        written = str((result.get("memories") or [{}])[0].get("content") or cleaned[0])
+        context._memories.append(written)
+        context.new_memories.append(written)
+        context.memories_added += 1
+    else:
+        written = context.remember(clip(content, policy.MEMORY_ITEM_MAX))
     if not written:
         return _fail("这条不适合记住（太短、超长，或与已有记忆重复）")
     return {

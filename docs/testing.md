@@ -12,7 +12,7 @@ On the release snapshot:
   tests passed in isolated database shards and 42 engineering/static gates passed on
   the host. Ruff passed.
 - NexusFlow backend: `go test ./...`, `go vet ./...`, and `go build ./...` passed.
-- Learner web: typecheck, lint, build, and 57 test files / 731 tests passed with a
+- Learner web: typecheck, lint, build, and 58 test files / 734 tests passed with a
   15-second timeout.
 - Compose: both the single-node fusion and local HA configurations rendered
   successfully.
@@ -31,6 +31,28 @@ On the release snapshot:
   retry.
 - Concurrent learner-backend startup uses a PostgreSQL advisory lock for schema/seed
   initialization.
+- Fused learner AI, RAG, embedding, and long-term-memory paths fail closed with
+  `CAPABILITY_UNAVAILABLE`; tests assert that local vector/model/memory fallbacks are
+  not invoked.
+- LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
+  lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
+  return co-occurrence, scroll-BM25, or RRF-only success.
+- The historical standalone `code_learning` Compose project is absent while its
+  preserved named volumes remain available for recovery.
+
+## Fused boundary regression
+
+The closing verification run included:
+
+- `go test ./...` and `go vet ./...` for NexusFlow.
+- 261 Agent Hub tests passed with 3 documented skips, including strict memory
+  fail-closed tests for missing Qdrant, embedding, and extraction LLM.
+- Focused learner backend tests for fused RAG, NexusFlow configuration/client,
+  production startup guards, memory forwarding, resume polling failure semantics,
+  and engineering gates.
+- 58 learner web test files / 734 tests, plus typecheck, lint, and production build.
+- Single-node, HA, and production-overlay `docker compose config --quiet`.
+- Public-tree, documentation-link, naming, and `git diff --check` gates.
 
 ## Combined E2E
 
@@ -44,6 +66,8 @@ The final local stack verified:
 6. Sandbox code execution.
 7. Leap/no-op workflow execution.
 8. Learner frontend and `/admin/engine/` management entry.
+9. Local RAG index mutation rejected with `CAPABILITY_UNAVAILABLE`.
+10. Long-term memory extracted, listed, and deleted through NexusFlow only.
 
 The temporary knowledge base and uploaded test file were removed after verification.
 

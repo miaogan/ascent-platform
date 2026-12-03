@@ -20,17 +20,13 @@ const SCALE_LABELS: Record<string, string> = {
 }
 
 const ENGINE_LABELS: Record<string, string> = {
-  pgvector: 'pgvector（索引内余弦）',
-  array: '降级形态（取回后 Python 余弦）',
+  nexusflow: 'NexusFlow / LlamaIndex / Qdrant',
   missing: '未初始化',
 }
 
 /** 向量后端档位（r117 的 VECTOR_MODE）；faiss 是内网/气隙部署的文件型索引。 */
 const VECTOR_MODE_LABELS: Record<string, string> = {
-  pgvector: 'pgvector（业务库内）',
-  sqlite: 'sqlite（业务库 JSON 向量）',
-  faiss: 'faiss（本地文件索引）',
-  milvus: 'milvus（内网向量库）',
+  nexusflow: 'NexusFlow / Qdrant',
 }
 
 /**
@@ -140,7 +136,7 @@ export default function EvidencePage() {
               <tr>
                 <td>索引状态</td>
                 <td>
-                  {rag?.built ? '已构建' : '未构建'}
+                  {rag?.engine === 'nexusflow' ? '由 NexusFlow 管理' : rag?.built ? '已构建' : '未构建'}
                   {rag?.stale ? '（与当前 embedding 配置不一致，建议重建）' : ''}
                 </td>
               </tr>
@@ -171,7 +167,7 @@ export default function EvidencePage() {
               </tr>
             </tbody>
           </table>
-          <div className="sc-btn-row">
+          <div className="sc-btn-row" hidden>
             <button type="button" disabled={rebuilding !== null} onClick={() => void runRebuild()}>
               {rebuilding === 'rebuild' ? '重建中…' : '重建题库索引'}
             </button>

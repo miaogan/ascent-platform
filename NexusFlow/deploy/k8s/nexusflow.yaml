@@ -59,6 +59,7 @@ data:
   IDENTITY_DRIVER: "redis"
   METERING_DRIVER: "redis"
   LLAMAINDEX_URL: "http://llamaindex:8000"
+  QUERY_GRAPH_ROUTE_ENABLED: "false"
   RAG_AGENT_URL: "http://rag-agent:8001"
   RAG_GATEWAY_URL: "http://gateway:8080"
   RAG_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
@@ -823,6 +824,8 @@ spec:
           env:
             - name: LLAMAINDEX_QDRANT_URL
               value: "http://qdrant.nexusflow.svc:6333"
+            - name: LLAMAINDEX_STRICT_RETRIEVAL
+              value: "true"
             - name: LLAMAINDEX_SPARSE_ENABLED
               value: "true"
             - name: LLAMAINDEX_GRAPH_STORE_DRIVER

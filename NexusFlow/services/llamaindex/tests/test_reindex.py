@@ -52,15 +52,11 @@ def test_index_markdown_skips_unchanged_chunks(monkeypatch) -> None:
     nodes = [_Node("a"), _Node("b")]
     fingerprint = indexing.embedding_fingerprint(IndexRequest(task_id="task-1", markdown="# x"))
     monkeypatch.setattr(indexing, "build_nodes", lambda *args, **kwargs: nodes)
-    monkeypatch.setattr(
-        indexing, "_task_point_models", lambda *args, **kwargs: {"a": fingerprint}
-    )
+    monkeypatch.setattr(indexing, "_task_point_models", lambda *args, **kwargs: {"a": fingerprint})
     monkeypatch.setattr(indexing, "clear_graph_cache", lambda collection: None)
     monkeypatch.setattr(indexing.settings, "incremental_index_enabled", True)
     monkeypatch.setattr(indexing.settings, "sparse_enabled", False)
-    monkeypatch.setattr(
-        "app.core.vectorstore.get_vector_store", lambda collection: object()
-    )
+    monkeypatch.setattr("app.core.vectorstore.get_vector_store", lambda collection: object())
 
     embedded: list[list[str]] = []
 
@@ -102,9 +98,7 @@ def test_index_markdown_reembeds_when_embedding_model_changes(monkeypatch) -> No
     monkeypatch.setattr(indexing, "clear_graph_cache", lambda collection: None)
     monkeypatch.setattr(indexing.settings, "incremental_index_enabled", True)
     monkeypatch.setattr(indexing.settings, "sparse_enabled", False)
-    monkeypatch.setattr(
-        "app.core.vectorstore.get_vector_store", lambda collection: object()
-    )
+    monkeypatch.setattr("app.core.vectorstore.get_vector_store", lambda collection: object())
 
     embedded: list[list[str]] = []
 

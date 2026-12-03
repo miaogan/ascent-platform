@@ -367,6 +367,9 @@ services:
       RERANK_TIMEOUT: ${RERANK_TIMEOUT:-8s}
       # Graph recall (LightRAG-style entity graph) runs in the LlamaIndex service.
       LLAMAINDEX_URL: "http://llamaindex:8000"
+      # Optional graph recall is registered only when its LightRAG backend is
+      # configured; vector and sparse recall remain mandatory.
+      QUERY_GRAPH_ROUTE_ENABLED: ${QUERY_GRAPH_ROUTE_ENABLED:-false}
       # Read the same feedback table as the gateway so online down-ranking sees
       # ratings submitted against cited chunks.
       FEEDBACK_DRIVER: postgres
@@ -442,6 +445,7 @@ services:
     environment:
       LLAMAINDEX_APP_ENV: prod
       LLAMAINDEX_QDRANT_URL: http://qdrant:6333
+      LLAMAINDEX_STRICT_RETRIEVAL: ${LLAMAINDEX_STRICT_RETRIEVAL:-true}
       LLAMAINDEX_SPARSE_ENABLED: ${LLAMAINDEX_SPARSE_ENABLED:-true}
       LLAMAINDEX_EMBEDDING_API_KEY: ${LLAMAINDEX_EMBEDDING_API_KEY:-}
       LLAMAINDEX_EMBEDDING_API_BASE: ${LLAMAINDEX_EMBEDDING_API_BASE:-https://api.openai.com/v1}
@@ -461,7 +465,8 @@ services:
       # Re-index only changed chunks (stable content-hash ids); switch embedding
       # models -> full rebuild.
       LLAMAINDEX_INCREMENTAL_INDEX_ENABLED: ${LLAMAINDEX_INCREMENTAL_INDEX_ENABLED:-true}
-      # Graph extraction LLM (empty -> co-occurrence word graph).
+      # Graph extraction LLM. Enabling the graph route without this backend
+      # fails searches closed instead of building a local word graph.
       LLAMAINDEX_LLM_BASE_URL: ${LLAMAINDEX_LLM_BASE_URL:-}
       LLAMAINDEX_LLM_API_KEY: ${LLAMAINDEX_LLM_API_KEY:-}
       LLAMAINDEX_LLM_MODEL: ${LLAMAINDEX_LLM_MODEL:-gpt-4o-mini}
@@ -573,6 +578,7 @@ services:
       SUMMARY_LLM_MODEL: ${SUMMARY_LLM_MODEL:-deepseek-chat}
       SUMMARY_BUDGET_CHARS: ${SUMMARY_BUDGET_CHARS:-1200}
       MEMORY_DRIVER: ${MEMORY_DRIVER:-qdrant}
+      MEMORY_STRICT: "true"
       MEMORY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
       MEMORY_QDRANT_URL: ${MEMORY_QDRANT_URL:-http://qdrant:6333}
       MEMORY_QDRANT_COLLECTION: ${MEMORY_QDRANT_COLLECTION:-nexusflow_memories}
@@ -647,6 +653,7 @@ services:
       AGENT_HUB_PORT: "8004"
       MEMORY_APP_ENV: prod
       MEMORY_DRIVER: ${MEMORY_DRIVER:-qdrant}
+      MEMORY_STRICT: "true"
       MEMORY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
       MEMORY_QDRANT_URL: ${MEMORY_QDRANT_URL:-http://qdrant:6333}
       MEMORY_QDRANT_COLLECTION: ${MEMORY_QDRANT_COLLECTION:-nexusflow_memories}

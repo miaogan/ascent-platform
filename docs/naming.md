@@ -102,3 +102,20 @@ The check rejects non-ASCII or whitespace in tracked paths, unsafe path characte
 case-insensitive path collisions, uppercase directory segments outside the two
 documented product roots, and nonconforming filenames under documentation, asset,
 and audio trees. The root repository CI runs the same check.
+
+## Unsupported runtime names
+
+The following names describe removed operating modes and must not be reused for a
+supported entry point:
+
+- `docker-compose.standalone.unsupported.yml`
+- `docker-compose.dev.unsupported.yml`
+- `docker-compose.prod.unsupported.yml`
+- `rag_legacy_unsupported.py`
+- `rag_api_unsupported.py`
+
+They live under `code_learning/legacy/` or `code_learning/backend/tests/legacy/` as
+historical references only. `code_learning/docker-compose.yml`,
+`docker-compose.fusion.yml`, and `docker-compose.ha.yml` are the supported deployment
+entry points. `VECTOR_MODE=nexusflow` is a compatibility marker, not a selector;
+production startup rejects pgvector, SQLite, FAISS, and Milvus values.

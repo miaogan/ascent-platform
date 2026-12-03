@@ -5,6 +5,7 @@ Without an LLM key — or whenever the call fails — it degrades to a co-occurr
 word graph built from the same chunks, so the ``graph`` recall route keeps
 contributing candidates to RRF instead of failing.
 """
+
 from __future__ import annotations
 
 import json
@@ -23,18 +24,74 @@ from app.retrieval.fusion import Chunk
 
 logger = logging.getLogger(__name__)
 
+
+class GraphUnavailable(RuntimeError):
+    pass
+
+
 _WORD = re.compile(r"[a-z][a-z0-9_+\-]{1,}")
 _CJK = re.compile(r"[\u4e00-\u9fff]+")
 
 _EN_STOP = {
-    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
-    "have", "has", "had", "not", "but", "you", "your", "our", "its", "their",
-    "will", "can", "may", "into", "than", "then", "when", "where", "which",
-    "how", "what", "why", "who", "all", "any", "use", "used", "using", "via",
+    "the",
+    "and",
+    "for",
+    "with",
+    "that",
+    "this",
+    "from",
+    "are",
+    "was",
+    "were",
+    "have",
+    "has",
+    "had",
+    "not",
+    "but",
+    "you",
+    "your",
+    "our",
+    "its",
+    "their",
+    "will",
+    "can",
+    "may",
+    "into",
+    "than",
+    "then",
+    "when",
+    "where",
+    "which",
+    "how",
+    "what",
+    "why",
+    "who",
+    "all",
+    "any",
+    "use",
+    "used",
+    "using",
+    "via",
 }
 _CN_STOP = {
-    "的是", "一个", "这个", "那个", "我们", "你们", "他们", "以及", "或者",
-    "如果", "因为", "所以", "可以", "进行", "通过", "没有", "不是", "就是",
+    "的是",
+    "一个",
+    "这个",
+    "那个",
+    "我们",
+    "你们",
+    "他们",
+    "以及",
+    "或者",
+    "如果",
+    "因为",
+    "所以",
+    "可以",
+    "进行",
+    "通过",
+    "没有",
+    "不是",
+    "就是",
 }
 
 _LLM_PROMPT = (
@@ -71,9 +128,7 @@ class DocumentGraph:
         row[source] = row.get(source, 0.0) + weight
 
     def entities(self, limit: int = 50) -> list[dict[str, object]]:
-        nodes = sorted(
-            self.nodes.values(), key=lambda n: (-len(n.chunk_ids), n.term)
-        )
+        nodes = sorted(self.nodes.values(), key=lambda n: (-len(n.chunk_ids), n.term))
         return [
             {
                 "term": n.term,
@@ -85,10 +140,7 @@ class DocumentGraph:
 
     def relations(self, limit: int = 100) -> list[dict[str, object]]:
         edges = sorted(self.edges.items(), key=lambda kv: (-kv[1], kv[0]))
-        return [
-            {"source": a, "target": b, "weight": round(w, 2)}
-            for (a, b), w in edges[:limit]
-        ]
+        return [{"source": a, "target": b, "weight": round(w, 2)} for (a, b), w in edges[:limit]]
 
 
 def extract_terms(text: str) -> list[str]:
@@ -119,9 +171,7 @@ def _chunk_key(doc: Chunk) -> str:
     return doc.chunk_id or str(abs(hash(doc.content)))
 
 
-def build_cooccurrence_graph(
-    docs: list[Chunk], max_terms_per_chunk: int = 32
-) -> DocumentGraph:
+def build_cooccurrence_graph(docs: list[Chunk], max_terms_per_chunk: int = 32) -> DocumentGraph:
     """Fallback graph: terms are nodes, terms sharing a chunk get an edge."""
     graph = DocumentGraph(mode="cooccurrence")
     for doc in docs:
@@ -147,9 +197,7 @@ def build_cooccurrence_graph(
 def _parse_json_object(raw: str) -> dict | None:
     text = raw.strip()
     if text.startswith("```"):
-        text = "\n".join(
-            line for line in text.splitlines() if not line.strip().startswith("```")
-        )
+        text = "\n".join(line for line in text.splitlines() if not line.strip().startswith("```"))
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         return None
@@ -164,7 +212,7 @@ def build_llm_graph(docs: list[Chunk]) -> DocumentGraph | None:
     """Extracts entities/relations with an OpenAI-compatible LLM.
 
     Returns ``None`` when no LLM is configured or the call/output is unusable,
-    which makes the caller fall back to the co-occurrence graph.
+    which the caller turns into a capability error in strict mode.
     """
     if not (settings.llm_base_url and settings.llm_api_key) or not docs:
         return None
@@ -187,10 +235,8 @@ def build_llm_graph(docs: list[Chunk]) -> DocumentGraph | None:
         )
         resp.raise_for_status()
         content = resp.json()["choices"][0]["message"]["content"]
-    except Exception as exc:  # noqa: BLE001 - any failure degrades the graph
-        logger.warning(
-            "LLM graph extraction failed, falling back to co-occurrence: %s", exc
-        )
+    except Exception as exc:  # noqa: BLE001 - caller reports or degrades
+        logger.warning("LLM graph extraction failed: %s", exc)
         return None
 
     data = _parse_json_object(str(content))
@@ -238,7 +284,16 @@ def build_llm_graph(docs: list[Chunk]) -> DocumentGraph | None:
 
 
 def build_graph(docs: list[Chunk]) -> DocumentGraph:
-    return build_llm_graph(docs) or build_cooccurrence_graph(docs)
+    graph = build_llm_graph(docs)
+    if graph is not None:
+        return graph
+    if settings.strict_retrieval:
+        if not (settings.llm_base_url.strip() and settings.llm_api_key.strip()):
+            raise GraphUnavailable(
+                "graph extraction requires LLAMAINDEX_LLM_BASE_URL and LLAMAINDEX_LLM_API_KEY"
+            )
+        raise GraphUnavailable("graph extraction model is unavailable")
+    return build_cooccurrence_graph(docs)
 
 
 def query_graph(graph: DocumentGraph, query: str, top_k: int) -> list[Chunk]:
@@ -355,11 +410,7 @@ def clear_graph_cache(collection: str | None = None) -> None:
             _graph_cache.clear()
         else:
             prefix = collection + "|"
-            for key in [
-                key
-                for key in _graph_cache
-                if key == collection or key.startswith(prefix)
-            ]:
+            for key in [key for key in _graph_cache if key == collection or key.startswith(prefix)]:
                 _graph_cache.pop(key, None)
 
     store = _graph_store()

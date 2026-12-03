@@ -26,6 +26,7 @@ services:
       # 融合部署只认 NexusFlow 统一身份：强制 JWT，杜绝本地账号 / 会话回退。
       AUTH_MODE: jwt
       NEXUSFLOW_ENABLED: "true"
+      VECTOR_MODE: nexusflow
       # NexusFlow signs RS256 tokens; this service receives only public keys.
       JWT_ALG: RS256
       JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
@@ -59,11 +60,6 @@ services:
       - nexusflow
 
   # 融合部署不启动本地中间件；不带本 overlay 的单机部署仍按 base 定义启动。
-  postgres:
-    profiles: ["standalone"]
-  redis:
-    profiles: ["standalone"]
-
 networks:
   nexusflow:
     external: true

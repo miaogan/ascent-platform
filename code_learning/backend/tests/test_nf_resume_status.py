@@ -88,7 +88,7 @@ def test_polling_fallback_maps_backend_states(
     assert body["synced"] is True
 
 
-def test_polling_failure_degrades_to_processing(
+def test_polling_failure_fails_closed(
     client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from app.core.config import get_settings
@@ -107,8 +107,8 @@ def test_polling_failure_degrades_to_processing(
 
     response = client.get(f"/api/resumes/{RESUME_ID}/index-status")
 
-    assert response.status_code == 200
+    assert response.status_code == 503
     body = response.json()
-    assert body["status"] == "processing"
-    assert body["status_source"] == "poll"
+    assert body["error"]["code"] == "CAPABILITY_UNAVAILABLE"
+    body = {"error": body["error"]["message"]}
     assert "暂时不可用" in body["error"]

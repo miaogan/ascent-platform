@@ -19,6 +19,7 @@ OpenAI 兼容 `/embeddings` 端点（LM Studio 本地模型或云端 embedding �
 管线代码零改动。
 """
 
+# UNSUPPORTED compatibility implementation. Fused Ascent uses NexusFlow embeddings.
 from __future__ import annotations
 
 import logging

@@ -15,8 +15,8 @@ import pytest
 
 from app.core.config import get_settings
 from app.core.errors import (
+    CAPABILITY_UNAVAILABLE,
     FORBIDDEN,
-    NEXUSFLOW_UNAVAILABLE,
     VALIDATION_ERROR,
     AppError,
 )
@@ -119,6 +119,60 @@ def test_capability_calls_uses_personal_endpoint(
     assert seen["path"] == "/v1/capability-calls/me"
     assert seen["query"] == "days=7&limit=50"
     assert calls == [{"capability": "llm"}]
+
+
+def test_memory_contract_uses_gateway_endpoints(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[str, str, dict[str, object] | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content or b"{}")
+        seen.append((request.method, request.url.path, body))
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "m1",
+                        "content": "只能周末学习",
+                        "kind": "preference",
+                    }
+                ],
+            )
+        if request.method == "DELETE":
+            return httpx.Response(200, json={"deleted": True})
+        return httpx.Response(
+            200,
+            json={
+                "created": 1,
+                "merged": 0,
+                "memories": [{"id": "m2", "content": "更想留在杭州"}],
+            },
+        )
+
+    _install_transport(monkeypatch, handler)
+
+    rows = asyncio.run(nexusflow.list_memories("jwt", limit=10))
+    extracted = asyncio.run(
+        nexusflow.extract_memories(
+            "jwt", [{"role": "user", "content": "我更想留在杭州"}]
+        )
+    )
+    deleted = asyncio.run(nexusflow.delete_memory("jwt", "m2"))
+
+    assert rows[0]["id"] == "m1"
+    assert extracted["created"] == 1
+    assert deleted is True
+    assert seen == [
+        ("GET", "/v1/memories", {}),
+        (
+            "POST",
+            "/v1/memories/extract",
+            {"messages": [{"role": "user", "content": "我更想留在杭州"}]},
+        ),
+        ("DELETE", "/v1/memories/m2", {}),
+    ]
 
 
 def test_search_accepts_internal_chunks_schema(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -234,7 +288,7 @@ def test_error_mapping_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_transport(monkeypatch, handler)
     with pytest.raises(AppError) as exc_info:
         asyncio.run(nexusflow.search("jwt", "q"))
-    assert exc_info.value.code == NEXUSFLOW_UNAVAILABLE
+    assert exc_info.value.code == CAPABILITY_UNAVAILABLE
     assert exc_info.value.status == 503
     # 检索按契约重试 2 次（共 3 次请求）后返回 503。
     assert attempts["count"] == 3
@@ -498,7 +552,7 @@ def test_disabled_switch_never_calls_upstream(monkeypatch: pytest.MonkeyPatch) -
     _install_transport(monkeypatch, handler)
     with pytest.raises(AppError) as exc_info:
         asyncio.run(nexusflow.search("jwt", "q"))
-    assert exc_info.value.code == NEXUSFLOW_UNAVAILABLE
+    assert exc_info.value.code == CAPABILITY_UNAVAILABLE
     assert called["value"] is False
 
 

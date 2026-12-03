@@ -80,13 +80,21 @@ func main() {
 		query.WithTracer(tracer),
 	)
 	if cfg.LlamaIndexURL != "" {
-		// Production path: vector/bm25/graph all read the real Qdrant index that
-		// the processing worker fills through the LlamaIndex service.
-		for _, route := range []string{"vector", "bm25", "graph"} {
+		routes := []string{"vector", "bm25"}
+		if cfg.QueryGraphRouteEnabled {
+			routes = append(routes, "graph")
+		}
+		// Production path: these routes read the real Qdrant index that the
+		// processing worker fills through the LlamaIndex service.
+		for _, route := range routes {
 			engine.Register(query.NewLlamaIndexRetriever(route, cfg.LlamaIndexURL, 10*time.Second))
 		}
 		logger.Info("retrieval routes backed by llamaindex", "url", cfg.LlamaIndexURL)
 	} else {
+		if cfg.IsProd() {
+			logger.Error("LLAMAINDEX_URL is required in production")
+			os.Exit(1)
+		}
 		// Standalone demo fallback: in-memory seed corpus without LlamaIndex.
 		docStore := engine.Store()
 		docStore.Add("seed", demoCorpus())

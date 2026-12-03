@@ -27,7 +27,9 @@ async def search(request: SearchRequest) -> SearchResponse:
     succeeded = 0
     for route, result in zip(routes, results):
         if isinstance(result, Exception):
-            # Fail-open: one broken route must not take the query down.
+            if settings.strict_retrieval:
+                raise RecallUnavailable(f"{route.type} recall is unavailable: {result}") from result
+            # Standalone compatibility mode only.
             logger.warning("recall route %s failed: %s", route.type, result)
             continue
         succeeded += 1
@@ -48,13 +50,17 @@ async def search(request: SearchRequest) -> SearchResponse:
     fused = rrf_fuse(lists, settings.rrf_k)
 
     rerank_applied = False
+    if request.rerank_model and not settings.rerank_url and settings.strict_retrieval:
+        raise RecallUnavailable("rerank is unavailable: LLAMAINDEX_RERANK_URL is not configured")
     if request.rerank_model and settings.rerank_url and fused:
         try:
             fused = await run_in_threadpool(
                 rerank, request.query, fused, request.rerank_model, request.final_top_n
             )
             rerank_applied = True
-        except Exception as exc:  # degrade to RRF (fail-open)
+        except Exception as exc:
+            if settings.strict_retrieval:
+                raise RecallUnavailable(f"rerank is unavailable: {exc}") from exc
             logger.warning("rerank failed, falling back to RRF: %s", exc)
 
     fused = fused[: max(1, request.final_top_n)]
@@ -69,7 +75,9 @@ async def search(request: SearchRequest) -> SearchResponse:
                 settings.parent_expand_max_chunks,
                 settings.parent_expand_max_chars,
             )
-        except Exception as exc:  # best-effort: keep the original chunks
+        except Exception as exc:
+            if settings.strict_retrieval:
+                raise RecallUnavailable(f"parent-context expansion is unavailable: {exc}") from exc
             logger.warning("parent context expansion failed: %s", exc)
 
     return SearchResponse(
