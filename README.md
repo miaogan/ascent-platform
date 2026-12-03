@@ -17,8 +17,9 @@ digital-human application:
   execution, metering, and observability.
 - `alt-cunningham/` is the digital-human application. It owns realtime avatar,
   capture, ASR/TTS, lip-sync, singing, persona-domain state, and media transport.
-  Its portable AI, retrieval, memory, and workflow capabilities are targeted for
-  NexusFlow through the [integration design](docs/alt-cunningham-nexusflow-integration.md).
+  Its text generation, embeddings, knowledge retrieval and long-term memory use
+  NexusFlow in fused mode through the
+  [integration contract](docs/alt-cunningham-nexusflow-integration.md).
 
 The internal directory names are intentionally unchanged so existing build paths,
 Compose files, tests, and project documentation remain valid.
@@ -28,10 +29,9 @@ fall back to a standalone `code_learning` stack, local pgvector/FAISS/Milvus ind
 local model, or local long-term-memory store. See
 [Capability boundary](docs/capability-boundary.md) for the complete failure contract.
 
-The imported `alt-cunningham/` snapshot is currently an integration baseline, not a
-second supported fused runtime. Its pre-integration local adapters remain until
-ERIS-8 completes. It never supplies a production fallback for a failed NexusFlow
-capability.
+The imported `alt-cunningham/` snapshot includes the fused NexusFlow adapter.
+Legacy local adapters remain only for explicit development mode; they never
+supply a fallback for a failed NexusFlow capability when fusion is enabled.
 
 There is no nested `ascent-platform` checkout. Run the documented commands from this
 repository root; the separately maintained `code_learning` and `NexusFlow` GitHub

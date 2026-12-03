@@ -34,6 +34,11 @@ On the release snapshot:
 - Fused learner AI, RAG, embedding, and long-term-memory paths fail closed with
   `CAPABILITY_UNAVAILABLE`; tests assert that local vector/model/memory fallbacks are
   not invoked.
+- Alt Cunningham's central NexusFlow client covers successful chat/SSE, 401, 403,
+  429, 5xx, connection failure, invalid JSON, broken streams, scope propagation,
+  health, and no-local-memory-fallback behavior.
+- NexusFlow memory scope tests isolate persona and team reads before ranking and
+  reject JWT account switching while allowing bounded API-key delegation.
 - LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
   lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
   return co-occurrence, scroll-BM25, or RRF-only success.
@@ -68,8 +73,32 @@ The final local stack verified:
 8. Learner frontend and `/admin/engine/` management entry.
 9. Local RAG index mutation rejected with `CAPABILITY_UNAVAILABLE`.
 10. Long-term memory extracted, listed, and deleted through NexusFlow only.
+11. Alt Cunningham chat, SSE, embedding/knowledge retrieval and memory calls use the
+    same authenticated NexusFlow gateway; platform outages return `503` and never
+    invoke the local heuristic/model/vector stores.
 
 The temporary knowledge base and uploaded test file were removed after verification.
+
+### ERIS-8 Alt Cunningham acceptance
+
+The local HA stack was rebuilt for the final gateway and memory-agent code and
+verified with a real administrator JWT:
+
+- `/health` and authenticated `/v1/models` probe both passed.
+- Embeddings returned 1,024-dimensional vectors through `POST /v1/embeddings`.
+- OpenAI-compatible chat and SSE both returned content through the NexusFlow
+  gateway.
+- Scoped memory extraction, list, semantic recall and deletion succeeded; the
+  synthetic marker was removed after the check.
+- Knowledge search returned a successful result.
+- `/v1/capability-calls/me` returned the expected chat, LLM and search records.
+
+Public-snapshot note: a bare `alt-cunningham/ldt-mvp` full test run in this clone
+reports `1744 passed, 29 skipped, 32 failed, 8 errors`. The failures/errors are
+asset-dependent tests that expect ignored local `configs/default.yaml` and
+persona/media fixtures omitted from the public tree. The focused ERIS-8 suite,
+the local-media suite, NexusFlow Go tests, Agent Hub tests and frontend build do
+not depend on those private fixtures and pass.
 
 ## HA evidence
 
@@ -102,6 +131,14 @@ go vet ./...
 cd ../web
 npm ci
 npm test
+npm run build
+
+cd ../../alt-cunningham/ldt-mvp
+python -m pytest tests/test_nexusflow.py -q
+python -m pytest tests -q
+
+cd ../ldt-mvp-desktop
+npm ci
 npm run build
 ```
 
