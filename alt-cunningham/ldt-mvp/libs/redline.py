@@ -133,7 +133,8 @@ class RedlineFilter:
 
 # ================================================================ LLM 分类路（预留）
 def llm_classify(text: str,
-                 classify_fn: Callable[[str], str] | None = None) -> RedlineHit:
+                 classify_fn: Callable[[str], str] | None = None,
+                 *, fail_closed: bool = False) -> RedlineHit:
     """LLM 语义分类路（批 4 接云端 API 后启用；当前 no-op 恒放行）。
 
     ``classify_fn``：注入的云端分类函数，返回 ""（放行）或类别名。
@@ -143,7 +144,12 @@ def llm_classify(text: str,
         return ALLOW
     try:
         cat = str(classify_fn(text) or "").strip().lower()
-    except Exception:                                      # noqa: BLE001
+    except Exception as exc:                               # noqa: BLE001
+        if fail_closed:
+            from libs.nexusflow import CapabilityUnavailable, NexusFlowError
+            if isinstance(exc, NexusFlowError):
+                raise
+            raise CapabilityUnavailable("内容分类能力当前不可用，请稍后重试")
         return ALLOW                                       # 分类器故障不误杀
     if cat in _CATEGORY_MESSAGE:
         return RedlineHit(blocked=True, category=cat,

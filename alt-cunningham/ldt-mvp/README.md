@@ -5,9 +5,11 @@ realtime capture, dialogue orchestration, ASR, TTS, avatar/lip-sync, singing,
 persona-domain state, memory-facing product behavior, and the local API used by
 `ldt-mvp-desktop`.
 
-This is an ERIS-9 integration baseline. It still contains the pre-integration model
-and memory adapters; their presence does not make them supported fused-runtime
-fallbacks. The required NexusFlow behavior is defined in
+This backend includes the ERIS-8 fused NexusFlow adapter. The legacy model and
+memory adapters remain for explicit development mode and are never fused-runtime
+fallbacks. `libs/nexusflow.py` owns authentication, trace, retry, SSE,
+Embedding, knowledge retrieval and long-term-memory calls. The operating contract
+is defined in
 [Alt Cunningham and NexusFlow integration](../../docs/alt-cunningham-nexusflow-integration.md).
 
 ## Start
@@ -18,6 +20,8 @@ Create an ignored local configuration from the public template:
 Copy-Item configs/default.example.yaml configs/default.yaml
 python -m pip install -r requirements.txt
 python -m services.supervisor --config configs/default.yaml --dry-run
+# If nexusflow.enabled is true, verify reachability + authentication first:
+python scripts/check_nexusflow.py --config configs/default.yaml
 python -m services.api.main --config configs/default.yaml --port 8766
 ```
 

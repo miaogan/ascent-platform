@@ -107,7 +107,15 @@ def main() -> int:
 
     bc = backend_config_from_dialogue(cfg.dialogue)
     eps = [replace(e, max_tokens=args.max_tokens) for e in bc.llm_endpoints()]
-    if eps:
+    nexus_reviewer_chat = None
+    if cfg.nexusflow.enabled:
+        from libs.nexusflow import NexusFlowClient
+        nexus_chat = NexusFlowClient(cfg.nexusflow).chat_backend()
+        chain = BackendChain(
+            "code", [nexus_chat], logger=logging.getLogger("propose")
+        )
+        nexus_reviewer_chat = nexus_chat
+    elif eps:
         chain = BackendChain("code", [e.build() for e in eps],
                              logger=logging.getLogger("propose"))
     else:
@@ -194,8 +202,11 @@ def main() -> int:
         from libs.intent_review import load_reviewer, review_proposal
         # 预审要单独放宽超时：对话档的 10s 是「首包」上限，而预审是**非流式**
         # 一次拿完整 JSON，整段生成时间都要算在超时里（实测 10s 必超）。
-        reviewer_chat = (replace(eps[0], timeout=90.0).build()
-                         if eps else None)
+        reviewer_chat = (
+            nexus_reviewer_chat
+            if cfg.nexusflow.enabled
+            else (replace(eps[0], timeout=90.0).build() if eps else None)
+        )
         rv = review_proposal(prop, reviewer_chat, policy=policy,
                             reviewer_persona=load_reviewer())
         prop.review = rv.to_dict()

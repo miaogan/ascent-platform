@@ -137,11 +137,17 @@ def review_proposal(prop: Any, chat: Any, *, policy: Any = None,
             {"role": "user", "content": _build_user_prompt(prop, policy)},
         ]))
     except Exception as e:                                 # noqa: BLE001
+        from libs.nexusflow import NexusFlowError
+        if isinstance(e, NexusFlowError):
+            raise
         return ReviewVerdict("needs_human",
                              (f"审核通道调用失败：{e}",), (), "error")
 
     data = _extract_json(raw)
     if data is None:
+        if getattr(chat, "name", "") == "nexusflow-chat":
+            from libs.nexusflow import CapabilityUnavailable
+            raise CapabilityUnavailable("NexusFlow 预审响应格式非法")
         return ReviewVerdict("needs_human",
                              ("审核器输出无法解析为 JSON——交人工终审",),
                              (raw[:200],), label)
