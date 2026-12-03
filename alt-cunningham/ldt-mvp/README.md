@@ -11,6 +11,8 @@ fallbacks. `libs/nexusflow.py` owns authentication, trace, retry, SSE,
 Embedding, knowledge retrieval and long-term-memory calls. The operating contract
 is defined in
 [Alt Cunningham and NexusFlow integration](../../docs/alt-cunningham-nexusflow-integration.md).
+The evidence-backed, human-approved evolution workflow is documented in
+[Versioned persona evolution](../docs/persona-evolution.md).
 
 ## Start
 
@@ -38,6 +40,7 @@ Focused checks are preferable while changing a single subsystem:
 
 ```powershell
 python -m pytest tests/test_backends.py tests/test_memory.py tests/test_persona.py -q
+python -m pytest tests/test_persona_evolution.py tests/test_nexusflow.py -q
 python -m pytest tests/test_lipsync.py tests/test_api_drive.py -q
 ```
 

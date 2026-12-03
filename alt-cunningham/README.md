@@ -123,6 +123,7 @@ python scripts/check-naming.py
 ## Documentation
 
 - [Import provenance and exclusions](docs/import-provenance.md)
+- [Versioned persona evolution](docs/persona-evolution.md)
 - [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)

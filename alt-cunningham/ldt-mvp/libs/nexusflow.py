@@ -302,6 +302,79 @@ class NexusFlowClient:
         assert last_error is not None
         raise last_error
 
+    def upload_text(
+        self,
+        filename: str,
+        text: str,
+        *,
+        kb_id: str | None = None,
+        metadata: dict[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Upload UTF-8 text as a Markdown file through the tenant KB boundary."""
+        trace = self._trace()
+        boundary = "----nexusflow-" + uuid.uuid4().hex
+        parts: list[bytes] = []
+
+        def add_field(name: str, value: str) -> None:
+            parts.append(
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n".encode()
+            )
+
+        if str(kb_id or "").strip():
+            add_field("kb_id", str(kb_id).strip())
+        for key, value in (metadata or {}).items():
+            add_field(str(key), str(value))
+        safe_name = str(filename or "persona-material.md").replace("\\", "_").replace("/", "_")
+        if not safe_name.lower().endswith((".md", ".txt")):
+            safe_name += ".md"
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
+                "Content-Type: text/markdown; charset=utf-8\r\n\r\n"
+            ).encode()
+        )
+        parts.append(str(text or "").encode())
+        parts.append(f"\r\n--{boundary}--\r\n".encode("ascii"))
+        body = b"".join(parts)
+        headers = self._headers(trace)
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        request = urllib.request.Request(
+            self.base_url + "/v1/files",
+            data=body,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=float(timeout or self.config.timeout_s),
+                context=self._ssl_context(),
+            ) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            raw = exc.read()
+            raise _error_from_http(exc.code, raw, trace) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise CapabilityUnavailable(
+                f"{UNAVAILABLE_MESSAGE} (NexusFlow upload failed)", trace_id=trace
+            ) from exc
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise CapabilityUnavailable(
+                "NexusFlow returned an invalid upload response", trace_id=trace
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise CapabilityUnavailable(
+                "NexusFlow returned an invalid upload response", trace_id=trace
+            )
+        self._last_failure = ""
+        return parsed
+
     # ------------------------------------------------------------ LLM
     def complete(self, messages: list[dict[str, str]], **kw: Any) -> str:
         payload: dict[str, Any] = {
@@ -453,16 +526,27 @@ class NexusFlowClient:
 
     # ------------------------------------------------------------ knowledge
     def knowledge_search(
-        self, query: str, *, top_k: int = 5, kb_id: str | None = None
+        self,
+        query: str,
+        *,
+        top_k: int = 5,
+        kb_id: str | None = None,
+        filters: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
+        payload: dict[str, Any] = {
+            "query": query,
+            "kb_id": str(kb_id or self.config.knowledge_base_id),
+            "final_top_n": max(1, int(top_k)),
+        }
+        if filters:
+            payload["filters"] = {
+                str(key): str(value) for key, value in filters.items()
+                if str(value or "").strip()
+            }
         data = self._json(
             "POST",
             "/v1/search",
-            payload={
-                "query": query,
-                "kb_id": str(kb_id or self.config.knowledge_base_id),
-                "final_top_n": max(1, int(top_k)),
-            },
+            payload=payload,
         )
         if not isinstance(data, dict):
             raise CapabilityUnavailable("NexusFlow 返回了非法知识检索响应")
@@ -470,6 +554,16 @@ class NexusFlowClient:
         if not isinstance(chunks, list):
             raise CapabilityUnavailable("NexusFlow 返回了非法知识检索响应")
         return [dict(item) for item in chunks if isinstance(item, dict)]
+
+    def task_status(self, task_id: str, *, kb_id: str | None = None) -> dict[str, Any]:
+        data = self._json(
+            "GET",
+            "/v1/tasks/" + urllib.parse.quote(str(task_id), safe=""),
+            params={"kb_id": str(kb_id or self.config.knowledge_base_id)},
+        )
+        if not isinstance(data, dict):
+            raise CapabilityUnavailable("NexusFlow returned an invalid task response")
+        return data
 
     def capability_calls_me(self, *, limit: int = 20) -> list[dict[str, Any]]:
         data = self._json(

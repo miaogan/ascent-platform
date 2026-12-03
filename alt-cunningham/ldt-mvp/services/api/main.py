@@ -1274,6 +1274,60 @@ class AscendApplyRequest(BaseModel):
     team_id: str | None = None                    # 团队地基：里程碑/事实挂团队（缺省=_default）
 
 
+class EvolutionMaterialRequest(BaseModel):
+    """Ingest one persona source document through the tenant NexusFlow KB."""
+    title: str
+    text: str
+    persona_id: str
+    team_id: str | None = None
+    categories: list[str] = []
+    kb_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    wait_seconds: float = 0.0
+
+
+class EvolutionExtractRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 8
+    wait_seconds: float = 0.0
+
+
+class EvolutionDraftRequest(BaseModel):
+    persona_id: str
+    evidence_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    instruction: str = ""
+
+
+class EvolutionPublishRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    note: str = ""
+
+
+class EvolutionReflectionRequest(BaseModel):
+    persona_id: str
+    signal: str
+    instruction: str = ""
+    version_id: str | None = None
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 6
+
+
+class EvolutionRollbackRequest(EvolutionPublishRequest):
+    pass
+
+
 # ---------------------------------------------------------------- 生命周期
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -3287,6 +3341,7 @@ from services.api.routers import voice_model as _r_voice_model  # noqa: E402
 from services.api.routers import voice_ref as _r_voice_ref  # noqa: E402
 from services.api.routers import wizard as _r_wizard  # noqa: E402
 from services.api.routers import proposal as _r_proposal  # noqa: E402
+from services.api.routers import evolution as _r_evolution  # noqa: E402
 
 app.include_router(_r_ascend.router)
 app.include_router(_r_chat.router)
@@ -3311,6 +3366,7 @@ app.include_router(_r_voice_model.router)
 app.include_router(_r_voice_ref.router)
 app.include_router(_r_wizard.router)
 app.include_router(_r_proposal.router)
+app.include_router(_r_evolution.router)
 
 
 if __name__ == "__main__":

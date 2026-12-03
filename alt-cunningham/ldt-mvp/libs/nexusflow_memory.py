@@ -72,7 +72,13 @@ class NexusFlowMemoryStore:
     ) -> None:
         audit = getattr(self.local, "_audit", None)
         if callable(audit):
-            audit(action, table, row_id, reason, actor, ts)
+            local_row_id: int | None
+            try:
+                local_row_id = int(row_id) if row_id is not None else None
+            except (TypeError, ValueError):
+                local_row_id = None
+                reason = f"{reason}:remote_id={row_id}"
+            audit(action, table, local_row_id, reason, actor, ts)
 
     def audit_event(self, action: str, reason: str, actor: str, ts: int | None = None) -> None:
         self._audit(action, None, None, reason, actor, int(ts or time.time() * 1000))
@@ -430,14 +436,29 @@ class NexusFlowMemoryStore:
         }
 
     def restore_all(self, data: dict[str, Any]) -> dict[str, int]:
-        # NexusFlow owns remote memory restore/retention. Local replay only
-        # restores relationship values and never creates a second text store.
+        # NexusFlow owns remote text/vector memory restore and retention. The
+        # local database only replays persona-scoped relationship state, without
+        # truncating its legacy text tables or creating a competing text store.
         relational = data.get("relational")
-        if relational and hasattr(self.local, "restore_all"):
-            self.local.restore_all({
-                "episodic": [], "semantic": [], "relational": relational,
-            })
-        return {"episodic": 0, "semantic": 0, "relational": int(bool(relational))}
+        restored = 0
+        if isinstance(relational, dict):
+            if "intimacy" in relational:
+                relational = {"_default": relational}       # legacy flat snapshot
+            for persona_id, state in relational.items():
+                if not isinstance(state, dict):
+                    continue
+                self.local.set_relational(
+                    intimacy=float(state.get("intimacy") or 0.1),
+                    trust=float(state.get("trust") or 0.5),
+                    open_questions=list(state.get("open_questions") or []),
+                    persona_id=str(persona_id),
+                )
+                narrative = str(state.get("self_narrative") or "")
+                if narrative:
+                    self.local.set_self_narrative(
+                        narrative, persona_id=str(persona_id))
+                restored += 1
+        return {"episodic": 0, "semantic": 0, "relational": restored}
 
     def archive_today_to_yesterday(self, now: int | None = None) -> dict[str, int]:
         return {"episodic": 0, "semantic": 0, "provider_managed": 1}

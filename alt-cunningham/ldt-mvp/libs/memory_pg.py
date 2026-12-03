@@ -857,11 +857,15 @@ class MemoryStorePG:
     def _audit(self, action: str, table: str | None, row_id: int | None,
                reason: str, actor: str, ts: int) -> None:
         with self._lock, self._cur() as cur:
-            cur.execute(
-                "INSERT INTO memory_audit (ts, action, table_name, row_id, reason, actor)"
-                " VALUES (%s, %s, %s, %s, %s, %s)",
-                (ts, action, table, row_id, reason, actor))
-            self._conn.commit()
+            try:
+                cur.execute(
+                    "INSERT INTO memory_audit (ts, action, table_name, row_id, reason, actor)"
+                    " VALUES (%s, %s, %s, %s, %s, %s)",
+                    (ts, action, table, row_id, reason, actor))
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
 
     def _last_audit_ts(self, action: str, reason: str) -> int | None:
         with self._lock, self._cur() as cur:
