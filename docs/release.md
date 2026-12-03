@@ -22,8 +22,8 @@ Verify the combined lineage from a fresh clone:
 git rev-list --parents -n 1 3a66f2b
 git merge-base --is-ancestor source/code-learning-epic-blend main
 git merge-base --is-ancestor source/nexusflow-epic-blend main
-git log --oneline -- source/code-learning-epic-blend
-git log --oneline -- source/nexusflow-epic-blend
+git log --oneline source/code-learning-epic-blend --
+git log --oneline source/nexusflow-epic-blend --
 git ls-tree -r --name-only source/code-learning-epic-blend | Select-String '^code_learning/'
 git ls-tree -r --name-only source/nexusflow-epic-blend | Select-String '^NexusFlow/'
 ```
