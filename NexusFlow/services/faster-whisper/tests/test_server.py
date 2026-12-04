@@ -134,7 +134,7 @@ def test_bearer_key_is_required_when_configured() -> None:
 def test_inference_that_exceeds_request_budget_fails_explicitly() -> None:
     app = Application(
         Config(model_dir=Path("/model"), request_timeout_seconds=0.001),
-        FakeEngine(delay=0.01),
+        FakeEngine(delay=0.05),
     )
     body, content_type = multipart({})
     with pytest.raises(APIError) as caught:

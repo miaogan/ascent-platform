@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any
 
 
-def request_json(url: str, payload: dict[str, Any], token: str, timeout: float) -> bytes:
+def request_json(
+    url: str, payload: dict[str, Any], token: str, timeout: float
+) -> tuple[bytes, dict[str, str]]:
     request = urllib.request.Request(
         url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -28,7 +30,7 @@ def request_json(url: str, payload: dict[str, Any], token: str, timeout: float) 
         request.add_header("Authorization", "Bearer " + token)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
+            return response.read(), dict(response.headers.items())
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"{url} returned HTTP {exc.code}: {detail}") from exc
@@ -139,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asr-model", default="large-v3-turbo")
     parser.add_argument("--tts-token", default="")
     parser.add_argument("--asr-token", default="")
+    parser.add_argument("--expect-tts-device")
+    parser.add_argument("--expect-asr-device")
     parser.add_argument("--expect", action="append", default=[])
     parser.add_argument("--write-wav", type=Path)
     parser.add_argument("--timeout", type=float, default=180)
@@ -146,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
 
     tts_endpoint = args.tts_url.rstrip("/") + "/audio/speech"
     asr_endpoint = args.asr_url.rstrip("/") + "/audio/transcriptions"
-    audio = request_json(
+    audio, tts_headers = request_json(
         tts_endpoint,
         {
             "model": args.tts_model,
@@ -160,6 +164,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not audio:
         raise RuntimeError("TTS returned empty audio")
+    tts_device = next(
+        (value for key, value in tts_headers.items() if key.lower() == "x-speech-device"), ""
+    ).strip()
+    if args.expect_tts_device and tts_device != args.expect_tts_device:
+        raise RuntimeError(
+            f"TTS device is {tts_device!r}; expected {args.expect_tts_device!r}"
+        )
     metrics = wav_metrics(audio)
     if not metrics["non_silent"]:
         raise RuntimeError("TTS returned silent WAV audio")
@@ -178,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
     transcript = str(result.get("text") or "").strip()
     if not transcript:
         raise RuntimeError("ASR returned an empty transcript")
+    asr_device = str(result.get("device") or "").strip()
+    if args.expect_asr_device and asr_device != args.expect_asr_device:
+        raise RuntimeError(
+            f"ASR device is {asr_device!r}; expected {args.expect_asr_device!r}"
+        )
     expected = args.expect or ["天气", "语音"]
     normalized = normalize(transcript)
     missing = [word for word in expected if normalize(word) not in normalized]
@@ -187,10 +203,11 @@ def main(argv: list[str] | None = None) -> int:
         "wav_size_bytes": len(audio),
         "wav_sha256": hashlib.sha256(audio).hexdigest(),
         **metrics,
+        "tts_device": tts_device,
         "asr_text": transcript,
         "asr_language": result.get("language"),
         "asr_model": result.get("model"),
-        "asr_device": result.get("device"),
+        "asr_device": asr_device,
         "asr_compute_type": result.get("compute_type"),
         "asr_processing_ms": result.get("processing_ms"),
         "asr_queue_ms": result.get("queue_ms"),

@@ -121,6 +121,12 @@ class KokoroSynth:
                 self.device = "cpu"
         else:
             self.device = device
+            if self.device == "cuda":
+                import torch
+                if not torch.cuda.is_available():
+                    raise RuntimeError(
+                        "--device cuda was requested but PyTorch sees no CUDA device"
+                    )
         self._pipes: dict[str, Any] = {}
         self._voices: dict[str, str] | None = None      # name → 本地 .pt 路径
         self._repo_dir: str = ""
@@ -397,7 +403,11 @@ def main(argv: list[str] | None = None) -> int:
         log.error("非回环地址 %s 需要显式 --allow-network；也请勿暴露公网端口", a.host)
         return 2
 
-    Handler.synth = KokoroSynth(a.repo, a.device)
+    try:
+        Handler.synth = KokoroSynth(a.repo, a.device)
+    except Exception as e:                                     # noqa: BLE001
+        log.error("TTS runtime preflight failed: %s", e)
+        return 3
     Handler.default_voice = a.voice
     try:
         groups = Handler.synth.voice_groups()
@@ -412,7 +422,8 @@ def main(argv: list[str] | None = None) -> int:
             Handler.synth.warm(a.voice)
             log.info("预热完成")
         except Exception as e:                                 # noqa: BLE001
-            log.warning("预热失败（不影响启动，首句会慢）: %s", e)
+            log.error("TTS warmup failed: %s", e)
+            return 4
 
     srv = KokoroHTTPServer((a.host, a.port), Handler)
     log.info("Kokoro TTS 服务 → http://%s:%d（%d Hz，%d 个音色 %s）",

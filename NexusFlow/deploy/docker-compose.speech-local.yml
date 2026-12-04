@@ -37,7 +37,7 @@ services:
       timeout: 5s
       retries: 8
       start_period: 90s
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9900/readyz', timeout=3)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9900/readyz', timeout=3)"]
 
   kokoro-tts:
     profiles: ["speech-local"]
@@ -63,7 +63,7 @@ services:
       timeout: 5s
       retries: 8
       start_period: 120s
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9881/health', timeout=3)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9881/health', timeout=3)"]
 
   speech-service:
     environment:
