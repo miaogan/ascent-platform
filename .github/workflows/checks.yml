@@ -17,9 +17,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install pytest
       - name: Check public tree
         run: python scripts/check-public.py
       - name: Check canonical documentation links
         run: python scripts/check-docs.py
       - name: Check repository path naming
         run: python scripts/check-naming.py
+      - name: Check managed asset passports
+        run: python scripts/check-assets.py
+      - name: Test asset gate negative cases
+        run: python -m pytest tests/test_asset_gate.py -q

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import AppLayout from './layouts/AppLayout'
+import { isLocalProfile } from './runtimeProfile'
 import type { ComponentType } from 'react'
 
 // 路由级代码分割：每个页面独立 chunk，首次只加载当前页。
@@ -13,6 +14,7 @@ const MemoryPage = lazy(() => import('./pages/MemoryPage'))
 const AscendPage = lazy(() => import('./pages/AscendPage'))
 const PersonaWizardPage = lazy(() => import('./pages/PersonaWizardPage'))
 const DemoPage = lazy(() => import('./pages/DemoPage'))
+const QuickCasePage = lazy(() => import('./pages/QuickCasePage'))
 const IpProjectPage = lazy(() => import('./pages/IpProjectPage'))
 const SandboxPage = lazy(() => import('./pages/SandboxPage'))
 const AutonomyPage = lazy(() => import('./pages/AutonomyPage'))
@@ -35,6 +37,23 @@ function withSuspense(C: ComponentType) {
       <C />
     </Suspense>
   )
+}
+
+function LocalOnlyDemo() {
+  if (!isLocalProfile()) {
+    return (
+      <div className="page-body">
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>仅本地验证</h2>
+          <p>
+            旧演示入口可能读取未公开的第三方角色、肖像、声音或本地模型，因此公开构建默认禁用。
+          </p>
+          <a href="/demo">返回公开绿色素材样例</a>
+        </div>
+      </div>
+    )
+  }
+  return withSuspense(DemoPage)
 }
 
 // 未匹配路由：给一个明确提示，而不是黑屏（SPA fallback 会让所有 404 回 index.html，
@@ -77,7 +96,8 @@ export const router = createBrowserRouter([
       // 明天档：人格提案的可见与裁决（worktree 隔离、合入可回滚）
       { path: 'proposals', element: withSuspense(ProposalPage) },
       // 演示台：五幕导览，按顺序验真实链路（拍片用，不替代各页面）
-      { path: 'demo', element: withSuspense(DemoPage) },
+      { path: 'demo', element: withSuspense(QuickCasePage) },
+      { path: 'demo/live', element: <LocalOnlyDemo /> },
       // IP 工厂：一台 IP → 多角色 → 六段草稿 → 校验 → 灌库（guest 一律 403）
       { path: 'ip', element: withSuspense(IpProjectPage) },
       // 明天沙箱 / 急停：提案→预审→终审；拉闸=人格只读降级（admin）

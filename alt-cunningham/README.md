@@ -11,6 +11,12 @@ chains. The target behavior for the NexusFlow migration is defined in
 [Alt Cunningham and NexusFlow integration](../docs/alt-cunningham-nexusflow-integration.md).
 Do not treat the current fallback behavior as the supported fused Ascent runtime.
 
+The public demonstration entrypoint is now `/demo`: an original persona rendered
+with a procedural SVG avatar, deterministic local dialogue, browser speech
+synthesis, and mouth/expression animation. It does not load the imported character
+models or require the backend. See the
+[public quick-case runbook](../docs/public-digital-human-quick-case.md).
+
 ## Product boundary
 
 The digital-human application owns:
@@ -53,6 +59,11 @@ The public tree intentionally excludes third-party character models, person
 portraits, voice references, persona records, recordings, screenshots, generated
 media, and model weights. These assets are not licensed for redistribution by this
 repository.
+
+The machine-readable allowlist, rights matrix, hashes, and evidence locations are in
+[the managed asset passports](../assets/asset-passports.json). Unknown or incomplete
+licenses fail CI. The local-only source inventory and takedown procedure are indexed
+from [the asset-control guide](../assets/README.md).
 
 For local validation, place authorized assets only in ignored runtime directories
 such as:
@@ -99,6 +110,18 @@ before starting a model or media service. The imported baseline may use its
 existing local development adapters until ERIS-8 replaces them through the
 NexusFlow client.
 
+For the public demo only:
+
+```powershell
+cd alt-cunningham/ldt-mvp-desktop
+npm ci
+npm run dev
+```
+
+Open the printed URL followed by `/demo`. Restricted Live2D/VRM/voice comparison
+paths require an explicit `VITE_LDT_PROFILE=local` build after authorized media has
+been placed in ignored local directories.
+
 ## Tests
 
 ```powershell
@@ -116,6 +139,7 @@ The root repository checks are:
 python scripts/check-public.py
 python scripts/check-docs.py
 python scripts/check-naming.py
+python scripts/check-assets.py
 ```
 
 ## Documentation

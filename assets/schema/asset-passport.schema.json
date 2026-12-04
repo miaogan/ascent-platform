@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/miaogan/ascent-platform/assets/schema/asset-passport.schema.json",
+  "title": "Ascent managed asset passport",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy_version", "assets"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    }
+  },
+  "$defs": {
+    "permission": {
+      "enum": ["allowed", "not_allowed", "not_applicable", "requires_review"]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "revision"],
+      "properties": {
+        "type": {
+          "enum": ["upstream", "self_authored", "ai_assisted", "procedural", "runtime_capability"]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commercial", "public_redistribution", "modification", "ai_synthesis"],
+      "properties": {
+        "commercial": { "$ref": "#/$defs/permission" },
+        "public_redistribution": { "$ref": "#/$defs/permission" },
+        "modification": { "$ref": "#/$defs/permission" },
+        "ai_synthesis": { "$ref": "#/$defs/permission" }
+      }
+    },
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["portrait", "voice"],
+      "properties": {
+        "portrait": {
+          "enum": ["not_applicable", "documented", "required_missing"]
+        },
+        "voice": {
+          "enum": ["not_applicable", "documented", "required_missing"]
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "description"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "tier",
+        "kind",
+        "title",
+        "source",
+        "creator",
+        "license",
+        "rights",
+        "territory",
+        "term",
+        "attribution_required",
+        "attribution_text",
+        "consent",
+        "evidence",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tier": {
+          "enum": ["green", "yellow", "red"]
+        },
+        "kind": {
+          "enum": ["avatar", "persona", "texture", "font", "voice", "audio", "video", "scene", "icon", "sound", "model", "runtime", "document"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "creator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rights": {
+          "$ref": "#/$defs/rights"
+        },
+        "territory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "term": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attribution_required": {
+          "type": "boolean"
+        },
+        "attribution_text": {
+          "type": "string"
+        },
+        "consent": {
+          "$ref": "#/$defs/consent"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "public_entrypoints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

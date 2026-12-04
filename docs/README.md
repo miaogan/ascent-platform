@@ -9,6 +9,8 @@ around the questions needed to run, review, and release Ascent:
 | Runtime and failure boundary | [Capability boundary](capability-boundary.md) |
 | Digital-human NexusFlow integration | [Alt Cunningham integration](alt-cunningham-nexusflow-integration.md) |
 | Digital-human import and exclusions | [Import provenance](../alt-cunningham/docs/import-provenance.md) |
+| Public digital-human quick case | [Green-asset demo](public-digital-human-quick-case.md) |
+| Managed asset passports | [Asset control](../assets/README.md) |
 | Single-node and HA operation | [Deployment](deployment.md) |
 | Multi-replica verification | [HA verification](ha.md) |
 | Local performance evidence | [Capacity](capacity.md) |

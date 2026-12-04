@@ -28,7 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: '首页', icon: '◆',
     items: [
       { path: '/', label: '首页', name: '首页', icon: '◆', desc: '应用中心', color: '#fff' },
-      { path: '/demo', label: '演示', name: '演示台', icon: '▶', desc: '五幕导览 · 按顺序验真实链路', color: '#a3e635' },
+      { path: '/demo', label: '公开样例', name: '数字人快速案例', icon: '▲', desc: '原创人格 · 程序化形象 · 浏览器合成语音', color: '#a3e635' },
       { path: '/autonomy', label: '自主', name: '自主心跳', icon: '☾', desc: '后台人格 · 定时自省 · 主动开口', color: '#68d8d6' },
       { path: '/status', label: '状态', name: '系统状态', icon: '◉', desc: '体检报告 · 子系统健康', color: '#4ade80', adminOnly: true },
     ],

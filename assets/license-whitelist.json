@@ -1,0 +1,16 @@
+{
+  "policy_version": "2026-12-04",
+  "description": "Only these licenses are accepted for green public assets unless a recorded exception grants a narrower use.",
+  "licenses": {
+    "Apache-2.0": "Permissive software license with notice and change-marking obligations.",
+    "BSD-2-Clause": "Permissive software license.",
+    "BSD-3-Clause": "Permissive software license with non-endorsement clause.",
+    "CC-BY-4.0": "Public content reuse with attribution.",
+    "CC0-1.0": "Public-domain dedication with no attribution requirement.",
+    "ISC": "Permissive software license.",
+    "LicenseRef-Ascent-First-Party": "Project-owned original material covered by the root MIT license and recorded authorship.",
+    "MIT": "Permissive software license with copyright and permission notice.",
+    "OFL-1.1": "Open font license; reserved font names and notices still apply.",
+    "Unlicense": "Public-domain dedication."
+  }
+}

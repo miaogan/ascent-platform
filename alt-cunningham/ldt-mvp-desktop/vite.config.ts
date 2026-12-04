@@ -8,13 +8,9 @@ const webPort = Number(process.env.LDT_WEB_PORT || 5173)
 export default defineConfig({
   plugins: [react()],
   build: {
-    // 不自动清空 dist。
-    // 原因：public/ 下有 62 个 Live2D 资源文件，vite 的 emptyOutDir 会一次性 rm
-    // 整个 dist/models，在很多受管环境（删除保护阈值 50 个文件）里直接报
-    // SAFE_DELETE_BULK_CONFIRM_REQUIRED，构建整个失败——表现是"build 跑完了但
-    // dist 里没有 index.html"。同 hash 名的产物会被覆盖，残留的旧 hash 文件
-    // 只是多占点空间，不影响加载。
-    emptyOutDir: false,
+    // Public builds must not retain restricted media copied by an earlier build.
+    // A clean output directory is part of the asset boundary.
+    emptyOutDir: true,
     // 三方库拆成独立 chunk：react/react-dom/react-router 很少变，浏览器能跨版本
     // 长期缓存；页面代码单独走路由级分割（见 router.tsx 的 React.lazy）。
     rollupOptions: {

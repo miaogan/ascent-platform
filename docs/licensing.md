@@ -42,6 +42,20 @@ images or a hosted service, generate an SBOM and a transitive third-party notice
 from the exact image contents. Verify model and dataset licenses separately from the
 software license.
 
+## Managed creative and media assets
+
+Tracked creative/media files and bundled browser runtimes are enumerated in
+[asset-passports.json](../assets/asset-passports.json). The automated gate checks
+source, license, permission matrix, consent, attribution, evidence hashes, and the
+asset's own SHA-256. Only green assets may be tracked in the public tree; unknown or
+incomplete terms fail closed.
+
+See [the asset-control guide](../assets/README.md), the
+[public quick case](public-digital-human-quick-case.md), the generated
+[asset register](../assets/asset-register.md), generated
+[attribution list](../assets/attribution.md), and the
+[takedown/replacement procedure](../assets/takedown-and-replacement.md).
+
 ## Excluded private material
 
 The public snapshot does not include user résumés, uploaded customer documents,

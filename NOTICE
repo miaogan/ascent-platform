@@ -41,3 +41,12 @@ generated media, and model weights. Those files remain local, non-public,
 non-deliverable, and non-commercial unless a separate written authorization states
 otherwise. Presence of source references or default filenames does not grant a
 license to any excluded asset or third-party character.
+
+The public /demo quick case uses an original procedural SVG avatar and original
+persona data, browser SpeechSynthesis over original text, and a procedurally
+generated completion tone. It does not distribute a voice model, recording, or
+third-party character media.
+
+Runtime notices and the complete attribution list are generated from
+assets/asset-passports.json into assets/attribution.md. The Live2D Cubism Core is
+not distributed by this repository.

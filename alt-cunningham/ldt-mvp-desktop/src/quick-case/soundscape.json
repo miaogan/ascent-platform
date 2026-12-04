@@ -1,0 +1,12 @@
+{
+  "id": "archive-lamp-chime",
+  "title": "档案灯提示音",
+  "generation_method": "Web Audio oscillator with an exponential gain envelope",
+  "license": "LicenseRef-Ascent-First-Party",
+  "commercial_use": "allowed",
+  "public_redistribution": "allowed",
+  "modification": "allowed",
+  "sampled_audio": false,
+  "external_assets": [],
+  "notes": "A short original tone marks a completed reply. It contains no recorded sound or third-party sample."
+}
