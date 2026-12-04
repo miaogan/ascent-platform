@@ -22,10 +22,8 @@ class Settings(BaseSettings):
 
     qdrant_url: str = "http://127.0.0.1:6333"
     collection_prefix: str = "nexusflow"
-    # Fused Ascent must fail closed when a configured retrieval dependency is
-    # unavailable. Legacy local/rule-based fallbacks are unsupported.
-    strict_retrieval: bool = True
-    # Qdrant sparse recall. Required while strict retrieval is enabled.
+    # Qdrant sparse recall. The fused runtime always requires this route;
+    # this setting may disable it only to make health/search fail closed.
     sparse_enabled: bool = True
     # Re-indexing reuses points whose stable chunk id (content hash) is
     # unchanged, skipping their embedding call. Switch models -> full rebuild.

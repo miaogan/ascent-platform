@@ -123,11 +123,12 @@ backend at the shared NexusFlow network. NexusFlow runs the memory agent with
 `MEMORY_STRICT=true`, so long-term memory uses its configured LLM, embedding endpoint,
 PostgreSQL, and Qdrant without lexical or pgvector fallback.
 
-LlamaIndex runs with `LLAMAINDEX_STRICT_RETRIEVAL=true`: a missing sparse companion,
-failed embedding/rerank call, or failed graph model returns `503` instead of an
-application-side BM25/co-occurrence/RRF-only result. The optional graph route stays
-unregistered unless `QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM
-backend are configured together.
+LlamaIndex enforces strict retrieval as a code-level invariant. There is no runtime
+environment flag that can restore application-side BM25, co-occurrence graph, or
+RRF-only behavior. A missing sparse companion, failed embedding/rerank call, or failed
+graph model returns `503`. The optional graph route stays unregistered unless
+`QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM backend are configured
+together.
 
 ## Single-node versus multi-replica
 

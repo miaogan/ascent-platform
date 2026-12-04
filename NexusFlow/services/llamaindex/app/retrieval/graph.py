@@ -1,9 +1,9 @@
 """LightRAG-style graph recall.
 
 Entity/relation extraction prefers the configured LLM (``LLAMAINDEX_LLM_*``).
-Without an LLM key — or whenever the call fails — it degrades to a co-occurrence
-word graph built from the same chunks, so the ``graph`` recall route keeps
-contributing candidates to RRF instead of failing.
+Without an LLM key, or whenever the call fails, graph extraction fails closed.
+The co-occurrence builder below is isolated compatibility code and is not used
+by the supported runtime.
 """
 
 from __future__ import annotations
@@ -212,7 +212,7 @@ def build_llm_graph(docs: list[Chunk]) -> DocumentGraph | None:
     """Extracts entities/relations with an OpenAI-compatible LLM.
 
     Returns ``None`` when no LLM is configured or the call/output is unusable,
-    which the caller turns into a capability error in strict mode.
+    which the caller turns into a capability error.
     """
     if not (settings.llm_base_url and settings.llm_api_key) or not docs:
         return None
@@ -235,7 +235,7 @@ def build_llm_graph(docs: list[Chunk]) -> DocumentGraph | None:
         )
         resp.raise_for_status()
         content = resp.json()["choices"][0]["message"]["content"]
-    except Exception as exc:  # noqa: BLE001 - caller reports or degrades
+    except Exception as exc:  # noqa: BLE001 - caller converts this to 503
         logger.warning("LLM graph extraction failed: %s", exc)
         return None
 
@@ -287,13 +287,11 @@ def build_graph(docs: list[Chunk]) -> DocumentGraph:
     graph = build_llm_graph(docs)
     if graph is not None:
         return graph
-    if settings.strict_retrieval:
-        if not (settings.llm_base_url.strip() and settings.llm_api_key.strip()):
-            raise GraphUnavailable(
-                "graph extraction requires LLAMAINDEX_LLM_BASE_URL and LLAMAINDEX_LLM_API_KEY"
-            )
-        raise GraphUnavailable("graph extraction model is unavailable")
-    return build_cooccurrence_graph(docs)
+    if not (settings.llm_base_url.strip() and settings.llm_api_key.strip()):
+        raise GraphUnavailable(
+            "graph extraction requires LLAMAINDEX_LLM_BASE_URL and LLAMAINDEX_LLM_API_KEY"
+        )
+    raise GraphUnavailable("graph extraction model is unavailable")
 
 
 def query_graph(graph: DocumentGraph, query: str, top_k: int) -> list[Chunk]:

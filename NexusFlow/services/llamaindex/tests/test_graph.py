@@ -48,10 +48,9 @@ def test_query_expands_one_hop_neighbours() -> None:
     assert "b" in ids  # reached through the shared "beta" neighbour
 
 
-def test_graph_falls_back_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_graph_fails_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "")
     monkeypatch.setattr(graph.settings, "llm_api_key", "")
-    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
     with pytest.raises(graph.GraphUnavailable):
         build_graph(_docs())
 
@@ -84,7 +83,6 @@ def test_llm_extraction_builds_entity_graph(monkeypatch: pytest.MonkeyPatch) -> 
 def test_llm_failure_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "http://llm/v1")
     monkeypatch.setattr(graph.settings, "llm_api_key", "sk-test")
-    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("llm down")
@@ -94,19 +92,19 @@ def test_llm_failure_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
         build_graph(_docs())
 
 
-def test_standalone_compatibility_can_use_cooccurrence(
+def test_environment_cannot_enable_cooccurrence_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "")
     monkeypatch.setattr(graph.settings, "llm_api_key", "")
-    monkeypatch.setattr(graph.settings, "strict_retrieval", False)
-    assert build_graph(_docs()).mode == "cooccurrence"
+    monkeypatch.setenv("LLAMAINDEX_STRICT_RETRIEVAL", "false")
+    with pytest.raises(graph.GraphUnavailable):
+        build_graph(_docs())
 
 
 def test_graph_extract_endpoint_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph.settings, "llm_base_url", "")
     monkeypatch.setattr(graph.settings, "llm_api_key", "")
-    monkeypatch.setattr(graph.settings, "strict_retrieval", True)
 
     from fastapi.testclient import TestClient
 
