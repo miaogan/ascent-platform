@@ -20,6 +20,15 @@ The upstream repository explicitly describes Kokoro as an open-weight model with
 Apache-licensed weights:
 <https://github.com/hexgrad/kokoro#readme>.
 
+The repository carries the complete canonical Apache License 2.0 text from
+<https://www.apache.org/licenses/LICENSE-2.0.txt> at
+`third-party-licenses/Apache-2.0.txt`. `.gitattributes` enforces LF for the
+license file. The passport records the checked-out LF digest,
+`c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4`; the earlier
+CRLF rendering had digest
+`1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6`. Both contain
+the same license text and differ only in line endings.
+
 ## Model
 
 - Repository: <https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh>

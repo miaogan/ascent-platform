@@ -464,7 +464,7 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
           "description": "Separate code, model, and voice license verification"
         }
       ],
@@ -502,12 +502,12 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
           "description": "Kokoro code, model, voice, and checksum provenance"
         },
         {
           "path": "third-party-licenses/Apache-2.0.txt",
-          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
           "description": "Apache License 2.0 text"
         }
       ],
@@ -545,7 +545,7 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
           "description": "Voice package source, license, and identity-claim record"
         }
       ],
