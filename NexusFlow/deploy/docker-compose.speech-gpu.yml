@@ -1,0 +1,42 @@
+# GPU overlay for the real local speech services. Use after the local overlay:
+#   docker compose -f docker-compose.yml \
+#     -f docker-compose.speech-local.yml \
+#     -f docker-compose.speech-gpu.yml \
+#     --profile speech-local up -d --build faster-whisper kokoro-tts
+#
+# This overlay is deliberately fail-closed: ASR requests CUDA and Kokoro warms a
+# CUDA pipeline before becoming healthy. A host GPU or a Compose `gpus:` entry
+# alone is not treated as inference evidence.
+services:
+  faster-whisper:
+    build:
+      args:
+        BASE_IMAGE: ${WHISPER_GPU_BASE_IMAGE:-pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime}
+        PIP_INDEX_URL: ${PYPI_INDEX_URL:-https://pypi.org/simple}
+        INSTALL_CUDA12_RUNTIME: ${WHISPER_INSTALL_CUDA12_RUNTIME:-0}
+    environment:
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: ${WHISPER_GPU_COMPUTE_TYPE:-int8_float16}
+      CUDA_MODULE_LOADING: LAZY
+    gpus: all
+
+  kokoro-tts:
+    build:
+      args:
+        BASE_IMAGE: ${KOKORO_GPU_BASE_IMAGE:-pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime}
+        INSTALL_TORCH: "0"
+        PIP_INDEX_URL: ${PYPI_INDEX_URL:-https://pypi.org/simple}
+    command:
+      - --host
+      - 0.0.0.0
+      - --allow-network
+      - --port
+      - "9881"
+      - --device
+      - cuda
+      - --warm
+    environment:
+      XDG_CACHE_HOME: /tmp/.cache
+      TORCH_HOME: /tmp/torch
+      CUDA_CACHE_PATH: /tmp/cuda-cache
+    gpus: all

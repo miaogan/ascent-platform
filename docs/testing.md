@@ -17,6 +17,27 @@ On the release snapshot:
 - Compose: both the single-node fusion and local HA configurations rendered
   successfully.
 
+### ERIS-18 local speech closure
+
+The ERIS-18 branch adds a separate faster-whisper model service and independently
+routable ASR/TTS endpoints. On the recorded Windows/RTX 4070 Laptop local run:
+
+- Python ASR service protocol/negative-path tests: 14 passed; Ruff passed.
+- Affected NexusFlow Go packages passed, including independent provider routing,
+  one-capability-unavailable behavior, and the native `tts -> asr` DAG test.
+- The direct HTTP test synthesized a non-silent 5.0-second Chinese WAV with Kokoro
+  and transcribed it back with faster-whisper `large-v3-turbo`.
+- The real NexusFlow DAG test passed through `TTSNode -> speech-service -> Kokoro`,
+  returned a new `asset_id`, then passed that ID through
+  `ASRNode -> speech-service -> faster-whisper`. The workflow exchanged no base64
+  audio. GPU device, model digest, WAV hash, and timings are recorded on ERIS-18.
+- The base and local-speech Compose overlay both passed
+  `docker compose config --quiet`.
+
+CI runs the protocol and Go routing tests without model weights. Real inference is
+an explicit `SPEECH_REAL_E2E=1` run, not a hidden CI skip. See
+[Local faster-whisper ASR](../NexusFlow/docs/local-faster-whisper-asr.md).
+
 ## Security and reliability scenarios
 
 - RS256 signing and verification, unknown `kid`, key rotation, public-only JWKS, and
@@ -34,6 +55,10 @@ On the release snapshot:
 - Fused learner AI, RAG, embedding, and long-term-memory paths fail closed with
   `CAPABILITY_UNAVAILABLE`; tests assert that local vector/model/memory fallbacks are
   not invoked.
+- Offline speech tests cover tenant-scoped `asset_id` storage, audio header validation,
+  OpenAI-compatible ASR/TTS adapters, priority admission bounds, capability billing
+  records, native DAG nodes, and a full ASR-to-TTS asset round trip. Model responses
+  are faked; real provider latency and capacity still require target-environment tests.
 - LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
   lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
   return co-occurrence, scroll-BM25, or RRF-only success.
@@ -98,6 +123,7 @@ python -m ruff check app tests
 cd ../../NexusFlow/backend
 go test ./...
 go vet ./...
+go test ./internal/asset ./internal/speech ./internal/workflow ./internal/gateway ./internal/capability
 
 cd ../web
 npm ci

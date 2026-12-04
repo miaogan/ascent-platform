@@ -303,6 +303,14 @@ def _fake_repo(tmp_path):
     return snap
 
 
+def test_explicit_cuda_fails_when_runtime_is_unavailable(serve_kokoro_mod, monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="PyTorch sees no CUDA device"):
+        serve_kokoro_mod.KokoroSynth(device="cuda")
+
+
 class TestVoiceRef:
     """音色名必须被换成本地 .pt 路径再交给 kokoro。
 

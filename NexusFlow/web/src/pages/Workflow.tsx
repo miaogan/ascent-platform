@@ -52,6 +52,8 @@ const PALETTE: PaletteItem[] = [
   { stage: "index", type: "index", label: "LlamaIndex 加工", caption: "声明式 · 异步流水线", description: "声明式阶段：切块与索引由后台任务完成。" },
   { stage: "sandbox", type: "sandbox", label: "代码沙箱", caption: "真实执行 · OpenSandbox", description: "真实执行 config.code，返回 stdout / output_json。" },
   { stage: "query", type: "query", label: "检索查询", caption: "真实检索 · 多路召回", description: "真实调用检索服务，config 支持 query / kb_id / top_k。" },
+  { stage: "speech", type: "asr", label: "语音转写", caption: "离线 ASR · asset_id", description: "config: asset_id / asset_id_from、language、prompt、priority。" },
+  { stage: "speech", type: "tts", label: "语音合成", caption: "离线 TTS · 输出 asset_id", description: "config: text / text_from、voice、format、speed、priority。" },
   { stage: "control", type: "condition", label: "条件分支", caption: "按变量选择 then/else", description: "config: field、equals/contains/in、then、else。" },
   { stage: "control", type: "loop", label: "批量循环", caption: "并发执行子 DAG", description: "config: items、max_concurrency、sub_dag。" },
   { stage: "human", type: "human_approval", label: "人工审批", caption: "挂起等待审批", description: "运行到该节点会挂起，可在审批中心批准后恢复。" },
@@ -69,6 +71,8 @@ const NODE_META: Record<string, { label: string; caption: string; stage: Stage }
   index: { label: "LlamaIndex 加工", caption: "声明式 · 异步流水线", stage: "index" },
   sandbox: { label: "代码沙箱", caption: "真实执行 · OpenSandbox", stage: "sandbox" },
   query: { label: "检索查询", caption: "真实检索 · 多路召回", stage: "query" },
+  asr: { label: "语音转写", caption: "离线 ASR · asset_id", stage: "speech" },
+  tts: { label: "语音合成", caption: "离线 TTS · 输出 asset_id", stage: "speech" },
   condition: { label: "条件分支", caption: "按变量选择 then/else", stage: "control" },
   loop: { label: "批量循环", caption: "并发执行子 DAG", stage: "control" },
   human_approval: { label: "人工审批", caption: "挂起等待审批", stage: "human" },
@@ -86,6 +90,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   chat: "对话",
   pipeline: "流水线",
   custom: "自定义",
+  speech: "语音",
 };
 
 function pipelineNode(id: string, type: string, x: number, y: number): PipelineNode {

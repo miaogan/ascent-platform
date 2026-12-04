@@ -1,0 +1,75 @@
+# Local real-model speech overlay. Use with:
+#   docker compose -f docker-compose.yml -f docker-compose.speech-local.yml \
+#     --profile speech-local up -d --build
+#
+# Model bytes are mounted read-only. They are never copied into the image or
+# repository. The Kokoro image defaults to CPU torch; use a CUDA torch base or
+# the documented host process when GPU execution is required.
+services:
+  faster-whisper:
+    profiles: ["speech-local"]
+    build:
+      context: ../services/faster-whisper
+    environment:
+      WHISPER_HOST: "0.0.0.0"
+      WHISPER_PORT: "9900"
+      WHISPER_MODEL_DIR: "/models/large-v3-turbo"
+      WHISPER_MODEL_NAME: "large-v3-turbo"
+      WHISPER_MODEL_SHA256: ${WHISPER_MODEL_SHA256:-e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-auto}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-auto}
+      WHISPER_MAX_CONCURRENCY: ${WHISPER_MAX_CONCURRENCY:-1}
+      WHISPER_MAX_PENDING: ${WHISPER_MAX_PENDING:-4}
+      WHISPER_QUEUE_TIMEOUT_SECONDS: ${WHISPER_QUEUE_TIMEOUT_SECONDS:-10}
+      WHISPER_REQUEST_TIMEOUT_SECONDS: ${WHISPER_REQUEST_TIMEOUT_SECONDS:-120}
+      WHISPER_API_KEY: ${WHISPER_API_KEY:-}
+    volumes:
+      - ${SPEECH_ASR_MODEL_HOST_DIR:?set SPEECH_ASR_MODEL_HOST_DIR to the local large-v3-turbo directory}:/models/large-v3-turbo:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    shm_size: "1gb"
+    mem_limit: 4g
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9900/readyz', timeout=3)"]
+
+  kokoro-tts:
+    profiles: ["speech-local"]
+    build:
+      context: ../../alt-cunningham/ldt-mvp
+      dockerfile: Dockerfile.kokoro
+      args:
+        TORCH_INDEX_URL: ${KOKORO_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    environment:
+      HF_HOME: /models/huggingface
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${SPEECH_KOKORO_HF_CACHE_HOST_DIR:?set SPEECH_KOKORO_HF_CACHE_HOST_DIR to the Hugging Face cache root}:/models/huggingface:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    shm_size: "1gb"
+    mem_limit: 4g
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9881/health', timeout=3)"]
+
+  speech-service:
+    environment:
+      SPEECH_ASR_BASE_URL: "http://faster-whisper:9900/v1"
+      SPEECH_ASR_API_KEY: ${WHISPER_API_KEY:-}
+      SPEECH_TTS_BASE_URL: "http://kokoro-tts:9881/v1"
+      SPEECH_TTS_API_KEY: ""
+      SPEECH_ASR_MODEL: "large-v3-turbo"
+      SPEECH_TTS_MODEL: "kokoro"

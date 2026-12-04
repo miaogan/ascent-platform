@@ -1,0 +1,35 @@
+{
+  "dag": {
+    "name": "speech-roundtrip",
+    "nodes": [
+      {
+        "id": "transcribe",
+        "type": "asr",
+        "config": {
+          "asset_id_from": "asset_id",
+          "language": "zh",
+          "priority": "normal"
+        }
+      },
+      {
+        "id": "synthesize",
+        "type": "tts",
+        "config": {
+          "text_from": "transcribe.text",
+          "voice": "alloy",
+          "format": "mp3",
+          "priority": "normal"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "transcribe",
+        "to": "synthesize"
+      }
+    ]
+  },
+  "input": {
+    "asset_id": "replace-with-uploaded-asset-id"
+  }
+}

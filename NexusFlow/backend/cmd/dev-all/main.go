@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/asset"
 	"github.com/nexusflow/nexusflow/backend/internal/config"
 	"github.com/nexusflow/nexusflow/backend/internal/connector"
 	"github.com/nexusflow/nexusflow/backend/internal/feedback"
@@ -29,6 +30,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/queue"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
 	"github.com/nexusflow/nexusflow/backend/internal/sandbox"
+	"github.com/nexusflow/nexusflow/backend/internal/speech"
 	"github.com/nexusflow/nexusflow/backend/internal/state"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
@@ -109,6 +111,12 @@ func main() {
 		logger.Error("init object store", "error", err)
 		os.Exit(1)
 	}
+	assetStore, err := asset.NewStore(cfg.AssetDriver, cfg.AssetDatabaseURL)
+	if err != nil {
+		logger.Warn("asset store unavailable, falling back to memory", "error", err)
+		assetStore = asset.NewMemoryStore()
+	}
+	defer assetStore.Close()
 
 	bus := queue.NewMemoryBus()
 	bus.SetErrorHandler(func(topic string, err error) {
@@ -268,6 +276,11 @@ func main() {
 	wfRegistry.Register(workflow.NewLLMNode(
 		cfg.WorkflowLLMBaseURL, cfg.WorkflowLLMAPIKey, cfg.WorkflowLLMModel, cfg.WorkflowLLMTimeout,
 	))
+	speechClient := speech.NewClient(
+		cfg.SpeechTarget, cfg.SpeechServiceToken, cfg.SpeechRequestTimeout+10*time.Second,
+	)
+	wfRegistry.Register(workflow.ASRNode{Client: speechClient})
+	wfRegistry.Register(workflow.TTSNode{Client: speechClient})
 	if cfg.WorkflowAgentNode {
 		wfRegistry.Register(workflow.NewAgentNode(cfg.AgentHubURL, cfg.AgentHubToken, cfg.AgentHubTimeout))
 	}
@@ -371,6 +384,8 @@ func main() {
 		gateway.WithKnowledgeBases(pb.NewKnowledgeBaseServiceClient(userConn)),
 		gateway.WithRAGAgent(cfg.RAGAgentURL, cfg.AgentHubToken),
 		gateway.WithWorkflow(cfg.WorkflowTarget, cfg.WorkflowServiceToken),
+		gateway.WithAssets(assetStore),
+		gateway.WithSpeech(speechClient),
 		gateway.WithConnectors(cfg.ConnectorTarget),
 		gateway.WithFeedbackStore(feedbackStore),
 		gateway.WithAPIKeys(apiKeyStore),

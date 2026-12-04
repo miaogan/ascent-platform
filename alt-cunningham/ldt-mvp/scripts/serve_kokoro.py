@@ -113,7 +113,20 @@ class KokoroSynth:
 
     def __init__(self, repo: str = DEFAULT_REPO, device: str = "auto") -> None:
         self.repo = repo
-        self.device = None if device in ("", "auto") else device
+        if device in ("", "auto"):
+            try:
+                import torch
+                self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            except Exception:                                      # noqa: BLE001
+                self.device = "cpu"
+        else:
+            self.device = device
+            if self.device == "cuda":
+                import torch
+                if not torch.cuda.is_available():
+                    raise RuntimeError(
+                        "--device cuda was requested but PyTorch sees no CUDA device"
+                    )
         self._pipes: dict[str, Any] = {}
         self._voices: dict[str, str] | None = None      # name → 本地 .pt 路径
         self._repo_dir: str = ""
@@ -297,6 +310,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(503, {"ok": False, "error": f"{type(e).__name__}: {e}"})
             return self._json(200, {
                 "ok": True, "engine": "kokoro", "repo": self.synth.repo,
+                "model": "kokoro", "device": self.synth.device,
                 "sample_rate": SAMPLE_RATE, "default_voice": self.default_voice,
                 "voices": sum(groups.values()), "groups": groups,
                 "english": self.synth.en_callable() is not None,
@@ -341,9 +355,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": "模型没有产出任何音频"})
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
+        self.send_header("X-Speech-Model", "kokoro")
+        self.send_header("X-Speech-Device", self.synth.device)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+
+class KokoroHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        import sys
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            log.debug("客户端提前断开：%s", client_address)
+            return
+        super().handle_error(request, client_address)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -354,6 +383,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--voice", default="zf_001", help="默认音色")
     ap.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu"),
                     help="auto=有 CUDA 就用；与 Wav2Lip 抢显存时可显式给 cpu")
+    ap.add_argument("--allow-network", action="store_true",
+                    help="允许绑定非回环地址；仅供未暴露端口的内部 Compose 网络使用")
     ap.add_argument("--warm", action="store_true", help="启动时预热一句（首句不卡）")
     ap.add_argument("--log", default="INFO")
     a = ap.parse_args(argv)
@@ -367,12 +398,16 @@ def main(argv: list[str] | None = None) -> int:
     except AttributeError:
         pass
 
-    if a.host not in ("127.0.0.1", "localhost", "::1"):
+    if a.host not in ("127.0.0.1", "localhost", "::1") and not a.allow_network:
         # 合规红线：控制面只绑回环（同 libs/config.ControlConfig 的约束）
-        log.error("只允许绑定回环地址，收到 %s", a.host)
+        log.error("非回环地址 %s 需要显式 --allow-network；也请勿暴露公网端口", a.host)
         return 2
 
-    Handler.synth = KokoroSynth(a.repo, a.device)
+    try:
+        Handler.synth = KokoroSynth(a.repo, a.device)
+    except Exception as e:                                     # noqa: BLE001
+        log.error("TTS runtime preflight failed: %s", e)
+        return 3
     Handler.default_voice = a.voice
     try:
         groups = Handler.synth.voice_groups()
@@ -387,9 +422,10 @@ def main(argv: list[str] | None = None) -> int:
             Handler.synth.warm(a.voice)
             log.info("预热完成")
         except Exception as e:                                 # noqa: BLE001
-            log.warning("预热失败（不影响启动，首句会慢）: %s", e)
+            log.error("TTS warmup failed: %s", e)
+            return 4
 
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    srv = KokoroHTTPServer((a.host, a.port), Handler)
     log.info("Kokoro TTS 服务 → http://%s:%d（%d Hz，%d 个音色 %s）",
              a.host, a.port, SAMPLE_RATE, sum(groups.values()), groups)
     try:

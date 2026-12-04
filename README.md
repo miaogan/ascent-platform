@@ -14,9 +14,9 @@ digital-human application:
   administrator-facing product experience.
 - `NexusFlow/` is the AI platform. It owns unified identity, the gateway, knowledge
   bases, document processing, retrieval and reranking, agents, workflows, sandbox
-  execution, metering, and observability.
+  execution, offline speech capabilities, metering, and observability.
 - `alt-cunningham/` is the digital-human application. It owns realtime avatar,
-  capture, ASR/TTS, lip-sync, singing, persona-domain state, and media transport.
+  capture, realtime ASR/TTS, lip-sync, singing, persona-domain state, and media transport.
   Its portable AI, retrieval, memory, and workflow capabilities are targeted for
   NexusFlow through the [integration design](docs/alt-cunningham-nexusflow-integration.md).
 
@@ -69,6 +69,11 @@ business E2E paths through one edge.
   task status.
 - Two replicas each of the gateway, learner backend/frontend, auth, user, query, and
   processing worker in the local HA overlay.
+- Offline ASR/TTS asset flow, strict unavailable errors, native workflow nodes, and
+  capability-level billing/audit records. ERIS-18 additionally verified a local
+  Kokoro WAV through the native `tts -> asr` workflow into faster-whisper
+  `large-v3-turbo` on CUDA; setup and limits are in
+  [Local speech](NexusFlow/docs/local-faster-whisper-asr.md).
 - The current test evidence is summarized in [Testing](docs/testing.md).
 
 ### Not yet production-validated
@@ -98,6 +103,7 @@ flowchart LR
   Gateway --> Query[Query Service]
   Gateway --> Workflow[Workflow Engine]
   Gateway --> Sandbox[Sandbox Execution]
+  Gateway --> Speech[Speech Service]
   Gateway --> Ingest[Ingestion Service]
   Ingest --> MQ[(RabbitMQ)]
   MQ --> Worker[Processing Worker]
@@ -109,6 +115,8 @@ flowchart LR
   Auth --> PG
   Gateway --> Redis[(Redis)]
   Worker --> Object[(Object storage)]
+  Speech --> Object
+  Speech --> Model[ASR / TTS provider]
   Human[alt-cunningham desktop] --> HumanAPI[Local digital-human API]
   HumanAPI --> Gateway
   HumanAPI --> Media[Local ASR / TTS / avatar / singing]

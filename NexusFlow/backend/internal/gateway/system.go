@@ -61,6 +61,12 @@ func buildCapabilities() gin.H {
 		sandboxItem.Driver = "opensandbox"
 		sandboxItem.Detail = strings.TrimSpace(os.Getenv("OPENSANDBOX_URL"))
 	}
+	speechTarget := strings.TrimSpace(os.Getenv("SPEECH_TARGET"))
+	speechToken := strings.TrimSpace(os.Getenv("SPEECH_SERVICE_TOKEN"))
+	speech := capabilityItem{Driver: "unconfigured", Degraded: true}
+	if speechTarget != "" && speechToken != "" {
+		speech = capabilityItem{Driver: "speech-service", Detail: speechTarget}
+	}
 	guardMode := strings.ToLower(strings.TrimSpace(os.Getenv("GUARDRAIL_MODE")))
 	if guardMode == "" {
 		guardMode = "observe"
@@ -89,6 +95,7 @@ func buildCapabilities() gin.H {
 			"state_store":  stateItem,
 			"queue":        queueItem,
 			"sandbox":      sandboxItem,
+			"speech":       speech,
 			"guardrail":    guard,
 		},
 	}
