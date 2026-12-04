@@ -364,7 +364,7 @@ class TestForceOffline:
         assert os.environ["HF_HUB_OFFLINE"] == "1"
 
     def test_patches_constant_too(self, serve_kokoro_mod):
-        import huggingface_hub.constants as C  # 缺包就 skip 掉这条
+        C = pytest.importorskip("huggingface_hub.constants")
         C.HF_HUB_OFFLINE = False                    # 先复位成"未离线"
         serve_kokoro_mod._force_offline()
         assert C.HF_HUB_OFFLINE is True
