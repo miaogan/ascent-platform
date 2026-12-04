@@ -58,11 +58,22 @@ Concurrent replicas therefore serialize migration execution without racing on
 DDL. Re-running the same image is idempotent. Editing an already-applied
 migration fails startup; add a new migration instead.
 
+Audit month partitions use a separate per-schema PostgreSQL advisory
+transaction lock. Replicas starting together, or crossing a month boundary at
+the same time, serialize the current and next partition creation instead of
+racing on `CREATE TABLE IF NOT EXISTS ... PARTITION OF`.
+
 `/healthz` is process liveness only and stays `200` while the process can serve
 HTTP. `/readyz` checks every enabled backend, PostgreSQL connectivity, and the
 required migration versions. It returns `503` with per-backend driver/readiness
 fields and bounded error codes when a dependency is unavailable. It never
 returns a DSN or credential.
+
+MCP session database failures are also explicit: they return HTTP `503` with
+`code=mcp_session_unavailable`, the failed operation and a bounded driver error
+code. They are never converted to a missing session (`404`) or an empty tenant.
+Once the shared database check fails, `/readyz` returns `503` for the enabled
+MCP session backend until connectivity recovers.
 
 Approval and audit writes retain bounded operational error handling so a
 database outage does not turn an already-authorized request into an unexplained
@@ -84,6 +95,11 @@ reconciliation and never reloaded. Keys are `(tenant_id, name)`, so identical
 agent names in different tenants cannot overwrite each other. Concurrent
 upserts and deletes settle on the final database state; the next reconciliation
 removes local ghosts.
+
+Periodic reconciliation updates the registered definition without resetting
+the runtime health streak. Health probe failures therefore continue to
+accumulate across reconciliation ticks and an unhealthy remote SubAgent is
+removed from routing at the configured threshold.
 
 The implementation intentionally uses periodic reconciliation rather than
 `LISTEN/NOTIFY`. It is simpler to operate through poolers and has a hard,
@@ -163,7 +179,8 @@ docker run --rm -d --name agent-hub-pg \
 
 cd NexusFlow/services/agent-hub
 AGENT_HUB_TEST_DATABASE_URL='postgresql://nexusflow:agent-hub-test-only@127.0.0.1:55432/agent_hub_test' \
-  python -m pytest tests/test_postgres_state.py -q
+REQUIRE_AGENT_HUB_POSTGRES_TESTS=1 \
+  python -m pytest tests/test_postgres_state.py -q -rs
 
 docker rm -f agent-hub-pg
 ```
@@ -172,5 +189,5 @@ The integration file is skipped when `AGENT_HUB_TEST_DATABASE_URL` is absent.
 That skip is not a passing PostgreSQL result. It covers concurrent/repeated
 startup, full-field CRUD and tenant isolation, restart persistence, API and SQL
 changes converging on another replica, `/v1/call`, TTL cleanup, concurrent
-upsert/delete, approval/audit/session cross-replica visibility, and unreachable
-database behavior.
+upsert/delete, concurrent audit partition creation, approval/audit/session
+cross-replica visibility, and unreachable database behavior.
