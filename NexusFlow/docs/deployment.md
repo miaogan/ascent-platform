@@ -343,8 +343,8 @@ OPENSANDBOX_TEST_IMAGE=opensandbox/code-interpreter:latest \
 | `LLM_QUOTA_DRIVER` | memory | token 计数存储：memory / redis（多副本） |
 | `LLM_BREAKER_THRESHOLD` / `LLM_BREAKER_COOLDOWN` | 3 / 30s | 熔断阈值与冷却时间 |
 
-- 自定义 SubAgent 注册表：`AGENT_HUB_REGISTRY_DRIVER=memory|postgres`；Postgres 模式需 `AGENT_HUB_REGISTRY_DATABASE_URL`，启动时幂等创建 `custom_agents` 并加载该租户的自定义 Agent。写接口仍受 `AGENT_HUB_DYNAMIC_REGISTRATION` 控制。
-- 审批与审计持久化：`AGENT_HUB_APPROVAL_DRIVER` / `AGENT_HUB_AUDIT_DRIVER=postgres` 时需 `AGENT_HUB_STATE_DATABASE_URL`，启动幂等创建 `agent_approvals` / `audit_logs`；数据库不可用时记录告警并回退内存，不影响 Hub 启动。
+- 自定义 SubAgent 注册表：`AGENT_HUB_REGISTRY_DRIVER=memory|postgres`；Postgres 模式需 `AGENT_HUB_REGISTRY_DATABASE_URL`，启动时在 advisory lock 下执行版本化迁移、加载 `custom_agents` 并开始周期对账。写接口仍受 `AGENT_HUB_DYNAMIC_REGISTRATION` 控制。
+- 审批与审计持久化：`AGENT_HUB_APPROVAL_DRIVER` / `AGENT_HUB_AUDIT_DRIVER=postgres` 时需 `AGENT_HUB_STATE_DATABASE_URL`。DSN 缺失、连接失败或迁移失败会阻止启动并使 `/readyz` 返回 503，不会回退内存。生产、连接池、初始化、备份和回滚步骤见 `docs/agent-hub-postgres.md`。
 - 工作流运行持久化：`WORKFLOW_RUN_STORE_DRIVER=postgres` 时需 `WORKFLOW_RUN_DATABASE_URL`，启动幂等创建 `workflow_executions` / `workflow_approvals`；连接失败回退 `MemoryRunStore` 并告警。
 - 生产必须设置 `WORKFLOW_SERVICE_TOKEN`（gateway / workflow / processing-worker 三侧一致），agent-hub 通过 `AGENT_HUB_WORKFLOW_SERVICE_TOKEN` 使用同一值；文件上传选择工作流时，workflow-engine 需要 `PROCESSING_TARGET`（默认 `http://processing-worker:9099`）调用解析/索引接口，processing-worker 需开启 `PROCESSING_HTTP_ADDR`。为空表示不做直连校验，仅限本机开发。
 - `/v1/call` 的 agent 分支始终可用（DAG `agent` 节点、自定义 SubAgent 依赖它）；tool 分支与 `GET /v1/tools` 需 `AGENT_HUB_TOOLS_ENABLED`。
