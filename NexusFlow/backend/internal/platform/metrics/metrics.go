@@ -69,6 +69,28 @@ var CapabilityLatency = promauto.NewHistogramVec(prometheus.HistogramOpts{
 	Buckets: prometheus.DefBuckets,
 }, []string{"capability"})
 
+// Speech queue metrics expose the isolated model-worker saturation boundary.
+var SpeechRequests = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "nexusflow_speech_requests_total",
+	Help: "Offline speech requests by operation, status and error code.",
+}, []string{"operation", "status", "error_code"})
+
+var SpeechQueueWait = promauto.NewHistogramVec(prometheus.HistogramOpts{
+	Name:    "nexusflow_speech_queue_wait_seconds",
+	Help:    "Time an offline speech request waited for model-worker capacity.",
+	Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 30, 60},
+}, []string{"operation"})
+
+var SpeechActive = promauto.NewGauge(prometheus.GaugeOpts{
+	Name: "nexusflow_speech_active_requests",
+	Help: "Offline speech requests currently using model-worker capacity.",
+})
+
+var SpeechPending = promauto.NewGauge(prometheus.GaugeOpts{
+	Name: "nexusflow_speech_pending_requests",
+	Help: "Offline speech requests waiting for model-worker capacity.",
+})
+
 func Handler() http.Handler {
 	return promhttp.Handler()
 }

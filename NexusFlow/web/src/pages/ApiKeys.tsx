@@ -17,6 +17,7 @@ const inputClass =
 const SCOPES = [
   { key: "chat:completions", label: "Chat Completions", hint: "OpenAI 兼容问答（隐含检索）" },
   { key: "search:use", label: "Search", hint: "检索与媒体读取" },
+  { key: "speech:use", label: "Speech", hint: "离线 ASR/TTS 与音频资源" },
 ];
 
 function errMsg(e: unknown): string {
@@ -41,7 +42,7 @@ export default function ApiKeys() {
 
   const [form, setForm] = useState({
     name: "",
-    scopes: ["chat:completions", "search:use"],
+    scopes: ["chat:completions", "search:use", "speech:use"],
     allowedKBIDs: [] as string[],
     rpm: 60,
     expiresDays: 0,
@@ -105,7 +106,7 @@ export default function ApiKeys() {
       setCreated({ name: res.api_key.name, key: res.key });
       setForm({
         name: "",
-        scopes: ["chat:completions", "search:use"],
+        scopes: ["chat:completions", "search:use", "speech:use"],
         allowedKBIDs: [],
         rpm: 60,
         expiresDays: 0,

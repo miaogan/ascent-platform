@@ -113,6 +113,7 @@ $adminPassword = if (Test-UnsetValue $current["SEED_ADMIN_PASSWORD"]) { "Ascent-
 $agentToken = if (Test-UnsetValue $current["AGENT_HUB_ADMIN_TOKEN"]) { New-RandomSecret 32 } else { $current["AGENT_HUB_ADMIN_TOKEN"] }
 $eventToken = if (Test-UnsetValue $current["WEBHOOK_EVENTS_TOKEN"]) { New-RandomSecret 32 } else { $current["WEBHOOK_EVENTS_TOKEN"] }
 $encryptionKey = if (Test-UnsetValue $current["WEBHOOK_ENCRYPTION_KEY"]) { New-RandomSecret 32 } else { $current["WEBHOOK_ENCRYPTION_KEY"] }
+$speechToken = if (Test-UnsetValue $current["SPEECH_SERVICE_TOKEN"]) { New-RandomSecret 32 } else { $current["SPEECH_SERVICE_TOKEN"] }
 $grafanaPassword = if (Test-UnsetValue $current["GRAFANA_ADMIN_PASSWORD"]) { New-RandomSecret 24 } else { $current["GRAFANA_ADMIN_PASSWORD"] }
 $codeSecret = if (Test-UnsetValue (Read-DotEnv $fusionEnv)["SECRET_KEY"]) { New-RandomSecret 32 } else { (Read-DotEnv $fusionEnv)["SECRET_KEY"] }
 
@@ -132,6 +133,7 @@ Set-DotEnvValues $nexusEnv @{
     AGENT_HUB_TOKEN = $agentToken
     WEBHOOK_EVENTS_TOKEN = $eventToken
     WEBHOOK_ENCRYPTION_KEY = $encryptionKey
+    SPEECH_SERVICE_TOKEN = $speechToken
     WEBHOOK_ALLOW_PRIVATE = "true"
     GRAFANA_ADMIN_PASSWORD = $grafanaPassword
     GRAFANA_PG_PASSWORD = $postgresPassword

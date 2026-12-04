@@ -9,6 +9,7 @@
 | 调试/排障 | [用户使用指南 · 智能问答](./user-guide.md#33-智能问答) | 运行轨迹坞、调试画布、步骤回放、子 Agent 内部循环、上下文统计、重新问答与回退 |
 | 集成开发 | [用户使用指南 · API 速查](./user-guide.md#4-api-速查) | 认证方式、接口清单、OpenAI 兼容端点、Webhook 签名 |
 | 运维/SRE | [部署指南](./deployment.md) | Kubernetes 部署、HPA、存储、沙箱后端、功能开关与回滚 |
+| 语音能力 | [离线 ASR/TTS](./speech-capabilities.md) | `asset_id`、应用接口、工作流节点、队列/超时、计费审计与失败语义 |
 | 安全/合规 | [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
 | 架构评审 | [系统架构](./architecture.md) | 服务边界、数据流、检索与 Agent 调度设计 |
 | 数据/平台 | [数据模型](./schema-enterprise-v1-1-to-1-5.sql) | 企业版表结构（身份、知识库、审批、审计等） |

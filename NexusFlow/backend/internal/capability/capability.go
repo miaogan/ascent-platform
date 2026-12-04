@@ -23,6 +23,8 @@ const (
 	CapabilityIngest   = "ingest"
 	CapabilitySandbox  = "sandbox"
 	CapabilityWorkflow = "workflow"
+	CapabilityASR      = "asr"
+	CapabilityTTS      = "tts"
 )
 
 // Usage sources describe where token counts came from.
@@ -48,6 +50,8 @@ type Call struct {
 	PromptTokens     int       `json:"prompt_tokens"`
 	CompletionTokens int       `json:"completion_tokens"`
 	TotalTokens      int       `json:"total_tokens"`
+	BillableUnits    int64     `json:"billable_units,omitempty"`
+	BillingUnit      string    `json:"billing_unit,omitempty"`
 	UsageSource      string    `json:"usage_source"`
 	TraceID          string    `json:"trace_id,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
@@ -70,6 +74,7 @@ type CapabilityUsage struct {
 	PromptTokens     int64   `json:"prompt_tokens"`
 	CompletionTokens int64   `json:"completion_tokens"`
 	TotalTokens      int64   `json:"total_tokens"`
+	BillableUnits    int64   `json:"billable_units"`
 	AvgLatencyMS     float64 `json:"avg_latency_ms"`
 }
 
@@ -212,6 +217,7 @@ func (m *MemoryStore) Usage(_ context.Context, filter Filter) (UsageSummary, err
 		row.PromptTokens += int64(call.PromptTokens)
 		row.CompletionTokens += int64(call.CompletionTokens)
 		row.TotalTokens += int64(call.TotalTokens)
+		row.BillableUnits += call.BillableUnits
 		row.AvgLatencyMS = avg(row.AvgLatencyMS, row.Calls, call.LatencyMS)
 	}
 	if summary.Calls > 0 {

@@ -16,6 +16,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/httpserver"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/log"
 	"github.com/nexusflow/nexusflow/backend/internal/platform/metrics"
+	"github.com/nexusflow/nexusflow/backend/internal/speech"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
 	"github.com/nexusflow/nexusflow/backend/internal/workflow"
 	pb "github.com/nexusflow/nexusflow/backend/pb/vectorization/v1"
@@ -69,6 +70,11 @@ func main() {
 	registry.Register(workflow.NewLLMNode(
 		cfg.WorkflowLLMBaseURL, cfg.WorkflowLLMAPIKey, cfg.WorkflowLLMModel, cfg.WorkflowLLMTimeout,
 	))
+	speechClient := speech.NewClient(
+		cfg.SpeechTarget, cfg.SpeechServiceToken, cfg.SpeechRequestTimeout+10*time.Second,
+	)
+	registry.Register(workflow.ASRNode{Client: speechClient})
+	registry.Register(workflow.TTSNode{Client: speechClient})
 	if cfg.WorkflowAgentNode {
 		registry.Register(workflow.NewAgentNode(cfg.AgentHubURL, cfg.AgentHubToken, cfg.AgentHubTimeout))
 	}

@@ -12,7 +12,8 @@ func TestBuildCapabilitiesReportsDegradedFallbacks(t *testing.T) {
 		"RAG_LLM_MODEL", "STATE_DRIVER", "QUEUE_DRIVER", "SANDBOX_BACKEND",
 		"OPENSANDBOX_URL", "RAG_AGENT_URL", "INGESTION_TARGET", "QUERY_TARGET",
 		"NEXUSFLOW_DEPLOYMENT_MODE", "GUARDRAIL_MODE", "GUARDRAIL_POLICY_FILE",
-		"GUARDRAIL_SCAN_URL", "GUARDRAIL_VENDOR_PROVIDER",
+		"GUARDRAIL_SCAN_URL", "GUARDRAIL_VENDOR_PROVIDER", "SPEECH_TARGET",
+		"SPEECH_SERVICE_TOKEN",
 	} {
 		t.Setenv(key, "")
 	}
@@ -20,7 +21,7 @@ func TestBuildCapabilitiesReportsDegradedFallbacks(t *testing.T) {
 	out := buildCapabilities()
 	components := out["components"].(gin.H)
 	for _, name := range []string{
-		"parser", "vector_index", "llm_chat", "state_store", "queue", "sandbox",
+		"parser", "vector_index", "llm_chat", "state_store", "queue", "sandbox", "speech",
 	} {
 		item := components[name].(capabilityItem)
 		if !item.Degraded {
@@ -48,6 +49,8 @@ func TestBuildCapabilitiesReportsProductionDrivers(t *testing.T) {
 	t.Setenv("RAG_AGENT_URL", "http://agent-hub:8001")
 	t.Setenv("INGESTION_TARGET", "ingestion:9095")
 	t.Setenv("QUERY_TARGET", "query-service:9094")
+	t.Setenv("SPEECH_TARGET", "http://speech-service:8083")
+	t.Setenv("SPEECH_SERVICE_TOKEN", "speech-token")
 
 	out := buildCapabilities()
 	components := out["components"].(gin.H)

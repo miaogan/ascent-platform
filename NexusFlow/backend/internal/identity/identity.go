@@ -39,14 +39,14 @@ var (
 // User is a tenant-scoped account. Roles reference role names in the global
 // role table; permissions are expanded from those roles at login time.
 type User struct {
-	ID           string    `json:"id"`
-	TenantID     string    `json:"tenant_id"`
-	Username     string    `json:"username"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	Roles        []string  `json:"roles"`
-	Departments  []string  `json:"departments"`
-	Status       string    `json:"status"`
+	ID           string   `json:"id"`
+	TenantID     string   `json:"tenant_id"`
+	Username     string   `json:"username"`
+	Email        string   `json:"email"`
+	PasswordHash string   `json:"-"`
+	Roles        []string `json:"roles"`
+	Departments  []string `json:"departments"`
+	Status       string   `json:"status"`
 	// PwdVersion is the password generation written into the JWT as "pwd_v".
 	// Changing it invalidates every previously issued token.
 	PwdVersion         int       `json:"pwd_version"`
@@ -79,6 +79,7 @@ const Wildcard = "*"
 // Permissions is the fixed catalogue of capability keys. Roles are composed
 // from these; the catalogue itself is not user-editable.
 var Permissions = []Permission{
+	{"speech:use", "Offline speech transcription and synthesis"},
 	{"user:read", "查看用户"},
 	{"user:write", "创建与修改用户"},
 	{"user:delete", "删除用户"},
@@ -117,7 +118,7 @@ func BuiltinRoles() []Role {
 			Name: RoleEditor,
 			Permissions: []string{
 				"file:read", "file:write", "file:delete", "kb:read", "kb:write",
-				"task:read", "task:write",
+				"task:read", "task:write", "speech:use",
 				"search:use", "sandbox:execute", "workflow:run",
 				"trace:read", "guardrail:read", "user:read", "role:read", "usage:read",
 			},
@@ -127,7 +128,7 @@ func BuiltinRoles() []Role {
 		{
 			Name: RoleStudent,
 			Permissions: []string{
-				"search:use", "kb:read", "usage:read",
+				"search:use", "speech:use", "kb:read", "usage:read",
 				// Upload is scoped to knowledge bases where the student holds
 				// kb:editor+ (their personal resume library); system libraries
 				// stay read-only because the kb role is viewer there.

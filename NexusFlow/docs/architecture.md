@@ -274,7 +274,7 @@ PENDING -> FETCHED -> PARSING -> PARSED
 
 ### 6.6 对外 API Key 与 OpenAI 兼容端点
 
-`backend/internal/apikey` 提供租户级 API Key 的签发、吊销与校验，表结构对齐 `api_keys`。密钥形如 `nf-sk-<64 hex>`，明文只在创建响应中出现一次，库中保存 SHA-256 与展示前缀；可配置允许访问的 `allowed_kb_ids`、作用域（`chat:completions` / `search:use`）、每分钟请求上限与过期时间。
+`backend/internal/apikey` 提供租户级 API Key 的签发、吊销与校验，表结构对齐 `api_keys`。密钥形如 `nf-sk-<64 hex>`，明文只在创建响应中出现一次，库中保存 SHA-256 与展示前缀；可配置允许访问的 `allowed_kb_ids`、作用域（`chat:completions` / `search:use` / `speech:use`）、每分钟请求上限与过期时间。
 
 网关鉴权同时接受 JWT 与 API Key：`Authorization: Bearer nf-sk-...` 经哈希命中后构造 `tenant_id=apikey:<id>` 的主体，权限点直接取自作用域，并按 Key 的 `rate_limit_rpm` 独立限流；JWT 路径保持不变。API Key 没有知识库角色，因此 `allowed_kb_ids` 即为其知识库边界（空列表代表租户全量），命中后以 viewer 级只读权限访问检索与问答。
 

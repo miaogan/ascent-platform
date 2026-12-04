@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/asset"
 	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/config"
 	"github.com/nexusflow/nexusflow/backend/internal/connector"
@@ -23,6 +24,7 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/platform/tracing"
 	"github.com/nexusflow/nexusflow/backend/internal/ratelimit"
 	"github.com/nexusflow/nexusflow/backend/internal/revocation"
+	"github.com/nexusflow/nexusflow/backend/internal/speech"
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 	"github.com/nexusflow/nexusflow/backend/internal/webhook"
@@ -60,6 +62,17 @@ func main() {
 		logger.Error("init object store", "error", err)
 		os.Exit(1)
 	}
+
+	assetStore, err := asset.NewStore(cfg.AssetDriver, cfg.AssetDatabaseURL)
+	if err != nil {
+		if cfg.IsProd() {
+			logger.Error("init asset store", "error", err)
+			os.Exit(1)
+		}
+		logger.Warn("asset store unavailable, falling back to memory", "error", err)
+		assetStore = asset.NewMemoryStore()
+	}
+	defer assetStore.Close()
 
 	feedbackStore, err := feedback.NewStore(cfg.FeedbackDriver, cfg.FeedbackDatabaseURL)
 	if err != nil {
@@ -219,6 +232,10 @@ func main() {
 		gateway.WithEmbeddings(
 			cfg.EmbeddingAPIBase, cfg.EmbeddingAPIKey, cfg.EmbeddingModel,
 		),
+		gateway.WithAssets(assetStore),
+		gateway.WithSpeech(speech.NewClient(
+			cfg.SpeechTarget, cfg.SpeechServiceToken, cfg.SpeechRequestTimeout+10*time.Second,
+		)),
 		gateway.WithWorkflow(cfg.WorkflowTarget, cfg.WorkflowServiceToken),
 		gateway.WithConnectors(cfg.ConnectorTarget),
 		gateway.WithFeedbackStore(feedbackStore),

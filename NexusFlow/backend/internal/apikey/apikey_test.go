@@ -84,7 +84,7 @@ func TestMemoryStoreLifecycle(t *testing.T) {
 
 func TestValidateScopes(t *testing.T) {
 	defaults, err := ValidateScopes(nil)
-	if err != nil || len(defaults) != 2 {
+	if err != nil || len(defaults) != 3 {
 		t.Fatalf("defaults = %v, %v", defaults, err)
 	}
 	scopes, err := ValidateScopes([]string{" search:use ", "search:use"})

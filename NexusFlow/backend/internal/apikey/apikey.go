@@ -26,10 +26,12 @@ const (
 	ScopeChatCompletions = "chat:completions"
 	// ScopeSearchUse allows retrieval-backed routes (search/chat/media).
 	ScopeSearchUse = "search:use"
+	// ScopeSpeechUse allows offline ASR/TTS and their tenant-scoped assets.
+	ScopeSpeechUse = "speech:use"
 )
 
 // AllowedScopes is the fixed catalogue accepted at issuance time.
-var AllowedScopes = []string{ScopeChatCompletions, ScopeSearchUse}
+var AllowedScopes = []string{ScopeChatCompletions, ScopeSearchUse, ScopeSpeechUse}
 
 var (
 	// ErrNotFound is returned when a key does not exist for the tenant.

@@ -35,6 +35,8 @@ contract is in
 - The configured embedding service and, when reranking is requested, the configured
   reranker. Neither is replaced by a lower-quality ordering.
 - NexusFlow LLM gateway or its configured model provider.
+- NexusFlow speech-service and its configured ASR/TTS provider for offline voice
+  capabilities.
 - Shared Redis and PostgreSQL.
 - NexusFlow long-term-memory agent for memory recall, extraction, listing, and
   deletion.
@@ -72,6 +74,7 @@ Fused capability failures use the stable error envelope:
 | Missing or expired NexusFlow identity | `401 AUTH_REQUIRED` | Returns to sign-in |
 | Local `/api/rag/rebuild` or `/api/rag/ingest` called | `503 CAPABILITY_UNAVAILABLE` | Local index controls are hidden |
 | Long-term-memory read/write/delete fails | `503 CAPABILITY_UNAVAILABLE`; no local `taifu_memories` fallback | Shows an availability notice |
+| Speech provider, object storage, or speech-service fails | `503 CAPABILITY_UNAVAILABLE`; no EdgeTTS, StubASR, silence, or local-model fallback | Shows that voice is unavailable and can be retried |
 | Optional workflow/image/model capability is unconfigured | `503 CAPABILITY_UNAVAILABLE` | Shows an explicit unavailability notice |
 
 ## Retained code and why

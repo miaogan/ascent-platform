@@ -39,6 +39,10 @@ On the release snapshot:
   health, and no-local-memory-fallback behavior.
 - NexusFlow memory scope tests isolate persona and team reads before ranking and
   reject JWT account switching while allowing bounded API-key delegation.
+- Offline speech tests cover tenant-scoped `asset_id` storage, audio header validation,
+  OpenAI-compatible ASR/TTS adapters, priority admission bounds, capability billing
+  records, native DAG nodes, and a full ASR-to-TTS asset round trip. Model responses
+  are faked; real provider latency and capacity still require target-environment tests.
 - LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
   lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
   return co-occurrence, scroll-BM25, or RRF-only success.
@@ -127,6 +131,7 @@ python -m ruff check app tests
 cd ../../NexusFlow/backend
 go test ./...
 go vet ./...
+go test ./internal/asset ./internal/speech ./internal/workflow ./internal/gateway ./internal/capability
 
 cd ../web
 npm ci
