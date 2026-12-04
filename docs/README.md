@@ -11,6 +11,7 @@ around the questions needed to run, review, and release Ascent:
 | Offline ASR/TTS capability and failure contract | [Speech capabilities](../NexusFlow/docs/speech-capabilities.md) |
 | Digital-human import and exclusions | [Import provenance](../alt-cunningham/docs/import-provenance.md) |
 | Public digital-human quick case | [Green-asset demo](public-digital-human-quick-case.md) |
+| Digital-human integration regression | [Integration regression](integration-regression.md) |
 | Managed asset passports | [Asset control](../assets/README.md) |
 | Single-node and HA operation | [Deployment](deployment.md) |
 | Multi-replica verification | [HA verification](ha.md) |

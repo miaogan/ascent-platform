@@ -135,6 +135,10 @@ The asset gate rejects:
 This is an engineering control. It is not legal advice and does not guarantee that
 no third party will assert a claim.
 
+The full HA, NexusFlow speech-asset, persona-evolution, and headless-browser
+regression path is documented in
+[Digital-human integration regression](integration-regression.md).
+
 ## Local verification evidence
 
 Verified on the development machine on 2026-12-04:
