@@ -365,6 +365,14 @@ def _partition_month(name: str) -> datetime | None:
 
 
 def _ensure_partition(conn, month: datetime) -> None:  # pragma: no cover - real database only
+    # CREATE TABLE IF NOT EXISTS is not concurrency-safe for a new partition:
+    # two replicas can both pass the catalog check and race on implicit objects.
+    # Serialize partition DDL per schema while the surrounding transaction holds
+    # the lock, including both current and next-month creation.
+    conn.execute(
+        "SELECT pg_advisory_xact_lock(%s, hashtext(current_schema()))",
+        (731_001,),
+    )
     start = month.astimezone(UTC).isoformat()
     end = _next_month(month).astimezone(UTC).isoformat()
     conn.execute(

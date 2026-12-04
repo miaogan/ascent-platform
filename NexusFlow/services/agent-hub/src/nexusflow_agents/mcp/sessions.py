@@ -12,6 +12,15 @@ from nexusflow_agents.core.database import Database, get_database, safe_error_co
 logger = logging.getLogger(__name__)
 
 
+class SessionStoreUnavailable(RuntimeError):
+    """Database backing the MCP session store is unavailable."""
+
+    def __init__(self, operation: str, code: str) -> None:
+        super().__init__("MCP session persistence is unavailable")
+        self.operation = operation
+        self.code = code
+
+
 class SessionStore(Protocol):
     """Session metadata behind the streamable HTTP transport.
 
@@ -126,8 +135,8 @@ class PostgresSessionStore:
     """Shared ``mcp_sessions`` table so replicas see each other's sessions.
 
     Sessions idle longer than ``ttl_seconds`` are pruned on creation. Database
-    errors degrade to "session not found" and are logged rather than failing
-    every MCP request.
+    failures raise :class:`SessionStoreUnavailable`; they must never be
+    represented as a missing session or an empty tenant.
     """
 
     def __init__(
@@ -151,6 +160,14 @@ class PostgresSessionStore:
     def _connect(self):
         return self.database.connection()
 
+    @staticmethod
+    def _unavailable(
+        exc: Exception, operation: str, fallback: str
+    ) -> SessionStoreUnavailable:
+        code = safe_error_code(exc, fallback)
+        logger.warning("mcp session %s failed code=%s", operation, code)
+        return SessionStoreUnavailable(operation, code)
+
     def create(
         self, session_id: str, tenant_id: str = "", list_fingerprint: str = ""
     ) -> None:  # pragma: no cover - real database only
@@ -171,11 +188,8 @@ class PostgresSessionStore:
                     """,
                     (session_id, tenant_id, list_fingerprint),
                 )
-        except Exception as exc:  # noqa: BLE001 - degrade to a missing session
-            logger.warning(
-                "mcp session create failed code=%s",
-                safe_error_code(exc, "mcp_create_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "create", "mcp_create_error") from exc
 
     def exists(self, session_id: str) -> bool:  # pragma: no cover - real database only
         try:
@@ -186,12 +200,8 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return row is not None
-        except Exception as exc:  # noqa: BLE001 - treat as unknown session
-            logger.warning(
-                "mcp session lookup failed code=%s",
-                safe_error_code(exc, "mcp_lookup_error"),
-            )
-            return False
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "exists", "mcp_lookup_error") from exc
 
     def tenant(self, session_id: str) -> str:  # pragma: no cover - real database only
         try:
@@ -201,24 +211,16 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return str(row["tenant_id"]) if row else ""
-        except Exception as exc:  # noqa: BLE001 - empty tenant is safe
-            logger.warning(
-                "mcp session tenant lookup failed code=%s",
-                safe_error_code(exc, "mcp_tenant_error"),
-            )
-            return ""
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "tenant", "mcp_tenant_error") from exc
 
     def count(self) -> int:  # pragma: no cover - real database only
         try:
             with self._connect() as conn:
                 row = conn.execute("SELECT COUNT(*) AS total FROM mcp_sessions").fetchone()
             return int(row["total"]) if row else 0
-        except Exception as exc:  # noqa: BLE001 - do not block new sessions
-            logger.warning(
-                "mcp session count failed code=%s",
-                safe_error_code(exc, "mcp_count_error"),
-            )
-            return 0
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "count", "mcp_count_error") from exc
 
     def delete(self, session_id: str) -> None:  # pragma: no cover - real database only
         try:
@@ -226,11 +228,8 @@ class PostgresSessionStore:
                 conn.execute(
                     "DELETE FROM mcp_sessions WHERE session_id = %s", (session_id,)
                 )
-        except Exception as exc:  # noqa: BLE001 - best-effort cleanup
-            logger.warning(
-                "mcp session delete failed code=%s",
-                safe_error_code(exc, "mcp_delete_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "delete", "mcp_delete_error") from exc
 
     def subscribe(
         self, session_id: str, uri: str, fingerprint: str
@@ -248,11 +247,8 @@ class PostgresSessionStore:
                     """,
                     (uri, fingerprint, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - subscription is best-effort
-            logger.warning(
-                "mcp session subscribe failed code=%s",
-                safe_error_code(exc, "mcp_subscribe_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "subscribe", "mcp_subscribe_error") from exc
 
     def unsubscribe(
         self, session_id: str, uri: str
@@ -267,11 +263,10 @@ class PostgresSessionStore:
                     """,
                     (uri, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - unsubscribe is best-effort
-            logger.warning(
-                "mcp session unsubscribe failed code=%s",
-                safe_error_code(exc, "mcp_unsubscribe_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "unsubscribe", "mcp_unsubscribe_error"
+            ) from exc
 
     def subscriptions(
         self, session_id: str
@@ -284,12 +279,10 @@ class PostgresSessionStore:
                 ).fetchone()
             raw: Any = row["subscriptions"] if row else {}
             return {str(key): str(value) for key, value in dict(raw or {}).items()}
-        except Exception as exc:  # noqa: BLE001 - no subscriptions on error
-            logger.warning(
-                "mcp session subscriptions failed code=%s",
-                safe_error_code(exc, "mcp_subscriptions_error"),
-            )
-            return {}
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "subscriptions", "mcp_subscriptions_error"
+            ) from exc
 
     def set_fingerprint(
         self, session_id: str, uri: str, fingerprint: str
@@ -306,12 +299,10 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return str(row["list_fingerprint"]) if row else ""
-        except Exception as exc:  # noqa: BLE001 - empty fingerprint is safe
-            logger.warning(
-                "mcp session fingerprint failed code=%s",
-                safe_error_code(exc, "mcp_fingerprint_error"),
-            )
-            return ""
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "list_fingerprint", "mcp_fingerprint_error"
+            ) from exc
 
     def set_list_fingerprint(
         self, session_id: str, fingerprint: str
@@ -326,21 +317,17 @@ class PostgresSessionStore:
                     """,
                     (fingerprint, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - dedupe is best-effort
-            logger.warning(
-                "mcp session fingerprint update failed code=%s",
-                safe_error_code(exc, "mcp_fingerprint_update_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "set_list_fingerprint", "mcp_fingerprint_update_error"
+            ) from exc
 
     def clear(self) -> None:  # pragma: no cover - test helper
         try:
             with self._connect() as conn:
                 conn.execute("DELETE FROM mcp_sessions")
-        except Exception as exc:  # noqa: BLE001 - test helper
-            logger.warning(
-                "mcp session clear failed code=%s",
-                safe_error_code(exc, "mcp_clear_error"),
-            )
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "clear", "mcp_clear_error") from exc
 
 
 @lru_cache

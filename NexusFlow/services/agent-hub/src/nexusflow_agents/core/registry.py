@@ -84,8 +84,12 @@ class AgentRegistry:
             time.monotonic() + spec.ttl_seconds if spec.ttl_seconds > 0 else None
         )
         with self._lock:
+            existing = self._agents.get((spec.tenant_id, spec.name))
             self._agents[(spec.tenant_id, spec.name)] = AgentState(
-                spec=spec, expires_at=expires_at
+                spec=spec,
+                failures=existing.failures if existing is not None else 0,
+                healthy=existing.healthy if existing is not None else True,
+                expires_at=expires_at,
             )
 
     def _lookup(self, name: str, tenant_id: str) -> AgentState | None:

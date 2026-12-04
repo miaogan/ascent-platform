@@ -4,6 +4,7 @@ import time
 
 from nexusflow_agents.core.agent_store import InMemoryAgentStore
 from nexusflow_agents.core.hub import Hub
+from nexusflow_agents.core.lifecycle import AgentLifecycle
 from nexusflow_agents.core.reconcile import AgentReconciler
 from nexusflow_agents.core.registry import AgentRegistry, AgentSpec
 from nexusflow_agents.core.tooling import ToolRegistry, ToolService
@@ -94,6 +95,44 @@ def test_failed_reconcile_keeps_last_known_good_state() -> None:
     store.fail = True
     assert reconciler.sync_once() == 0
     assert registry.get("stable.agent", "t1") is not None
+
+
+def test_reconcile_preserves_health_failures_until_threshold() -> None:
+    class FailingProbe:
+        def probe(self, _: AgentSpec) -> bool:
+            return False
+
+    store = InMemoryAgentStore()
+    store.upsert(_spec("unhealthy.agent"))
+    registry = AgentRegistry()
+    reconciler = AgentReconciler(
+        store,
+        registry,
+        ToolService(ToolRegistry()),
+        Hub(registry, {}),
+        bridge_tools=False,
+    )
+    lifecycle = AgentLifecycle(
+        registry,  # type: ignore[arg-type]
+        FailingProbe(),  # type: ignore[arg-type]
+        fail_threshold=3,
+    )
+
+    reconciler.sync_once()
+    lifecycle.tick()
+    reconciler.sync_once()
+    lifecycle.tick()
+    reconciler.sync_once()
+    assert [spec.name for spec in registry.resolve("agent.call", "t1")] == [
+        "unhealthy.agent"
+    ]
+
+    lifecycle.tick()
+    reconciler.sync_once()
+    assert registry.resolve("agent.call", "t1") == []
+    snapshot = registry.snapshot("t1")[0]
+    assert snapshot["healthy"] is False
+    assert snapshot["failures"] == 3
 
 
 def test_background_reconcile_converges_within_interval() -> None:

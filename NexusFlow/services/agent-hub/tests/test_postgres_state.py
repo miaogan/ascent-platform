@@ -6,12 +6,15 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from nexusflow_agents.agents.rag.services.approvals import (
     ApprovalConflict,
@@ -20,7 +23,12 @@ from nexusflow_agents.agents.rag.services.approvals import (
 from nexusflow_agents.api import admin as admin_api
 from nexusflow_agents.api import call as call_api
 from nexusflow_agents.core.agent_store import PostgresAgentStore
-from nexusflow_agents.core.audit import PostgresAuditLog
+from nexusflow_agents.core.audit import (
+    PostgresAuditLog,
+    _month_start,
+    _next_month,
+    _partition_names,
+)
 from nexusflow_agents.core.bootstrap import build_runtime
 from nexusflow_agents.core.config import HubSettings
 from nexusflow_agents.core.database import (
@@ -33,7 +41,7 @@ from nexusflow_agents.core.hub import Hub
 from nexusflow_agents.core.reconcile import AgentReconciler
 from nexusflow_agents.core.registry import AgentRegistry, AgentSpec
 from nexusflow_agents.core.tooling import ToolRegistry, ToolService
-from nexusflow_agents.mcp.sessions import PostgresSessionStore
+from nexusflow_agents.mcp.sessions import PostgresSessionStore, SessionStoreUnavailable
 
 DSN = os.environ.get("AGENT_HUB_TEST_DATABASE_URL", "")
 
@@ -425,6 +433,57 @@ def test_postgres_audit_trail_is_queryable() -> None:
             conn.execute("DELETE FROM audit_logs WHERE id = %s", (event.id,))
 
 
+def test_postgres_audit_partitions_create_concurrently_per_schema() -> None:
+    schema = "audit_race_" + uuid.uuid4().hex[:10]
+    setup_database = _database()
+    instances: list[PostgresAuditLog] = []
+    instances_lock = threading.Lock()
+    try:
+        with setup_database.connection() as conn:
+            conn.execute(
+                sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema))
+            )
+        setup_database.close()
+
+        race_dsn = make_conninfo(DSN, options=f"-csearch_path={schema}")
+        migrated = Database(race_dsn, min_size=1, max_size=2)
+        migrated.close()
+
+        barrier = threading.Barrier(4)
+
+        def initialize_audit(_: int) -> set[str]:
+            barrier.wait(timeout=5)
+            audit = PostgresAuditLog(race_dsn)
+            with instances_lock:
+                instances.append(audit)
+            with audit._connect() as conn:
+                return set(_partition_names(conn))
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            partition_sets = list(pool.map(initialize_audit, range(4)))
+
+        month = _month_start(datetime.now(UTC))
+        expected = {
+            f"audit_logs_p{month.year:04d}{month.month:02d}",
+            f"audit_logs_p{_next_month(month).year:04d}{_next_month(month).month:02d}",
+        }
+        assert all(expected <= partitions for partitions in partition_sets)
+    finally:
+        setup_database.close()
+        for audit in instances:
+            audit.database.close()
+        cleanup_database = _database()
+        try:
+            with cleanup_database.connection() as conn:
+                conn.execute(
+                    sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(
+                        sql.Identifier(schema)
+                    )
+                )
+        finally:
+            cleanup_database.close()
+
+
 def test_postgres_mcp_sessions_are_shared_between_replicas() -> None:
     first = PostgresSessionStore(DSN)
     second = PostgresSessionStore(DSN)  # simulates another pod
@@ -449,3 +508,23 @@ def test_postgres_mcp_sessions_are_shared_between_replicas() -> None:
     finally:
         first.delete(session_id)
     assert second.exists(session_id) is False
+
+
+def test_postgres_mcp_database_failure_is_distinct_and_readiness_red() -> None:
+    database = _database()
+    store = PostgresSessionStore(DSN, database=database)
+    database.close()
+
+    status = database.status(backend="mcp_sessions")
+    assert status.ready is False
+    assert status.code
+
+    with pytest.raises(SessionStoreUnavailable) as lookup:
+        store.exists("missing")
+    assert lookup.value.operation == "exists"
+    assert "postgresql://" not in str(lookup.value)
+
+    with pytest.raises(SessionStoreUnavailable) as tenant:
+        store.tenant("missing")
+    assert tenant.value.operation == "tenant"
+    assert tenant.value.code
