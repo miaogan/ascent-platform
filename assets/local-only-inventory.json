@@ -30,7 +30,9 @@
     "data/persona",
     "data/voices",
     "prompt_10s.wav",
-    "prompt_30s.wav"
+    "prompt_30s.wav",
+    "SpeechSynthesis",
+    "browser-speech-synthesis"
   ],
   "public_sample_roots": [
     "alt-cunningham/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",

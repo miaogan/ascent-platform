@@ -3,9 +3,14 @@ import {
   PUBLIC_QUICK_CASE,
   buildReply,
   playCompletionTone,
-  preferredVoice,
   type Mood,
 } from '../quickCase'
+import {
+  TtsClientError,
+  checkTtsCapabilities,
+  synthesizeSpeech,
+  type TtsCapabilities,
+} from '../quick-case/ttsClient'
 
 interface ChatLine {
   id: number
@@ -13,7 +18,7 @@ interface ChatLine {
   text: string
 }
 
-type SpeechState = 'idle' | 'preparing' | 'speaking' | 'done' | 'unavailable'
+type SpeechState = 'checking' | 'idle' | 'preparing' | 'speaking' | 'done' | 'unavailable'
 
 const PROMPTS = [
   '你是谁？',
@@ -27,6 +32,23 @@ const MOOD_LABEL: Record<Mood, string> = {
   warm: '温和',
   curious: '好奇',
   focused: '专注',
+}
+
+function formatTtsError(error: unknown): string {
+  if (error instanceof TtsClientError) {
+    if (error.code === 'TTS_TIMEOUT') {
+      return `${error.message}。请检查 CPU/GPU 负载或调高 VITE_TTS_TIMEOUT_MS；本次不会改用浏览器语音。`
+    }
+    if (
+      error.code === 'MODEL_NOT_INSTALLED'
+      || error.code === 'MODEL_MISMATCH'
+      || error.code === 'VOICE_MISMATCH'
+    ) {
+      return `${error.message}。请运行 scripts\\check_tts_env.py 修复模型后重启自托管服务。`
+    }
+    return `${error.code}: ${error.message}。文本仍可继续，不会静默切换语音引擎。`
+  }
+  return `CAPABILITY_UNAVAILABLE: ${error instanceof Error ? error.message : String(error)}`
 }
 
 function Avatar({
@@ -130,20 +152,33 @@ export default function QuickCasePage() {
     { id: 1, who: 'chengxian', text: caseData.persona.opening_line },
   ])
   const [mood, setMood] = useState<Mood>('neutral')
-  const [speechState, setSpeechState] = useState<SpeechState>('idle')
+  const [speechState, setSpeechState] = useState<SpeechState>('checking')
   const [speechError, setSpeechError] = useState('')
+  const [capabilities, setCapabilities] = useState<TtsCapabilities | null>(null)
   const [mouth, setMouth] = useState(0)
   const [blink, setBlink] = useState(false)
   const nextId = useRef(2)
+  const requestId = useRef(0)
+  const audioContext = useRef<AudioContext | null>(null)
+  const audioSource = useRef<AudioBufferSourceNode | null>(null)
+  const animationFrame = useRef<number | null>(null)
 
-  const speaking = speechState === 'preparing' || speechState === 'speaking'
+  const speaking = speechState === 'speaking'
   const stageText = useMemo(() => {
-    if (speechState === 'preparing') return '准备浏览器合成语音'
-    if (speechState === 'speaking') return '合成语音播放中 · 口型同步'
+    if (speechState === 'checking') return '检查自托管 TTS 与设备能力'
+    if (speechState === 'preparing') return 'Kokoro 正在合成语音'
+    if (speechState === 'speaking') return '合成语音播放中 · 音频驱动口型'
     if (speechState === 'done') return '文本、语音与表情链路完成'
     if (speechState === 'unavailable') return '语音运行时不可用，文本链路保留'
-    return '等待输入 · 绿色素材就绪'
+    return 'TTS 已就绪 · 绿色素材等待输入'
   }, [speechState])
+  const completedSteps = speechState === 'done'
+    ? 6
+    : speechState === 'speaking'
+      ? 5
+      : lines.length > 1
+        ? 3
+        : 2
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -154,47 +189,114 @@ export default function QuickCasePage() {
   }, [])
 
   useEffect(() => {
-    if (!speaking) {
-      setMouth(0)
-      return
+    let active = true
+    checkTtsCapabilities()
+      .then(result => {
+        if (!active) return
+        setCapabilities(result)
+        setSpeechState('idle')
+      })
+      .catch(error => {
+        if (!active) return
+        setSpeechState('unavailable')
+        setSpeechError(formatTtsError(error))
+      })
+    return () => {
+      active = false
     }
-    const timer = window.setInterval(() => {
-      setMouth(0.12 + Math.random() * 0.88)
-    }, 82)
-    return () => window.clearInterval(timer)
-  }, [speaking])
+  }, [])
 
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
+  const stopAudio = () => {
+    if (animationFrame.current !== null) {
+      window.cancelAnimationFrame(animationFrame.current)
+      animationFrame.current = null
+    }
+    if (audioSource.current) {
+      audioSource.current.onended = null
+      try {
+        audioSource.current.stop()
+      } catch {
+        // A source that has already ended cannot be stopped twice.
+      }
+      audioSource.current.disconnect()
+      audioSource.current = null
+    }
+    setMouth(0)
+  }
 
-  const speak = (text: string) => {
-    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-      setSpeechState('unavailable')
-      setSpeechError('当前浏览器没有 SpeechSynthesis。页面仍保留文本与程序化表情，不会用静音冒充合成语音成功。')
-      return
-    }
+  useEffect(() => () => {
+    requestId.current += 1
+    stopAudio()
+    audioContext.current?.close().catch(() => undefined)
+  }, [])
 
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = caseData.voice.language
-    utterance.rate = caseData.voice.rate
-    utterance.pitch = caseData.voice.pitch
-    const selected = preferredVoice(window.speechSynthesis.getVoices())
-    if (selected) utterance.voice = selected
-    utterance.onstart = () => {
-      setSpeechState('speaking')
-      setSpeechError('')
-    }
-    utterance.onboundary = () => setMouth(0.2 + Math.random() * 0.8)
-    utterance.onend = () => {
-      setSpeechState('done')
-      playCompletionTone()
-    }
-    utterance.onerror = event => {
-      setSpeechState('unavailable')
-      setSpeechError(`浏览器语音合成失败：${event.error || 'unknown'}。文本与表情仍可用。`)
-    }
+  const stopSpeaking = () => {
+    requestId.current += 1
+    stopAudio()
+    setSpeechState(capabilities ? 'idle' : 'unavailable')
+    setSpeechError('')
+  }
+
+  const speak = async (text: string) => {
+    const currentRequest = ++requestId.current
+    stopAudio()
+    setSpeechError('')
     setSpeechState('preparing')
-    window.speechSynthesis.speak(utterance)
+    try {
+      const audioBytes = await synthesizeSpeech(text, {
+        voice: caseData.voice.voice_id,
+        speed: caseData.voice.speed,
+      })
+      if (currentRequest !== requestId.current) return
+
+      const AudioContextCtor = window.AudioContext
+        ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!AudioContextCtor) {
+        throw new TtsClientError(
+          'CAPABILITY_UNAVAILABLE',
+          '当前浏览器没有 Web Audio，无法播放合成音频',
+        )
+      }
+      const context = audioContext.current ?? new AudioContextCtor()
+      audioContext.current = context
+      if (context.state === 'suspended') await context.resume()
+      const buffer = await context.decodeAudioData(audioBytes.slice(0))
+      if (currentRequest !== requestId.current) return
+
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 1024
+      analyser.smoothingTimeConstant = 0.78
+      const source = context.createBufferSource()
+      source.buffer = buffer
+      source.connect(analyser)
+      analyser.connect(context.destination)
+      audioSource.current = source
+
+      const samples = new Float32Array(analyser.fftSize)
+      const driveMouth = () => {
+        analyser.getFloatTimeDomainData(samples)
+        let energy = 0
+        for (const sample of samples) energy += sample * sample
+        const rms = Math.sqrt(energy / samples.length)
+        setMouth(Math.min(1, Math.max(0, rms * 10)))
+        animationFrame.current = window.requestAnimationFrame(driveMouth)
+      }
+
+      source.onended = () => {
+        if (currentRequest !== requestId.current) return
+        stopAudio()
+        setSpeechState('done')
+        playCompletionTone()
+      }
+      source.start()
+      setSpeechState('speaking')
+      driveMouth()
+    } catch (error) {
+      if (currentRequest !== requestId.current) return
+      stopAudio()
+      setSpeechState('unavailable')
+      setSpeechError(formatTtsError(error))
+    }
   }
 
   const send = (raw: string) => {
@@ -246,7 +348,7 @@ export default function QuickCasePage() {
         <section className="quick-console">
           <div className="quick-path" aria-label="最小案例链路">
             {['角色加载', '原创人格', '文本对话', '合成语音', '口型/表情', '页面输出'].map((step, index) => (
-              <span key={step} className={index === 5 ? 'complete' : ''}>
+              <span key={step} className={index < completedSteps ? 'complete' : ''}>
                 <b>{index + 1}</b>{step}
               </span>
             ))}
@@ -291,9 +393,16 @@ export default function QuickCasePage() {
             <div>
               <b>{stageText}</b>
               <p>
-                {caseData.voice.distribution}。语音身份：{caseData.voice.voice_identity_claim}。
+                {capabilities
+                  ? `${capabilities.repo} ${capabilities.release} · ${capabilities.voice} · ${capabilities.device.effective_device.toUpperCase()} · Apache-2.0`
+                  : `${caseData.voice.distribution}。语音身份：${caseData.voice.voice_identity_claim}。`}
               </p>
               {speechError && <p className="quick-error">{speechError}</p>}
+              {speaking && (
+                <button className="btn quick-stop-button" type="button" onClick={stopSpeaking}>
+                  停止播放
+                </button>
+              )}
             </div>
           </div>
 
@@ -309,6 +418,10 @@ export default function QuickCasePage() {
             <div>
               <span>场景 / 音效</span>
               <code>paper-tide-archive-room · archive-lamp-chime</code>
+            </div>
+            <div>
+              <span>语音模型</span>
+              <code>Kokoro-82M-v1.1-zh · zf_001 · Apache-2.0</code>
             </div>
           </div>
         </section>

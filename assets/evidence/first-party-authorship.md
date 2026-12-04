@@ -10,9 +10,11 @@ cloned voice, a Wav2Lip visual, or a downloaded media sample.
   source. No external image, VRM, Live2D, texture, font file, or model is loaded.
 - Scene, icon, and soundscape: CSS/SVG/Web Audio definitions authored in the
   frontend source.
-- Voice: uses the browser's runtime SpeechSynthesis capability over original
-  text. No voice model, recording, identity sample, or generated audio file is
-  distributed.
+- Voice: the third-party Kokoro model and `zf_001` voice package are recorded
+  separately in `kokoro-model-lock.json`, `kokoro-voice-zf-001.json`, and
+  `kokoro-model-provenance.md`. No recording, identity sample, model binary, or
+  generated audio file is distributed. The public case makes no real-person or
+  identity-matched voice claim.
 
 This record is engineering provenance, not a legal opinion or a warranty that no
 third party will assert a claim.

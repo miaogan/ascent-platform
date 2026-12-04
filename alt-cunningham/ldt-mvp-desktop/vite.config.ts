@@ -3,7 +3,15 @@ import react from '@vitejs/plugin-react'
 
 // 端口与后端地址由 start-dev.bat 探测后注入；单独跑 npm run dev 时用默认值。
 const apiTarget = process.env.LDT_API_TARGET || 'http://127.0.0.1:8766'
+const ttsTarget = process.env.LDT_TTS_TARGET || 'http://127.0.0.1:9881'
 const webPort = Number(process.env.LDT_WEB_PORT || 5173)
+const ttsProxy = {
+  '/tts': {
+    target: ttsTarget,
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/tts/, ''),
+  },
+}
 
 export default defineConfig({
   plugins: [react()],
@@ -30,6 +38,7 @@ export default defineConfig({
     // 端口由启动脚本选定，不允许 vite 静默顺延（否则打印的地址与实际不一致）
     strictPort: true,
     proxy: {
+      ...ttsProxy,
       '/api': {
         target: apiTarget,
         changeOrigin: true,
@@ -40,5 +49,10 @@ export default defineConfig({
         ws: true,
       },
     },
+  },
+  preview: {
+    port: 4173,
+    strictPort: true,
+    proxy: ttsProxy,
   },
 })

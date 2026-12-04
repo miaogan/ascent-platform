@@ -12,9 +12,9 @@ chains. The target behavior for the NexusFlow migration is defined in
 Do not treat the current fallback behavior as the supported fused Ascent runtime.
 
 The public demonstration entrypoint is now `/demo`: an original persona rendered
-with a procedural SVG avatar, deterministic local dialogue, browser speech
-synthesis, and mouth/expression animation. It does not load the imported character
-models or require the backend. See the
+with a procedural SVG avatar, deterministic local dialogue, self-hosted Kokoro
+TTS, and audio-driven mouth/expression animation. It does not load the imported
+character models or require the legacy demo backend. See the
 [public quick-case runbook](../docs/public-digital-human-quick-case.md).
 
 ## Product boundary
@@ -113,8 +113,17 @@ NexusFlow client.
 For the public demo only:
 
 ```powershell
+cd alt-cunningham/ldt-mvp
+scripts\setup_tts_cpu.bat
+scripts\serve_kokoro.bat --device cpu --warm
+```
+
+In another terminal from the repository root:
+
+```powershell
 cd alt-cunningham/ldt-mvp-desktop
 npm ci
+npm test
 npm run dev
 ```
 

@@ -155,3 +155,60 @@ def test_evidence_hash_mismatch_fails(tmp_path: Path):
     manifest, files = make_fixture(tmp_path)
     manifest["assets"][0]["evidence"][0]["sha256"] = "1" * 64
     assert_rejected(tmp_path, manifest, files, "evidence hash mismatch")
+
+
+def make_kokoro_fixture(tmp_path: Path) -> dict:
+    manifest = {"assets": [
+        {"id": "kokoro-tts-model-lock"},
+        {"id": "kokoro-zh-voice-zf-001"},
+    ]}
+    write_json(tmp_path / gate.KOKORO_LOCK, {
+        "release": "Kokoro-82M-v1.1-zh",
+        "source": {"repository": "hexgrad/Kokoro-82M-v1.1-zh"},
+        "license": {
+            "code": "Apache-2.0",
+            "evidence": "third-party-licenses/Apache-2.0.txt",
+        },
+        "weights": {"sha256": "a" * 64},
+        "voices": {"sha256": "c" * 64},
+    })
+    write_json(tmp_path / gate.KOKORO_VOICE, {
+        "model_sha256": "a" * 64,
+        "voice_sha256": "c" * 64,
+        "voice_id": "zf_001",
+        "license": "Apache-2.0",
+    })
+    write_json(tmp_path / gate.PUBLIC_VOICE_CONFIG, {
+        "engine": "kokoro-self-hosted-http",
+        "voice_id": "zf_001",
+        "fallback": "No automatic browser speech fallback.",
+    })
+    evidence = tmp_path / "third-party-licenses" / "Apache-2.0.txt"
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text("Apache fixture\n", encoding="utf-8")
+    return manifest
+
+
+def test_kokoro_provenance_requires_separate_model_and_voice_records(tmp_path: Path):
+    manifest = make_kokoro_fixture(tmp_path)
+    (tmp_path / gate.KOKORO_VOICE).unlink()
+    failures = gate.validate_kokoro_records(tmp_path, manifest)
+    assert any("missing Kokoro provenance file" in failure for failure in failures), failures
+
+
+def test_kokoro_model_hash_must_match_voice_record(tmp_path: Path):
+    manifest = make_kokoro_fixture(tmp_path)
+    voice = json.loads((tmp_path / gate.KOKORO_VOICE).read_text(encoding="utf-8"))
+    voice["model_sha256"] = "b" * 64
+    write_json(tmp_path / gate.KOKORO_VOICE, voice)
+    failures = gate.validate_kokoro_records(tmp_path, manifest)
+    assert any("pinned model digest" in failure for failure in failures), failures
+
+
+def test_kokoro_public_case_must_forbid_browser_speech_fallback(tmp_path: Path):
+    manifest = make_kokoro_fixture(tmp_path)
+    config = json.loads((tmp_path / gate.PUBLIC_VOICE_CONFIG).read_text(encoding="utf-8"))
+    config["fallback"] = "Use the browser if needed."
+    write_json(tmp_path / gate.PUBLIC_VOICE_CONFIG, config)
+    failures = gate.validate_kokoro_records(tmp_path, manifest)
+    assert any("forbid browser speech fallback" in failure for failure in failures), failures

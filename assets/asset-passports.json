@@ -320,7 +320,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "cac5dcd61893ea2aec94d3d5c7c5e220bb696200c2f25dce3116c5bc6fe4db9e",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
           "description": "Original persona authorship record"
         }
       ],
@@ -356,7 +356,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "cac5dcd61893ea2aec94d3d5c7c5e220bb696200c2f25dce3116c5bc6fe4db9e",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
           "description": "Procedural avatar authorship record"
         }
       ],
@@ -392,7 +392,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "cac5dcd61893ea2aec94d3d5c7c5e220bb696200c2f25dce3116c5bc6fe4db9e",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
           "description": "Procedural scene authorship record"
         }
       ],
@@ -428,7 +428,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "cac5dcd61893ea2aec94d3d5c7c5e220bb696200c2f25dce3116c5bc6fe4db9e",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
           "description": "Procedural sound authorship record"
         }
       ],
@@ -436,16 +436,16 @@
       "public_entrypoints": ["/demo", "QuickCasePage"]
     },
     {
-      "id": "browser-synthesis-runtime",
+      "id": "kokoro-public-voice-config",
       "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json",
       "tier": "green",
       "kind": "voice",
-      "title": "Browser SpeechSynthesis runtime configuration",
+      "title": "Public quick-case self-hosted Kokoro voice configuration",
       "source": {
-        "type": "runtime_capability",
-        "revision": "web-speech-api-runtime"
+        "type": "self_authored",
+        "revision": "ERIS-13-2026-12-04"
       },
-      "creator": "Ascent ERIS-12 public quick case",
+      "creator": "Ascent ERIS-13 public quick case",
       "license": "LicenseRef-Ascent-First-Party",
       "rights": {
         "commercial": "allowed",
@@ -459,18 +459,99 @@
       "attribution_text": "",
       "consent": {
         "portrait": "not_applicable",
-        "voice": "not_applicable"
+        "voice": "documented"
       },
       "evidence": [
         {
-          "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "cac5dcd61893ea2aec94d3d5c7c5e220bb696200c2f25dce3116c5bc6fe4db9e",
-          "description": "No-personal-voice and runtime-only configuration record"
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "description": "Separate code, model, and voice license verification"
         }
       ],
-      "sha256": "60544ae36fe32ed1dcd35dd8df40bc4ada22281db1d20263e1804303dbbd6aee",
+      "sha256": "7b17130c8b9fb20c41790c4c0180100fde72dbe95e9978082a3db11c72613775",
       "public_entrypoints": ["/demo", "QuickCasePage"],
-      "notes": "The browser vendor controls the voice implementation and available voices. No identity-matched or cloned voice claim is made."
+      "notes": "The public case requires the self-hosted Kokoro service. Browser SpeechSynthesis is not an automatic fallback."
+    },
+    {
+      "id": "kokoro-tts-model-lock",
+      "path": "assets/kokoro-model-lock.json",
+      "tier": "green",
+      "kind": "model",
+      "title": "Kokoro-82M-v1.1-zh model and runtime lock",
+      "source": {
+        "type": "upstream",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+        "revision": "v1.1-zh / sha256:b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b"
+      },
+      "creator": "hexgrad and Kokoro contributors",
+      "license": "Apache-2.0",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Kokoro-82M-v1.1-zh, Copyright hexgrad and Kokoro contributors, Apache-2.0.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "description": "Kokoro code, model, voice, and checksum provenance"
+        },
+        {
+          "path": "third-party-licenses/Apache-2.0.txt",
+          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "description": "Apache License 2.0 text"
+        }
+      ],
+      "sha256": "d106a8c5d6fa3a1ccd32ec5f6084569bfebea3d123dc7a591290607664e7c1e2",
+      "public_entrypoints": ["/demo", "scripts/serve_kokoro.py"],
+      "notes": "The model checkpoint is operator-downloaded and excluded from the repository. The service verifies its SHA-256 before use."
+    },
+    {
+      "id": "kokoro-zh-voice-zf-001",
+      "path": "assets/kokoro-voice-zf-001.json",
+      "tier": "green",
+      "kind": "voice",
+      "title": "Kokoro v1.1-zh voice zf_001",
+      "source": {
+        "type": "upstream",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+        "revision": "v1.1-zh / voices/zf_001.pt"
+      },
+      "creator": "hexgrad and Kokoro contributors",
+      "license": "Apache-2.0",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Kokoro-82M-v1.1-zh and zf_001, Copyright hexgrad and Kokoro contributors, Apache-2.0.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "55507040c38df809a7764c1c9cfc4febe657e19f3efb3a9e599ffe6fcb78855f",
+          "description": "Voice package source, license, and identity-claim record"
+        }
+      ],
+      "sha256": "ab91cc73db643ba24cb097f4e4252ac2cd365b6878dd028f006981504e79fa5e",
+      "public_entrypoints": ["/demo", "QuickCasePage"],
+      "notes": "A model-provided voice. No named real-person or identity-matched clone claim is made."
     }
   ]
 }

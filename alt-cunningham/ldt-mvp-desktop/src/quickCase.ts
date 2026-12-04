@@ -46,7 +46,7 @@ export function buildReply(input: string): { text: string; mood: Mood } {
   }
   if (includesAny(normalized, ['声音', '怎么说话', '真声', '克隆'])) {
     return {
-      text: '这是浏览器自带的合成语音，不是真人录音，也不是声音克隆。具体音色会随浏览器和系统变化。',
+      text: '我的声音来自本地自托管 Kokoro 中文语音模型，不是真人录音，也不会冒充其他人的声音。启动失败时页面会明确提示不可用，不会切到浏览器合成。',
       mood: 'focused',
     }
   }
@@ -78,12 +78,6 @@ export function buildReply(input: string): { text: string; mood: Mood } {
     text: `我把“${input.trim().slice(0, 48)}”当作一条新线索。先确认来源，再看它需要被保存多久；这样下次回来时，它才不会变成无主的回声。`,
     mood: 'curious',
   }
-}
-
-export function preferredVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  return voices.find(item => item.lang.toLowerCase().startsWith('zh-cn'))
-    ?? voices.find(item => item.lang.toLowerCase().startsWith('zh'))
-    ?? null
 }
 
 export function playCompletionTone(): void {

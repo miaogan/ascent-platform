@@ -20,6 +20,9 @@ EXCEPTIONS = Path("assets/exceptions.json")
 LOCAL_INVENTORY = Path("assets/local-only-inventory.json")
 ATTRIBUTION = Path("assets/attribution.md")
 REGISTER = Path("assets/asset-register.md")
+KOKORO_LOCK = Path("assets/kokoro-model-lock.json")
+KOKORO_VOICE = Path("assets/kokoro-voice-zf-001.json")
+PUBLIC_VOICE_CONFIG = Path("alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json")
 
 REQUIRED_ASSET_FIELDS = {
     "id",
@@ -254,6 +257,62 @@ def render_register(manifest: dict[str, Any], inventory: dict[str, Any]) -> str:
         )
     lines.append("")
     return "\n".join(lines)
+
+
+def validate_kokoro_records(root: Path, manifest: dict[str, Any]) -> list[str]:
+    """Require separate, machine-readable code/model/voice provenance for Kokoro."""
+    failures: list[str] = []
+    asset_ids = {
+        item.get("id")
+        for item in manifest.get("assets", [])
+        if isinstance(item, dict)
+    }
+    if "kokoro-tts-model-lock" not in asset_ids or "kokoro-zh-voice-zf-001" not in asset_ids:
+        failures.append("Kokoro model lock and zf_001 voice must have public asset passports")
+        return failures
+
+    paths = (KOKORO_LOCK, KOKORO_VOICE, PUBLIC_VOICE_CONFIG)
+    for relative in paths:
+        if not (root / relative).is_file():
+            failures.append(f"missing Kokoro provenance file: {relative}")
+    if failures:
+        return failures
+    try:
+        model = read_json(root / KOKORO_LOCK)
+        voice = read_json(root / KOKORO_VOICE)
+        public_voice = read_json(root / PUBLIC_VOICE_CONFIG)
+    except (OSError, ValueError) as error:
+        return [f"Kokoro provenance JSON is invalid: {error}"]
+
+    model_sha = model.get("weights", {}).get("sha256", "")
+    if model.get("source", {}).get("repository") != "hexgrad/Kokoro-82M-v1.1-zh":
+        failures.append("Kokoro model source must be pinned to hexgrad/Kokoro-82M-v1.1-zh")
+    if model.get("release") != "Kokoro-82M-v1.1-zh":
+        failures.append("Kokoro model release must be pinned to Kokoro-82M-v1.1-zh")
+    if model.get("license", {}).get("code") != "Apache-2.0":
+        failures.append("Kokoro code/model license must be Apache-2.0")
+    if not SHA256_RE.fullmatch(str(model_sha)):
+        failures.append("Kokoro model SHA-256 is missing or invalid")
+    evidence_path = model.get("license", {}).get("evidence")
+    if not isinstance(evidence_path, str) or not (root / evidence_path).is_file():
+        failures.append("Kokoro license evidence file is missing")
+
+    if voice.get("model_sha256") != model_sha:
+        failures.append("Kokoro voice descriptor does not reference the pinned model digest")
+    if voice.get("voice_id") != "zf_001" or voice.get("license") != "Apache-2.0":
+        failures.append("Kokoro voice must pin zf_001 with Apache-2.0")
+    voice_sha = model.get("voices", {}).get("sha256", "")
+    if not SHA256_RE.fullmatch(str(voice_sha)):
+        failures.append("Kokoro voice package SHA-256 is missing or invalid")
+    if voice.get("voice_sha256") != voice_sha:
+        failures.append("Kokoro voice descriptor hash does not match the model lock")
+    if public_voice.get("engine") != "kokoro-self-hosted-http":
+        failures.append("public quick case must use the self-hosted Kokoro engine")
+    if public_voice.get("voice_id") != voice.get("voice_id"):
+        failures.append("public quick case voice does not match its passport")
+    if "No automatic browser speech fallback" not in str(public_voice.get("fallback", "")):
+        failures.append("public quick case must explicitly forbid browser speech fallback")
+    return failures
 
 
 def validate(root: Path, files: list[str], policy_date: date) -> list[str]:
@@ -507,13 +566,14 @@ def main(argv: list[str] | None = None) -> int:
         inventory = read_json(root / LOCAL_INVENTORY)
         (root / REGISTER).write_text(render_register(manifest, inventory), encoding="utf-8")
 
+    manifest = read_json(root / MANIFEST)
     failures = validate(root, files, policy_date)
+    failures.extend(validate_kokoro_records(root, manifest))
     if failures:
         print("Asset passport check failed:", file=sys.stderr)
         for failure in failures:
             print(f"  {failure}", file=sys.stderr)
         return 1
-    manifest = read_json(root / MANIFEST)
     print(
         f"Asset passport check passed: {len(manifest['assets'])} managed assets; "
         f"{sum(1 for item in manifest['assets'] if item['tier'] == 'green')} green; "
