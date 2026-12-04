@@ -1,0 +1,11 @@
+.git
+.venv
+.venv-*
+models
+outputs
+data
+__pycache__
+.pytest_cache
+.ruff_cache
+*.log
+*.wav

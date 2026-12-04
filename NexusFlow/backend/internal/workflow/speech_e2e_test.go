@@ -18,7 +18,8 @@ type workflowSpeechProvider struct{}
 func (workflowSpeechProvider) Name() string     { return "workflow-test-provider" }
 func (workflowSpeechProvider) ASRModel() string { return "test-asr" }
 func (workflowSpeechProvider) TTSModel() string { return "test-tts" }
-func (workflowSpeechProvider) Ready() bool      { return true }
+func (workflowSpeechProvider) ASRReady() bool   { return true }
+func (workflowSpeechProvider) TTSReady() bool   { return true }
 func (workflowSpeechProvider) Transcribe(context.Context, speech.TranscribeInput) (speech.Transcription, error) {
 	return speech.Transcription{Text: "hello from speech", Language: "en", AudioSeconds: 1.2}, nil
 }
@@ -88,6 +89,62 @@ func TestSpeechVerticalSlicePassesAssetIDsThroughDAG(t *testing.T) {
 		for key := range result.Output {
 			if key == "base64" || key == "audio_base64" {
 				t.Fatalf("audio leaked into workflow output: %+v", result.Output)
+			}
+		}
+	}
+}
+
+func TestSpeechTTSThenASRPassesOnlyAssetIDsThroughDAG(t *testing.T) {
+	objects, err := store.NewLocalObjectStore(t.TempDir(), "memory://objects")
+	if err != nil {
+		t.Fatalf("object store: %v", err)
+	}
+	assets := asset.NewMemoryStore()
+	service := speech.NewService(
+		assets, objects, workflowSpeechProvider{}, capability.NewMemoryStore(90),
+		log.New("workflow-speech-test"),
+		speech.ServiceConfig{
+			ServiceToken: "service-token", RequestTimeout: time.Second,
+			MaxConcurrency: 1, MaxPending: 2,
+		},
+	)
+	server := httptest.NewServer(service.Handler())
+	defer server.Close()
+	client := speech.NewClient(server.URL, "service-token", time.Second)
+
+	registry := NewRegistry()
+	registry.Register(TTSNode{Client: client})
+	registry.Register(ASRNode{Client: client})
+	engine := NewEngine(registry, log.New("workflow-speech-test"))
+	result, err := engine.RunWithOptions(context.Background(), &DAG{
+		Name: "speech-tts-asr-roundtrip",
+		Nodes: []NodeSpec{
+			{ID: "synthesize", Type: "tts", Config: map[string]any{
+				"text_from": "prompt", "format": "wav", "voice": "voice-1",
+			}},
+			{ID: "transcribe", Type: "asr", Config: map[string]any{
+				"asset_id_from": "synthesize.asset_id", "language": "en",
+			}},
+		},
+		Edges: []Edge{{From: "synthesize", To: "transcribe"}},
+	}, map[string]any{"prompt": "read this"}, RunOptions{
+		Meta: Meta{TenantID: "t1", UserID: "u1", TraceID: "trace-1", RequestID: "request-1"},
+	})
+	if err != nil {
+		t.Fatalf("run TTS -> ASR DAG: %v", err)
+	}
+	outputID, _ := result.Output["synthesize.asset_id"].(string)
+	if outputID == "" {
+		t.Fatalf("synthesized asset id missing: %+v", result.Output)
+	}
+	if result.Output["transcribe.asset_id"] != outputID ||
+		result.Output["transcribe.text"] != "hello from speech" {
+		t.Fatalf("roundtrip output = %+v", result.Output)
+	}
+	for _, step := range result.Results {
+		for key, value := range step.Output {
+			if key == "base64" || key == "audio_base64" {
+				t.Fatalf("audio leaked into workflow output: %+v", value)
 			}
 		}
 	}

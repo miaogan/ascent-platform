@@ -58,10 +58,12 @@ func main() {
 	}
 	defer capabilityStore.Close()
 
-	provider := speech.NewOpenAIProvider(
-		cfg.SpeechProviderBaseURL, cfg.SpeechProviderAPIKey,
-		cfg.SpeechASRModel, cfg.SpeechTTSModel, cfg.SpeechProviderTimeout,
-	)
+	provider := speech.NewOpenAIProvider(speech.OpenAIConfig{
+		ASRBaseURL: cfg.SpeechASRBaseURL, ASRAPIKey: cfg.SpeechASRAPIKey,
+		TTSBaseURL: cfg.SpeechTTSBaseURL, TTSAPIKey: cfg.SpeechTTSAPIKey,
+		ASRModel: cfg.SpeechASRModel, TTSModel: cfg.SpeechTTSModel,
+		Timeout: cfg.SpeechProviderTimeout,
+	})
 	quota, err := speech.NewRequestQuota(
 		cfg.SpeechQuotaDriver, cfg.RedisAddr, cfg.SpeechQuotaPrefix,
 		cfg.SpeechMonthlyRequests,
@@ -80,15 +82,16 @@ func main() {
 		MaxConcurrency: cfg.SpeechMaxConcurrency, MaxPending: cfg.SpeechMaxPending,
 		Quota: quota,
 	})
-	if !provider.Ready() {
-		logger.Warn("speech provider is not configured; endpoints will fail closed",
-			"model_count", 0)
-	} else {
-		logger.Info("speech provider configured",
-			"base_url", cfg.SpeechProviderBaseURL,
-			"asr_model", cfg.SpeechASRModel, "tts_model", cfg.SpeechTTSModel,
-			"max_concurrency", cfg.SpeechMaxConcurrency, "max_pending", cfg.SpeechMaxPending)
+	if !provider.ASRReady() {
+		logger.Warn("ASR provider is not configured; ASR will fail closed")
 	}
+	if !provider.TTSReady() {
+		logger.Warn("TTS provider is not configured; TTS will fail closed")
+	}
+	logger.Info("speech providers checked",
+		"asr_ready", provider.ASRReady(), "tts_ready", provider.TTSReady(),
+		"asr_model", cfg.SpeechASRModel, "tts_model", cfg.SpeechTTSModel,
+		"max_concurrency", cfg.SpeechMaxConcurrency, "max_pending", cfg.SpeechMaxPending)
 
 	srv := &http.Server{
 		Addr:              cfg.SpeechHTTPAddr,

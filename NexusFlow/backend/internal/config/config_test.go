@@ -126,3 +126,53 @@ func TestIsProdAcceptsAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestSpeechProviderEndpointsAreIndependent(t *testing.T) {
+	t.Setenv("SPEECH_PROVIDER_BASE_URL", "")
+	t.Setenv("SPEECH_PROVIDER_API_KEY", "")
+	t.Setenv("SPEECH_ASR_BASE_URL", "http://whisper:9900/v1")
+	t.Setenv("SPEECH_ASR_API_KEY", "asr-key")
+	t.Setenv("SPEECH_TTS_BASE_URL", "http://kokoro:9881/v1")
+	t.Setenv("SPEECH_TTS_API_KEY", "tts-key")
+
+	cfg := Load()
+	if cfg.SpeechASRBaseURL != "http://whisper:9900/v1" ||
+		cfg.SpeechASRAPIKey != "asr-key" ||
+		cfg.SpeechTTSBaseURL != "http://kokoro:9881/v1" ||
+		cfg.SpeechTTSAPIKey != "tts-key" {
+		t.Fatalf("split speech config = ASR(%q,%q) TTS(%q,%q)",
+			cfg.SpeechASRBaseURL, cfg.SpeechASRAPIKey,
+			cfg.SpeechTTSBaseURL, cfg.SpeechTTSAPIKey)
+	}
+}
+
+func TestSpeechProviderLegacyEndpointIsExplicitCompatibilityFallback(t *testing.T) {
+	t.Setenv("SPEECH_PROVIDER_BASE_URL", "http://legacy:9000/v1")
+	t.Setenv("SPEECH_PROVIDER_API_KEY", "legacy-key")
+	t.Setenv("SPEECH_ASR_BASE_URL", "")
+	t.Setenv("SPEECH_ASR_API_KEY", "")
+	t.Setenv("SPEECH_TTS_BASE_URL", "http://kokoro:9881/v1")
+	t.Setenv("SPEECH_TTS_API_KEY", "tts-key")
+
+	cfg := Load()
+	if cfg.SpeechASRBaseURL != "http://legacy:9000/v1" ||
+		cfg.SpeechASRAPIKey != "legacy-key" {
+		t.Fatalf("ASR legacy fallback = (%q,%q)", cfg.SpeechASRBaseURL, cfg.SpeechASRAPIKey)
+	}
+	if cfg.SpeechTTSBaseURL != "http://kokoro:9881/v1" ||
+		cfg.SpeechTTSAPIKey != "tts-key" {
+		t.Fatalf("TTS override = (%q,%q)", cfg.SpeechTTSBaseURL, cfg.SpeechTTSAPIKey)
+	}
+}
+
+func TestSpeechProviderLegacyKeyIsNotSentToAnOverriddenEndpoint(t *testing.T) {
+	t.Setenv("SPEECH_PROVIDER_BASE_URL", "http://legacy:9000/v1")
+	t.Setenv("SPEECH_PROVIDER_API_KEY", "legacy-key")
+	t.Setenv("SPEECH_ASR_BASE_URL", "http://local-whisper:9900/v1")
+	t.Setenv("SPEECH_ASR_API_KEY", "")
+
+	cfg := Load()
+	if cfg.SpeechASRAPIKey != "" {
+		t.Fatalf("ASR inherited legacy credential for a different endpoint: %q", cfg.SpeechASRAPIKey)
+	}
+}

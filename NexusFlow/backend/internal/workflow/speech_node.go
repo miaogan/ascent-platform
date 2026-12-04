@@ -42,6 +42,7 @@ func (n ASRNode) Run(
 	return map[string]any{
 		"text": out.Text, "language": out.Language, "asset_id": out.AssetID,
 		"model": out.Model, "provider": out.Provider, "duration_ms": out.DurationMS,
+		"device": out.Device, "provider_ms": out.ProviderMS,
 		"audio_seconds": out.AudioSeconds, "billable_units": out.BillableUnits,
 		"billing_unit": out.BillingUnit, "trace_id": out.TraceID,
 	}, nil
@@ -82,6 +83,7 @@ func (n TTSNode) Run(
 	return map[string]any{
 		"asset_id": out.AssetID, "content_type": out.ContentType, "size_bytes": out.SizeBytes,
 		"model": out.Model, "voice": out.Voice, "provider": out.Provider,
+		"device":     out.Device,
 		"latency_ms": out.LatencyMS, "billable_units": out.BillableUnits,
 		"billing_unit": out.BillingUnit, "trace_id": out.TraceID,
 	}, nil

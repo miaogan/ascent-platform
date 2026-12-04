@@ -91,7 +91,9 @@ type ASRResponse struct {
 	AssetID       string  `json:"asset_id"`
 	Model         string  `json:"model"`
 	Provider      string  `json:"provider"`
+	Device        string  `json:"device,omitempty"`
 	DurationMS    int64   `json:"duration_ms"`
+	ProviderMS    int64   `json:"provider_ms,omitempty"`
 	AudioSeconds  float64 `json:"audio_seconds"`
 	BillableUnits int64   `json:"billable_units"`
 	BillingUnit   string  `json:"billing_unit"`
@@ -113,6 +115,7 @@ type TTSResponse struct {
 	Model         string `json:"model"`
 	Voice         string `json:"voice"`
 	Provider      string `json:"provider"`
+	Device        string `json:"device,omitempty"`
 	LatencyMS     int64  `json:"latency_ms"`
 	BillableUnits int64  `json:"billable_units"`
 	BillingUnit   string `json:"billing_unit"`
@@ -132,6 +135,8 @@ type Transcription struct {
 	Text         string
 	Language     string
 	AudioSeconds float64
+	Device       string
+	ProcessingMS int64
 }
 
 type SynthesisInput struct {
@@ -145,6 +150,7 @@ type SynthesisInput struct {
 type Synthesis struct {
 	Data        []byte
 	ContentType string
+	Device      string
 }
 
 // Provider is the only boundary that owns model access.
@@ -152,7 +158,8 @@ type Provider interface {
 	Name() string
 	ASRModel() string
 	TTSModel() string
-	Ready() bool
+	ASRReady() bool
+	TTSReady() bool
 	Transcribe(ctx context.Context, in TranscribeInput) (Transcription, error)
 	Synthesize(ctx context.Context, in SynthesisInput) (Synthesis, error)
 }

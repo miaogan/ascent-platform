@@ -18,40 +18,52 @@ const maxProviderResponseBytes = 50 << 20
 // compatible local GPU model server can sit behind it without changing the
 // platform contract.
 type OpenAIProvider struct {
-	baseURL  string
-	apiKey   string
-	asrModel string
-	ttsModel string
-	client   *http.Client
+	asrBaseURL string
+	asrAPIKey  string
+	ttsBaseURL string
+	ttsAPIKey  string
+	asrModel   string
+	ttsModel   string
+	client     *http.Client
 }
 
-func NewOpenAIProvider(
-	baseURL, apiKey, asrModel, ttsModel string, timeout time.Duration,
-) *OpenAIProvider {
+type OpenAIConfig struct {
+	ASRBaseURL string
+	ASRAPIKey  string
+	TTSBaseURL string
+	TTSAPIKey  string
+	ASRModel   string
+	TTSModel   string
+	Timeout    time.Duration
+}
+
+func NewOpenAIProvider(cfg OpenAIConfig) *OpenAIProvider {
+	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = 120 * time.Second
 	}
 	return &OpenAIProvider{
-		baseURL:  strings.TrimRight(strings.TrimSpace(baseURL), "/"),
-		apiKey:   strings.TrimSpace(apiKey),
-		asrModel: strings.TrimSpace(asrModel),
-		ttsModel: strings.TrimSpace(ttsModel),
-		client:   &http.Client{Timeout: timeout},
+		asrBaseURL: strings.TrimRight(strings.TrimSpace(cfg.ASRBaseURL), "/"),
+		asrAPIKey:  strings.TrimSpace(cfg.ASRAPIKey),
+		ttsBaseURL: strings.TrimRight(strings.TrimSpace(cfg.TTSBaseURL), "/"),
+		ttsAPIKey:  strings.TrimSpace(cfg.TTSAPIKey),
+		asrModel:   strings.TrimSpace(cfg.ASRModel),
+		ttsModel:   strings.TrimSpace(cfg.TTSModel),
+		client:     &http.Client{Timeout: timeout},
 	}
 }
 
 func (p *OpenAIProvider) Name() string     { return "openai-compatible" }
 func (p *OpenAIProvider) ASRModel() string { return p.asrModel }
 func (p *OpenAIProvider) TTSModel() string { return p.ttsModel }
-func (p *OpenAIProvider) Ready() bool {
-	return p.baseURL != "" && p.apiKey != "" && p.asrModel != "" && p.ttsModel != ""
-}
+func (p *OpenAIProvider) ASRReady() bool   { return p.asrBaseURL != "" && p.asrModel != "" }
+func (p *OpenAIProvider) TTSReady() bool   { return p.ttsBaseURL != "" && p.ttsModel != "" }
 
 func (p *OpenAIProvider) Transcribe(
 	ctx context.Context, in TranscribeInput,
 ) (Transcription, error) {
-	if !p.Ready() {
-		return Transcription{}, Unavailable("speech provider is not configured")
+	if !p.ASRReady() {
+		return Transcription{}, Unavailable("ASR provider is not configured")
 	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -75,13 +87,13 @@ func (p *OpenAIProvider) Transcribe(
 	}
 
 	req, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, p.baseURL+"/audio/transcriptions", &body,
+		ctx, http.MethodPost, p.asrBaseURL+"/audio/transcriptions", &body,
 	)
 	if err != nil {
 		return Transcription{}, Unavailable("speech provider request could not be created")
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	setProviderHeaders(req, in.Meta, p.apiKey)
+	setProviderHeaders(req, in.Meta, p.asrAPIKey)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return Transcription{}, Unavailable("speech provider request failed")
@@ -95,9 +107,11 @@ func (p *OpenAIProvider) Transcribe(
 		return Transcription{}, providerStatusError(resp.StatusCode)
 	}
 	var decoded struct {
-		Text     string  `json:"text"`
-		Language string  `json:"language"`
-		Duration float64 `json:"duration"`
+		Text         string  `json:"text"`
+		Language     string  `json:"language"`
+		Duration     float64 `json:"duration"`
+		Device       string  `json:"device"`
+		ProcessingMS int64   `json:"processing_ms"`
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return Transcription{}, Unavailable("speech provider returned an invalid response")
@@ -111,14 +125,15 @@ func (p *OpenAIProvider) Transcribe(
 	}
 	return Transcription{
 		Text: decoded.Text, Language: language, AudioSeconds: decoded.Duration,
+		Device: strings.TrimSpace(decoded.Device), ProcessingMS: decoded.ProcessingMS,
 	}, nil
 }
 
 func (p *OpenAIProvider) Synthesize(
 	ctx context.Context, in SynthesisInput,
 ) (Synthesis, error) {
-	if !p.Ready() {
-		return Synthesis{}, Unavailable("speech provider is not configured")
+	if !p.TTSReady() {
+		return Synthesis{}, Unavailable("TTS provider is not configured")
 	}
 	payload := map[string]any{
 		"model": p.ttsModel,
@@ -138,13 +153,13 @@ func (p *OpenAIProvider) Synthesize(
 		return Synthesis{}, Unavailable("speech provider request could not be created")
 	}
 	req, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, p.baseURL+"/audio/speech", bytes.NewReader(rawBody),
+		ctx, http.MethodPost, p.ttsBaseURL+"/audio/speech", bytes.NewReader(rawBody),
 	)
 	if err != nil {
 		return Synthesis{}, Unavailable("speech provider request could not be created")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	setProviderHeaders(req, in.Meta, p.apiKey)
+	setProviderHeaders(req, in.Meta, p.ttsAPIKey)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return Synthesis{}, Unavailable("speech provider request failed")
@@ -168,11 +183,16 @@ func (p *OpenAIProvider) Synthesize(
 	if contentType == "application/octet-stream" {
 		contentType = formatContentType(in.Format)
 	}
-	return Synthesis{Data: data, ContentType: contentType}, nil
+	return Synthesis{
+		Data: data, ContentType: contentType,
+		Device: strings.TrimSpace(resp.Header.Get("X-Speech-Device")),
+	}, nil
 }
 
 func setProviderHeaders(req *http.Request, meta Meta, apiKey string) {
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 	if meta.TenantID != "" {
 		req.Header.Set("x-tenant-id", meta.TenantID)
 	}

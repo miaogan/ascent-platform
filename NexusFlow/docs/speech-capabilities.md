@@ -156,18 +156,27 @@ TTS 返回新的 `asset_id`。应用通过 `GET /v1/assets/:id` 读取音频；�
 
 ## 部署配置
 
-本地配置脚本会生成 `SPEECH_SERVICE_TOKEN`。模型提供方还需配置：
+本地配置脚本会生成 `SPEECH_SERVICE_TOKEN`。ASR 与 TTS 提供方分别配置，
+可以指向不同主机、端口和模型服务：
 
 ```dotenv
-SPEECH_PROVIDER_BASE_URL=https://speech.example.com/v1
-SPEECH_PROVIDER_API_KEY=...
-SPEECH_ASR_MODEL=whisper-1
-SPEECH_TTS_MODEL=tts-1
+SPEECH_ASR_BASE_URL=http://faster-whisper:9900/v1
+SPEECH_ASR_API_KEY=
+SPEECH_TTS_BASE_URL=http://kokoro-tts:9881/v1
+SPEECH_TTS_API_KEY=
+SPEECH_ASR_MODEL=large-v3-turbo
+SPEECH_TTS_MODEL=kokoro
 ```
 
 提供方遵循 OpenAI 兼容的 `/audio/transcriptions` 与 `/audio/speech` 协议。密钥只存在于
-`speech-service`，Gateway 和工作流引擎不持有模型密钥。没有配置模型时服务保持可探测，
-但 ASR/TTS 请求明确返回 `CAPABILITY_UNAVAILABLE`。
+`speech-service`，Gateway 和工作流引擎不持有模型密钥。旧的单一
+`SPEECH_PROVIDER_BASE_URL` / `SPEECH_PROVIDER_API_KEY` 仅作为两个能力都未单独配置时的
+兼容回退。只有 TTS 配置时，ASR 不会借用 TTS 地址，而是明确返回
+`CAPABILITY_UNAVAILABLE`；反向同理。
+
+`GET /healthz` 的 `asr_ready` 与 `tts_ready` 分别表示两个方向是否已配置。真实本地
+faster-whisper 服务、模型挂载、GPU/CPU 边界和闭环复跑方式见
+[`local-faster-whisper-asr.md`](local-faster-whisper-asr.md)。
 
 ## 验证
 
@@ -178,4 +187,5 @@ go test ./internal/asset ./internal/speech ./internal/workflow ./internal/gatewa
 
 测试覆盖资源隔离、音频文件头校验、ASR/TTS 提供方协议、无降级失败、队列优先级、
 工作流 `asset_id` 传递、Gateway 身份透传和 capability 计费记录。真实模型延迟、吞吐和
-成本必须在目标 GPU/供应商环境另行验证。
+成本必须在目标 GPU/供应商环境另行验证。`SPEECH_REAL_E2E=1` 时还会运行真实
+`tts -> asr` 工作流测试；未配置该变量时的 skip 不等于真实验证通过。

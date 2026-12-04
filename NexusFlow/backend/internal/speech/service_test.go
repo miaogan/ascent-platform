@@ -29,7 +29,8 @@ func (denyQuota) Close() error                                { return nil }
 func (p *fakeProvider) Name() string     { return "fake-provider" }
 func (p *fakeProvider) ASRModel() string { return "fake-asr" }
 func (p *fakeProvider) TTSModel() string { return "fake-tts" }
-func (p *fakeProvider) Ready() bool      { return true }
+func (p *fakeProvider) ASRReady() bool   { return true }
+func (p *fakeProvider) TTSReady() bool   { return true }
 func (p *fakeProvider) Transcribe(context.Context, TranscribeInput) (Transcription, error) {
 	return p.transcript, p.err
 }
@@ -134,6 +135,41 @@ func TestSpeechServiceFailsClosedWhenProviderIsUnavailable(t *testing.T) {
 		t.Fatalf("asr = %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSpeechServiceReportsCapabilityReadinessSeparately(t *testing.T) {
+	provider := &fakeProvider{
+		transcript: Transcription{Text: "hello", AudioSeconds: 1},
+		audio:      []byte("RIFF\x00\x00\x00\x00WAVEtts"),
+	}
+	service, _, _ := newSpeechTestService(t, provider)
+	service.provider = &partialProvider{fakeProvider: provider, asrReady: false}
+
+	health := httptest.NewRecorder()
+	service.Handler().ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if health.Code != http.StatusOK ||
+		!bytes.Contains(health.Body.Bytes(), []byte(`"asr_ready":false`)) ||
+		!bytes.Contains(health.Body.Bytes(), []byte(`"tts_ready":true`)) {
+		t.Fatalf("health = %d %s", health.Code, health.Body.String())
+	}
+
+	rec := speechRequest(t, service, "/v1/asr", `{"asset_id":"missing"}`)
+	if rec.Code != http.StatusServiceUnavailable ||
+		!bytes.Contains(rec.Body.Bytes(), []byte(CodeCapabilityUnavailable)) {
+		t.Fatalf("unconfigured ASR = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = speechRequest(t, service, "/v1/tts", `{"text":"hello","format":"wav"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured TTS = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type partialProvider struct {
+	*fakeProvider
+	asrReady bool
+}
+
+func (p *partialProvider) ASRReady() bool { return p.asrReady }
 
 func TestSpeechServiceRequiresBillableASRDuration(t *testing.T) {
 	provider := &fakeProvider{transcript: Transcription{Text: "hello"}}

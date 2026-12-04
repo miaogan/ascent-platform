@@ -62,9 +62,15 @@ type Config struct {
 	// workflow-engine. SpeechServiceToken authenticates those internal calls.
 	SpeechTarget       string
 	SpeechServiceToken string
-	// The provider boundary is OpenAI-compatible and may target a local GPU
-	// worker or a managed speech API. Empty credentials make endpoints fail
-	// closed with CAPABILITY_UNAVAILABLE.
+	// ASR and TTS are independently routed. Each capability may target a local
+	// model service or a managed API. Missing endpoints fail only that
+	// capability closed with CAPABILITY_UNAVAILABLE.
+	SpeechASRBaseURL string
+	SpeechASRAPIKey  string
+	SpeechTTSBaseURL string
+	SpeechTTSAPIKey  string
+	// Legacy single-provider settings remain for deployments where one service
+	// implemented both capabilities.
 	SpeechProviderBaseURL string
 	SpeechProviderAPIKey  string
 	SpeechASRModel        string
@@ -291,6 +297,24 @@ func Load() Config {
 	if !allowPrivate {
 		defaultJWTSecret = ""
 	}
+	legacySpeechBaseURL := env("SPEECH_PROVIDER_BASE_URL", "")
+	legacySpeechAPIKey := env("SPEECH_PROVIDER_API_KEY", "")
+	speechASRBaseURL := env("SPEECH_ASR_BASE_URL", "")
+	speechASRAPIKey := env("SPEECH_ASR_API_KEY", "")
+	if speechASRBaseURL == "" {
+		speechASRBaseURL = legacySpeechBaseURL
+		if speechASRAPIKey == "" {
+			speechASRAPIKey = legacySpeechAPIKey
+		}
+	}
+	speechTTSBaseURL := env("SPEECH_TTS_BASE_URL", "")
+	speechTTSAPIKey := env("SPEECH_TTS_API_KEY", "")
+	if speechTTSBaseURL == "" {
+		speechTTSBaseURL = legacySpeechBaseURL
+		if speechTTSAPIKey == "" {
+			speechTTSAPIKey = legacySpeechAPIKey
+		}
+	}
 	return Config{
 		Env: appEnv,
 
@@ -318,8 +342,12 @@ func Load() Config {
 		SpeechHTTPAddr:         env("SPEECH_HTTP_ADDR", ":8083"),
 		SpeechTarget:           env("SPEECH_TARGET", "http://127.0.0.1:8083"),
 		SpeechServiceToken:     env("SPEECH_SERVICE_TOKEN", ""),
-		SpeechProviderBaseURL:  env("SPEECH_PROVIDER_BASE_URL", ""),
-		SpeechProviderAPIKey:   env("SPEECH_PROVIDER_API_KEY", ""),
+		SpeechASRBaseURL:       speechASRBaseURL,
+		SpeechASRAPIKey:        speechASRAPIKey,
+		SpeechTTSBaseURL:       speechTTSBaseURL,
+		SpeechTTSAPIKey:        speechTTSAPIKey,
+		SpeechProviderBaseURL:  legacySpeechBaseURL,
+		SpeechProviderAPIKey:   legacySpeechAPIKey,
 		SpeechASRModel:         env("SPEECH_ASR_MODEL", "whisper-1"),
 		SpeechTTSModel:         env("SPEECH_TTS_MODEL", "tts-1"),
 		SpeechRequestTimeout:   envDuration("SPEECH_REQUEST_TIMEOUT", 3*time.Minute),

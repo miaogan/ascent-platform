@@ -70,7 +70,10 @@ business E2E paths through one edge.
 - Two replicas each of the gateway, learner backend/frontend, auth, user, query, and
   processing worker in the local HA overlay.
 - Offline ASR/TTS asset flow, strict unavailable errors, native workflow nodes, and
-  capability-level billing/audit records against fake model providers.
+  capability-level billing/audit records. ERIS-18 additionally verified a local
+  Kokoro WAV through the native `tts -> asr` workflow into faster-whisper
+  `large-v3-turbo` on CUDA; setup and limits are in
+  [Local speech](NexusFlow/docs/local-faster-whisper-asr.md).
 - The current test evidence is summarized in [Testing](docs/testing.md).
 
 ### Not yet production-validated

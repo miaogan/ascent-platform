@@ -72,7 +72,9 @@ func (s *Service) Handler() http.Handler {
 }
 
 func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
-	ready := s.provider != nil && s.provider.Ready()
+	asrReady := providerASRReady(s.provider)
+	ttsReady := providerTTSReady(s.provider)
+	ready := asrReady && ttsReady
 	status := "ok"
 	if !ready {
 		status = "degraded"
@@ -81,6 +83,8 @@ func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
 		"status":          status,
 		"provider":        providerName(s.provider),
 		"ready":           ready,
+		"asr_ready":       asrReady,
+		"tts_ready":       ttsReady,
 		"asr_model":       providerASRModel(s.provider),
 		"tts_model":       providerTTSModel(s.provider),
 		"max_concurrency": s.governor.maxActive,
@@ -94,6 +98,13 @@ func (s *Service) asr(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
+	if !providerASRReady(s.provider) {
+		s.recordResult(meta, CapabilityASR, providerASRModel(s.provider), started,
+			http.StatusServiceUnavailable, CodeCapabilityUnavailable,
+			BillingUnitAudioMillisecond, 0)
+		writeSpeechError(w, Unavailable("ASR provider is not configured"), meta.TraceID)
+		return
+	}
 	var req ASRRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		s.record(meta, capability.Call{
@@ -207,7 +218,8 @@ func (s *Service) asr(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ASRResponse{
 		Text: transcript.Text, Language: transcript.Language, AssetID: input.ID,
 		Model: s.provider.ASRModel(), Provider: s.provider.Name(),
-		DurationMS: time.Since(started).Milliseconds(), AudioSeconds: seconds,
+		Device: transcript.Device, DurationMS: time.Since(started).Milliseconds(),
+		ProviderMS: transcript.ProcessingMS, AudioSeconds: seconds,
 		BillableUnits: units, BillingUnit: BillingUnitAudioMillisecond, TraceID: meta.TraceID,
 	})
 }
@@ -218,6 +230,12 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
+	if !providerTTSReady(s.provider) {
+		s.recordResult(meta, CapabilityTTS, providerTTSModel(s.provider), started,
+			http.StatusServiceUnavailable, CodeCapabilityUnavailable, BillingUnitCharacter, 0)
+		writeSpeechError(w, Unavailable("TTS provider is not configured"), meta.TraceID)
+		return
+	}
 	var req TTSRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		s.recordResult(meta, CapabilityTTS, "", started, http.StatusBadRequest,
@@ -339,6 +357,7 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, TTSResponse{
 		AssetID: output.ID, ContentType: output.ContentType, SizeBytes: output.SizeBytes,
 		Model: s.provider.TTSModel(), Voice: voice, Provider: s.provider.Name(),
+		Device:    synth.Device,
 		LatencyMS: time.Since(started).Milliseconds(), BillableUnits: units,
 		BillingUnit: BillingUnitCharacter, TraceID: meta.TraceID,
 	})
@@ -495,6 +514,14 @@ func providerTTSModel(provider Provider) string {
 		return ""
 	}
 	return provider.TTSModel()
+}
+
+func providerASRReady(provider Provider) bool {
+	return provider != nil && provider.ASRReady()
+}
+
+func providerTTSReady(provider Provider) bool {
+	return provider != nil && provider.TTSReady()
 }
 
 func speechErrorStatus(err error) (int, string) {
