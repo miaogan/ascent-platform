@@ -53,6 +53,7 @@ class AgentSpec:
     max_turns: int = 0
     token_budget: int = 0
     risk: Literal["read", "write", "execute", "external"] = "read"
+    created_by: str = ""
     # Empty means shared/global (built-in agents); custom SubAgents set the
     # owning tenant so a spoke is only visible to that tenant.
     tenant_id: str = ""
@@ -83,8 +84,12 @@ class AgentRegistry:
             time.monotonic() + spec.ttl_seconds if spec.ttl_seconds > 0 else None
         )
         with self._lock:
+            existing = self._agents.get((spec.tenant_id, spec.name))
             self._agents[(spec.tenant_id, spec.name)] = AgentState(
-                spec=spec, expires_at=expires_at
+                spec=spec,
+                failures=existing.failures if existing is not None else 0,
+                healthy=existing.healthy if existing is not None else True,
+                expires_at=expires_at,
             )
 
     def _lookup(self, name: str, tenant_id: str) -> AgentState | None:
@@ -228,6 +233,7 @@ class AgentRegistry:
                     "ttl_seconds": state.spec.ttl_seconds,
                     "version": state.spec.version,
                     "risk": state.spec.risk,
+                    "created_by": state.spec.created_by,
                     "model": state.spec.model,
                     "tools": sorted(state.spec.tools),
                     "skills": sorted(state.spec.skills),

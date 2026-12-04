@@ -320,7 +320,8 @@ def test_custom_agent_persist_failure_does_not_register(
         "/v1/agents", json=_body(), headers={"x-tenant-id": "t1"}
     )
 
-    assert response.status_code == 500
+    assert response.status_code == 503
+    assert "db down" not in response.text
     assert registry.get("custom.agent", "t1") is None
 
 

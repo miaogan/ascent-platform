@@ -191,7 +191,7 @@ Agent Hub 是 intent / summary / memory 的中心节点，Hub 与 Agent 构成�
 
 **实现边界（2026-11-27）**
 
-- 运行、审批与审计状态：默认仍为进程内实现（`MemoryRunStore` / `ApprovalService` / `AuditLog`），重启即丢失；设置 `WORKFLOW_RUN_STORE_DRIVER=postgres`、`AGENT_HUB_APPROVAL_DRIVER=postgres`、`AGENT_HUB_AUDIT_DRIVER=postgres`（配合 `WORKFLOW_RUN_DATABASE_URL` / `AGENT_HUB_STATE_DATABASE_URL`）后分别落库 `workflow_executions` / `workflow_approvals`、`agent_approvals`、`audit_logs`，多副本共享。
+- 运行、审批与审计状态：工作流开发态仍可使用进程内 `MemoryRunStore`；Agent Hub 的 `memory` 仅限 `APP_ENV=dev` 的显式开发配置。生产要求 `AGENT_HUB_REGISTRY_DRIVER`、`AGENT_HUB_APPROVAL_DRIVER`、`AGENT_HUB_AUDIT_DRIVER`、`AGENT_HUB_MCP_SESSION_DRIVER=postgres`，DSN 缺失、连接或迁移失败会 fail-closed。版本化迁移和连接池说明见 `docs/agent-hub-postgres.md`。
 - 多副本：Postgres 模式下同一 run 的挂起与审批对所有副本可见；审批使用 `SELECT ... FOR UPDATE` + 状态 CAS，重复/并发决策返回 409。若继续使用内存模式，仍需粘性路由。
 - 审计留存：新建 `audit_logs` 按 `created_at` 月分区（`audit_logs_pYYYYMM`），启动与每小时维护预建当月 + 次月分区，并按 `AGENT_HUB_AUDIT_RETENTION_DAYS`（默认 180，`0` 永久保留）整月 `DROP` 过期分区；已存在的非分区表需手工迁移，迁移前退化为 `DELETE` 过期行。Hub 自身仍保留进程内环形缓冲作为降级路径。
 - MCP：支持 Streamable HTTP（`POST/GET/DELETE /mcp` + `Mcp-Session-Id`）、旧版 HTTP+SSE 与 stdio，统一实现 `initialize`、`tools/list|call`、`resources/list|templates/list|read|subscribe|unsubscribe`、`prompts/list|get`；订阅变更通过 `GET /mcp` 轮询快照后推送 `notifications/resources/updated`，资源目录变化时推送 `notifications/resources/list_changed`。会话元数据（存在性、租户、订阅、指纹）由 `SessionStore` 承载：默认 memory 为单副本，`AGENT_HUB_MCP_SESSION_DRIVER=postgres` 时写入共享 `mcp_sessions`，任意副本可续接会话（SSE 流仍绑定当前副本），空闲超过 `AGENT_HUB_MCP_SESSION_TTL_SECONDS` 自动清理。

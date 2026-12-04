@@ -85,12 +85,14 @@ data:
   AGENT_HUB_DYNAMIC_REGISTRATION: "false"
   # Tenant-scoped custom SubAgents persist in Postgres.
   AGENT_HUB_REGISTRY_DRIVER: "postgres"
-  AGENT_HUB_REGISTRY_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
   # HITL approval tickets and the audit trail are shared across replicas.
   AGENT_HUB_APPROVAL_DRIVER: "postgres"
   AGENT_HUB_AUDIT_DRIVER: "postgres"
   AGENT_HUB_AUDIT_RETENTION_DAYS: "180"
-  AGENT_HUB_STATE_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  AGENT_HUB_DATABASE_POOL_MIN_SIZE: "1"
+  AGENT_HUB_DATABASE_POOL_MAX_SIZE: "10"
+  AGENT_HUB_DATABASE_CONNECT_TIMEOUT_SECONDS: "5"
+  AGENT_HUB_REGISTRY_RECONCILE_SECONDS: "2"
   # Tools / reasoning / MCP / HITL switches (roll out in order).
   AGENT_HUB_TOOLS_ENABLED: "false"
   AGENT_HUB_REASONING_ENABLED: "false"
@@ -136,9 +138,11 @@ metadata:
   namespace: nexusflow
 type: Opaque
 stringData:
-  # Matches the password embedded in the Postgres DSNs below; LightRAG's PG
-  # storages read POSTGRES_* from the environment.
+  # Use replacement values from a secret manager before applying this sample.
+  # The Agent Hub DSNs stay in this Secret, never in the ConfigMap or image.
   POSTGRES_PASSWORD: "change-me"
+  AGENT_HUB_REGISTRY_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
+  AGENT_HUB_STATE_DATABASE_URL: "postgresql://nexusflow:change-me@postgres.nexusflow.svc:5432/nexusflow"
   OPENSANDBOX_TOKEN: ""
   # Shared by gateway -> workflow and agent-hub -> workflow; empty disables
   # the direct-access check (dev only).
@@ -964,6 +968,16 @@ spec:
               port: 8001
             initialDelaySeconds: 10
             periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8001
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
               cpu: 250m

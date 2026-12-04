@@ -7,15 +7,29 @@ from nexusflow_agents.main import app
 client = TestClient(app)
 
 
-def test_health_lists_local_agents() -> None:
+def test_health_is_process_liveness_only() -> None:
     resp = client.get("/healthz")
 
     assert resp.status_code == 200
     body = resp.json()
     assert body["role"] == "all"
     assert body["mode"] == "local"
-    names = {agent["name"] for agent in body["agents"]}
-    assert {"local.intent", "local.summary", "local.memory"} <= names
+    assert body["status"] == "ok"
+    assert "agents" not in body
+
+
+def test_readyz_reports_enabled_memory_backends() -> None:
+    resp = client.get("/readyz")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["backends"]["registry"] == {
+        "driver": "memory",
+        "enabled": True,
+        "ready": True,
+        "development_only": True,
+    }
 
 
 def test_internal_agent_contracts() -> None:

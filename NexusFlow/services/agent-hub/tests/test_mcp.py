@@ -16,6 +16,7 @@ from nexusflow_agents.core.tooling import ToolRegistry, ToolService, ToolSpec
 from nexusflow_agents.mcp import server as mcp_server
 from nexusflow_agents.mcp import stdio as mcp_stdio
 from nexusflow_agents.mcp.client import parse_servers
+from nexusflow_agents.mcp.sessions import SessionStoreUnavailable
 
 
 def _service() -> ToolService:
@@ -310,6 +311,70 @@ def test_memory_session_store_tracks_subscriptions() -> None:
     store.delete("s1")
     assert store.exists("s1") is False
     assert store.count() == 0
+
+
+class _UnavailableSessionStore:
+    def __init__(self, *, fail_tenant: bool = False) -> None:
+        self.fail_tenant = fail_tenant
+
+    def exists(self, _: str) -> bool:
+        if self.fail_tenant:
+            return True
+        raise SessionStoreUnavailable("exists", "connection_error")
+
+    def tenant(self, _: str) -> str:
+        raise SessionStoreUnavailable("tenant", "connection_error")
+
+    def count(self) -> int:
+        raise SessionStoreUnavailable("count", "connection_error")
+
+    def create(self, *_: Any) -> None:
+        raise SessionStoreUnavailable("create", "connection_error")
+
+    def clear(self) -> None:
+        return
+
+
+def test_mcp_session_database_failure_is_service_unavailable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _UnavailableSessionStore()
+    monkeypatch.setattr(mcp_server, "get_session_store", lambda: store)
+
+    lookup = _rpc(
+        client,
+        "initialize",
+        headers={"Mcp-Session-Id": "existing-session"},
+    )
+    assert lookup.status_code == 503
+    assert lookup.json()["error"] == {
+        "code": "mcp_session_unavailable",
+        "message": "MCP session persistence is unavailable",
+        "operation": "exists",
+        "error_code": "connection_error",
+        "retryable": True,
+    }
+
+    created = _rpc(client, "initialize")
+    assert created.status_code == 503
+    assert created.json()["error"]["operation"] == "count"
+    assert "Mcp-Session-Id" not in created.headers
+
+
+def test_mcp_tenant_lookup_failure_does_not_become_not_found(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _UnavailableSessionStore(fail_tenant=True)
+    monkeypatch.setattr(mcp_server, "get_session_store", lambda: store)
+
+    response = _rpc(
+        client,
+        "resources/subscribe",
+        {"uri": "nexusflow://agents"},
+        {"Mcp-Session-Id": "existing-session"},
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["operation"] == "tenant"
 
 
 def test_stream_close_keeps_initialized_session() -> None:

@@ -549,6 +549,9 @@ services:
     build:
       context: ../services/agent-hub
     environment:
+      # Production rejects memory persistence and fails startup/readiness when
+      # a selected PostgreSQL backend cannot connect or migrate.
+      APP_ENV: prod
       AGENT_HUB_ROLE: all
       AGENT_HUB_MODE: ${AGENT_HUB_MODE:-local}
       AGENT_HUB_PORT: "8001"
@@ -560,6 +563,10 @@ services:
       # Tenant-scoped custom SubAgents persist in Postgres.
       AGENT_HUB_REGISTRY_DRIVER: ${AGENT_HUB_REGISTRY_DRIVER:-postgres}
       AGENT_HUB_REGISTRY_DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:-nexusflow}@postgres:5432/nexusflow
+      AGENT_HUB_DATABASE_POOL_MIN_SIZE: ${AGENT_HUB_DATABASE_POOL_MIN_SIZE:-1}
+      AGENT_HUB_DATABASE_POOL_MAX_SIZE: ${AGENT_HUB_DATABASE_POOL_MAX_SIZE:-10}
+      AGENT_HUB_DATABASE_CONNECT_TIMEOUT_SECONDS: ${AGENT_HUB_DATABASE_CONNECT_TIMEOUT_SECONDS:-5}
+      AGENT_HUB_REGISTRY_RECONCILE_SECONDS: ${AGENT_HUB_REGISTRY_RECONCILE_SECONDS:-2}
       # HITL approval tickets and the audit trail persist in Postgres so every
       # replica sees the same pending/decided state.
       AGENT_HUB_APPROVAL_DRIVER: ${AGENT_HUB_APPROVAL_DRIVER:-postgres}

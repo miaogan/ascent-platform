@@ -12,9 +12,10 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from nexusflow_agents.core.config import get_hub_settings
+from nexusflow_agents.core.database import DatabaseUnavailable, safe_error_code
 from nexusflow_agents.core.runtime import get_registry, get_tools
 from nexusflow_agents.core.tooling import ApprovalRequired, ToolError
-from nexusflow_agents.mcp.sessions import get_session_store
+from nexusflow_agents.mcp.sessions import SessionStoreUnavailable, get_session_store
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,25 @@ def _check_access(request: Request) -> None:
         )
         if supplied != settings.admin_token:
             raise HTTPException(status_code=401, detail="invalid service token")
+
+
+def _session_unavailable_response(
+    exc: SessionStoreUnavailable | DatabaseUnavailable,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": {
+                "code": "mcp_session_unavailable",
+                "message": "MCP session persistence is unavailable",
+                "operation": getattr(exc, "operation", "initialize"),
+                "error_code": getattr(
+                    exc, "code", safe_error_code(exc, "session_store_error")
+                ),
+                "retryable": True,
+            }
+        },
+    )
 
 
 def _tool_snapshot() -> list[dict[str, Any]]:
@@ -271,7 +291,9 @@ def _collect_list_changed(session_id: str) -> list[dict[str, Any]]:
     return [{"jsonrpc": "2.0", "method": "notifications/resources/list_changed"}]
 
 
-def _drop_stream_session(session_id: str, delete: bool = False) -> None:
+def _drop_stream_session(
+    session_id: str, delete: bool = False, *, raise_on_error: bool = False
+) -> None:
     """Releases the in-process stream handle.
 
     A GET stream closing must not invalidate a session created by POST
@@ -281,7 +303,15 @@ def _drop_stream_session(session_id: str, delete: bool = False) -> None:
     """
     _stream_queues.pop(session_id, None)
     if delete:
-        get_session_store().delete(session_id)
+        try:
+            get_session_store().delete(session_id)
+        except (SessionStoreUnavailable, DatabaseUnavailable) as exc:
+            if raise_on_error:
+                raise
+            logger.warning(
+                "mcp ephemeral session cleanup failed code=%s",
+                getattr(exc, "code", safe_error_code(exc, "session_cleanup_error")),
+            )
 
 
 def _prompt_defs() -> list[dict[str, Any]]:
@@ -588,26 +618,29 @@ async def mcp_endpoint(request: Request) -> Response:
     if early is not None:
         return JSONResponse(status_code=200, content=early)
 
-    session_id = request.headers.get("mcp-session-id", "")
-    store = get_session_store()
-    if session_id and not store.exists(session_id):
-        raise HTTPException(status_code=404, detail="unknown MCP session")
-    if (
-        not session_id
-        and isinstance(payload, dict)
-        and payload.get("method") == "initialize"
-    ):
-        if store.count() >= MAX_STREAM_SESSIONS:
-            raise HTTPException(status_code=503, detail="too many MCP sessions")
-        session_id = uuid.uuid4().hex
-        params = payload.get("params") or {}
-        store.create(
-            session_id,
-            _request_tenant(params) if isinstance(params, dict) else "",
-            _resource_list_fingerprint(),
-        )
+    try:
+        session_id = request.headers.get("mcp-session-id", "")
+        store = get_session_store()
+        if session_id and not store.exists(session_id):
+            raise HTTPException(status_code=404, detail="unknown MCP session")
+        if (
+            not session_id
+            and isinstance(payload, dict)
+            and payload.get("method") == "initialize"
+        ):
+            if store.count() >= MAX_STREAM_SESSIONS:
+                raise HTTPException(status_code=503, detail="too many MCP sessions")
+            session_id = uuid.uuid4().hex
+            params = payload.get("params") or {}
+            store.create(
+                session_id,
+                _request_tenant(params) if isinstance(params, dict) else "",
+                _resource_list_fingerprint(),
+            )
 
-    response = handle_payload(payload, session_id)
+        response = handle_payload(payload, session_id)
+    except (SessionStoreUnavailable, DatabaseUnavailable) as exc:
+        return _session_unavailable_response(exc)
     headers = {"Mcp-Session-Id": session_id} if session_id else {}
     if response is None:
         return Response(status_code=202, headers=headers)
@@ -629,7 +662,7 @@ async def mcp_endpoint(request: Request) -> Response:
 
 
 @router.get("/mcp")
-async def mcp_stream(request: Request) -> StreamingResponse:
+async def mcp_stream(request: Request) -> Response:
     """Streamable HTTP GET: server-initiated messages for a session.
 
     Subscribed resources are diffed on every keepalive tick and emitted as
@@ -641,18 +674,21 @@ async def mcp_stream(request: Request) -> StreamingResponse:
             status_code=406, detail="Accept must include text/event-stream"
         )
     session_id = request.headers.get("mcp-session-id", "")
-    store = get_session_store()
-    created = False
-    if session_id:
-        if not store.exists(session_id):
-            raise HTTPException(status_code=404, detail="unknown MCP session")
-    else:
-        if store.count() >= MAX_STREAM_SESSIONS:
-            raise HTTPException(status_code=503, detail="too many MCP sessions")
-        session_id = uuid.uuid4().hex
-        store.create(session_id, "", _resource_list_fingerprint())
-        created = True
-    queue = _stream_queues.setdefault(session_id, asyncio.Queue())
+    try:
+        store = get_session_store()
+        created = False
+        if session_id:
+            if not store.exists(session_id):
+                raise HTTPException(status_code=404, detail="unknown MCP session")
+        else:
+            if store.count() >= MAX_STREAM_SESSIONS:
+                raise HTTPException(status_code=503, detail="too many MCP sessions")
+            session_id = uuid.uuid4().hex
+            store.create(session_id, "", _resource_list_fingerprint())
+            created = True
+        queue = _stream_queues.setdefault(session_id, asyncio.Queue())
+    except (SessionStoreUnavailable, DatabaseUnavailable) as exc:
+        return _session_unavailable_response(exc)
 
     async def event_stream():
         try:
@@ -663,14 +699,27 @@ async def mcp_stream(request: Request) -> StreamingResponse:
                 try:
                     message = await asyncio.wait_for(queue.get(), timeout=15.0)
                 except TimeoutError:
-                    if not store.exists(session_id):
+                    try:
+                        if not store.exists(session_id):
+                            break
+                        for update in _collect_updates(session_id):
+                            data = json.dumps(update, ensure_ascii=False, default=str)
+                            yield f"event: message\ndata: {data}\n\n"
+                        for update in _collect_list_changed(session_id):
+                            data = json.dumps(update, ensure_ascii=False, default=str)
+                            yield f"event: message\ndata: {data}\n\n"
+                    except SessionStoreUnavailable as exc:
+                        data = json.dumps(
+                            {
+                                "code": "mcp_session_unavailable",
+                                "message": str(exc),
+                                "operation": exc.operation,
+                                "error_code": exc.code,
+                            },
+                            ensure_ascii=False,
+                        )
+                        yield f"event: error\ndata: {data}\n\n"
                         break
-                    for update in _collect_updates(session_id):
-                        data = json.dumps(update, ensure_ascii=False, default=str)
-                        yield f"event: message\ndata: {data}\n\n"
-                    for update in _collect_list_changed(session_id):
-                        data = json.dumps(update, ensure_ascii=False, default=str)
-                        yield f"event: message\ndata: {data}\n\n"
                     yield ": keepalive\n\n"
                     continue
                 data = json.dumps(message, ensure_ascii=False, default=str)
@@ -695,10 +744,13 @@ async def mcp_close(request: Request) -> Response:
     """Terminates a streamable HTTP session and its subscriptions."""
     _check_access(request)
     session_id = request.headers.get("mcp-session-id", "")
-    store = get_session_store()
-    if not session_id or not store.exists(session_id):
-        raise HTTPException(status_code=404, detail="unknown MCP session")
-    _drop_stream_session(session_id, delete=True)
+    try:
+        store = get_session_store()
+        if not session_id or not store.exists(session_id):
+            raise HTTPException(status_code=404, detail="unknown MCP session")
+        _drop_stream_session(session_id, delete=True, raise_on_error=True)
+    except (SessionStoreUnavailable, DatabaseUnavailable) as exc:
+        return _session_unavailable_response(exc)
     return Response(status_code=204)
 
 

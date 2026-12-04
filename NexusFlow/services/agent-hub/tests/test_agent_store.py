@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import time
+
+import pytest
+
 from nexusflow_agents.core.agent_store import (
     InMemoryAgentStore,
     build_agent_store,
@@ -65,9 +69,10 @@ def test_memory_store_upsert_replaces() -> None:
     assert specs[0].capabilities == frozenset({"tool.call"})
 
 
-def test_build_agent_store_falls_back_to_memory() -> None:
+def test_build_agent_store_never_falls_back_from_postgres() -> None:
     assert isinstance(build_agent_store("memory", ""), InMemoryAgentStore)
-    assert isinstance(build_agent_store("postgres", ""), InMemoryAgentStore)
+    with pytest.raises(ValueError, match="AGENT_HUB_REGISTRY_DATABASE_URL"):
+        build_agent_store("postgres", "")
 
 
 def test_bootstrap_loads_persisted_agents() -> None:
@@ -84,7 +89,7 @@ def test_bootstrap_loads_persisted_agents() -> None:
     assert registry.get("persisted", "t2") is None
 
 
-def test_bootstrap_ignores_store_failure() -> None:
+def test_bootstrap_propagates_store_failure() -> None:
     from nexusflow_agents.core.bootstrap import _load_custom_agents
     from nexusflow_agents.core.registry import AgentRegistry
 
@@ -93,7 +98,8 @@ def test_bootstrap_ignores_store_failure() -> None:
             raise RuntimeError("db down")
 
     registry = AgentRegistry()
-    _load_custom_agents(registry, BrokenStore())
+    with pytest.raises(RuntimeError, match="db down"):
+        _load_custom_agents(registry, BrokenStore())
 
     assert registry.snapshot() == []
 
@@ -132,3 +138,23 @@ def test_spec_from_row_maps_contract_fields() -> None:
     assert spec.tenant_id == "t1"
     assert spec.risk == "write"
     assert spec.kind == "http"
+
+
+def test_memory_store_expiry_and_touch_are_tenant_scoped() -> None:
+    store = InMemoryAgentStore()
+    spec = AgentSpec(
+        name="short.lived",
+        capabilities=frozenset({"agent.call"}),
+        kind="http",
+        endpoint="http://127.0.0.1:9100",
+        ttl_seconds=1,
+        tenant_id="t1",
+    )
+    store.upsert(spec, created_by="creator")
+
+    assert store.get("short.lived", "t1").created_by == "creator"
+    assert store.touch("short.lived", "t2", 60) is False
+    assert store.touch("short.lived", "t1", 1) is True
+    time.sleep(1.1)
+    assert store.list("t1") == []
+    assert store.get("short.lived", "t1") is None

@@ -10,21 +10,30 @@ from fastapi.responses import JSONResponse
 from prometheus_client import make_asgi_app
 
 from nexusflow_agents.api.admin import router as admin_router
+from nexusflow_agents.api.call import router as call_router
 from nexusflow_agents.core.config import get_hub_settings
-from nexusflow_agents.core.runtime import get_hub, get_lifecycle, get_registry
+from nexusflow_agents.core.database import safe_error_code
+from nexusflow_agents.core.runtime import get_runtime
 
 hub = get_hub_settings()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    lifecycle = get_lifecycle()
-    lifecycle.start()
+    try:
+        runtime = get_runtime()
+    except Exception as exc:  # noqa: BLE001 - sanitize every startup dependency
+        code = safe_error_code(exc, "startup_error")
+        logging.getLogger(__name__).error("agent-hub startup failed code=%s", code)
+        raise RuntimeError(f"agent-hub startup failed ({code})") from None
+    runtime.lifecycle.start()
+    runtime.reconciler.start()
     try:
         yield
     finally:
-        lifecycle.stop()
-        get_hub().shutdown()
+        runtime.reconciler.stop()
+        runtime.lifecycle.stop()
+        runtime.hub.shutdown()
 
 
 app = FastAPI(
@@ -38,8 +47,6 @@ app.include_router(admin_router)
 
 # /v1/call also serves custom SubAgents, so it stays mounted even when tools
 # are disabled; the tool branch enforces its own switch.
-from nexusflow_agents.api.call import router as call_router
-
 app.include_router(call_router)
 
 if hub.hitl_enabled or hub.tools_enabled or hub.workflow_enabled:
@@ -85,16 +92,11 @@ async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse
 
 
 def health_payload() -> dict[str, object]:
-    agents = get_registry().snapshot()
-    # A tenant's custom SubAgent failing must not mark the shared hub unhealthy.
-    shared = [agent for agent in agents if not agent.get("tenant_id")]
-    degraded = not shared or any(not agent["healthy"] for agent in shared)
     return {
-        "status": "degraded" if degraded else "ok",
+        "status": "ok",
         "service": "agent-hub",
         "role": hub.role,
         "mode": hub.mode,
-        "agents": agents,
     }
 
 
@@ -104,8 +106,12 @@ def healthz() -> dict[str, object]:
 
 
 @app.get("/readyz")
-def readyz() -> dict[str, object]:
-    return {"status": "ok", "role": hub.role, "mode": hub.mode}
+def readyz() -> JSONResponse:
+    payload = get_runtime().readiness()
+    return JSONResponse(
+        payload,
+        status_code=200 if payload["status"] == "ok" else 503,
+    )
 
 
 if __name__ == "__main__":

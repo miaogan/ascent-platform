@@ -7,8 +7,18 @@ from functools import lru_cache
 from typing import Any, Protocol
 
 from nexusflow_agents.core.config import get_hub_settings
+from nexusflow_agents.core.database import Database, get_database, safe_error_code
 
 logger = logging.getLogger(__name__)
+
+
+class SessionStoreUnavailable(RuntimeError):
+    """Database backing the MCP session store is unavailable."""
+
+    def __init__(self, operation: str, code: str) -> None:
+        super().__init__("MCP session persistence is unavailable")
+        self.operation = operation
+        self.code = code
 
 
 class SessionStore(Protocol):
@@ -125,41 +135,38 @@ class PostgresSessionStore:
     """Shared ``mcp_sessions`` table so replicas see each other's sessions.
 
     Sessions idle longer than ``ttl_seconds`` are pruned on creation. Database
-    errors degrade to "session not found" and are logged rather than failing
-    every MCP request.
+    failures raise :class:`SessionStoreUnavailable`; they must never be
+    represented as a missing session or an empty tenant.
     """
 
-    def __init__(self, dsn: str, ttl_seconds: int = 86400) -> None:
-        self._dsn = dsn
+    def __init__(
+        self,
+        dsn: str,
+        ttl_seconds: int = 86400,
+        *,
+        min_size: int = 1,
+        max_size: int = 10,
+        connect_timeout_seconds: float = 5.0,
+        database: Database | None = None,
+    ) -> None:
         self._ttl_seconds = max(60, ttl_seconds)
-        self._init_schema()
+        self.database = database or get_database(
+            dsn,
+            min_size=min_size,
+            max_size=max_size,
+            connect_timeout_seconds=connect_timeout_seconds,
+        )
 
-    def _connect(self):  # pragma: no cover - real database only
-        import psycopg
-        from psycopg.rows import dict_row
+    def _connect(self):
+        return self.database.connection()
 
-        return psycopg.connect(self._dsn, row_factory=dict_row)
-
-    def _init_schema(self) -> None:  # pragma: no cover - real database only
-        with self._connect() as conn:
-            conn.execute("SELECT pg_advisory_xact_lock(731005)")
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS mcp_sessions (
-                    session_id       VARCHAR(64) PRIMARY KEY,
-                    tenant_id        VARCHAR(64) NOT NULL DEFAULT '',
-                    subscriptions    JSONB NOT NULL DEFAULT '{}'::jsonb,
-                    list_fingerprint VARCHAR(64) NOT NULL DEFAULT '',
-                    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_mcp_sessions_updated
-                ON mcp_sessions (updated_at)
-                """
-            )
+    @staticmethod
+    def _unavailable(
+        exc: Exception, operation: str, fallback: str
+    ) -> SessionStoreUnavailable:
+        code = safe_error_code(exc, fallback)
+        logger.warning("mcp session %s failed code=%s", operation, code)
+        return SessionStoreUnavailable(operation, code)
 
     def create(
         self, session_id: str, tenant_id: str = "", list_fingerprint: str = ""
@@ -181,8 +188,8 @@ class PostgresSessionStore:
                     """,
                     (session_id, tenant_id, list_fingerprint),
                 )
-        except Exception as exc:  # noqa: BLE001 - degrade to a missing session
-            logger.warning("mcp session create failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "create", "mcp_create_error") from exc
 
     def exists(self, session_id: str) -> bool:  # pragma: no cover - real database only
         try:
@@ -193,9 +200,8 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return row is not None
-        except Exception as exc:  # noqa: BLE001 - treat as unknown session
-            logger.warning("mcp session lookup failed: %s", exc)
-            return False
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "exists", "mcp_lookup_error") from exc
 
     def tenant(self, session_id: str) -> str:  # pragma: no cover - real database only
         try:
@@ -205,18 +211,16 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return str(row["tenant_id"]) if row else ""
-        except Exception as exc:  # noqa: BLE001 - empty tenant is safe
-            logger.warning("mcp session tenant lookup failed: %s", exc)
-            return ""
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "tenant", "mcp_tenant_error") from exc
 
     def count(self) -> int:  # pragma: no cover - real database only
         try:
             with self._connect() as conn:
                 row = conn.execute("SELECT COUNT(*) AS total FROM mcp_sessions").fetchone()
             return int(row["total"]) if row else 0
-        except Exception as exc:  # noqa: BLE001 - do not block new sessions
-            logger.warning("mcp session count failed: %s", exc)
-            return 0
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "count", "mcp_count_error") from exc
 
     def delete(self, session_id: str) -> None:  # pragma: no cover - real database only
         try:
@@ -224,8 +228,8 @@ class PostgresSessionStore:
                 conn.execute(
                     "DELETE FROM mcp_sessions WHERE session_id = %s", (session_id,)
                 )
-        except Exception as exc:  # noqa: BLE001 - best-effort cleanup
-            logger.warning("mcp session delete failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "delete", "mcp_delete_error") from exc
 
     def subscribe(
         self, session_id: str, uri: str, fingerprint: str
@@ -235,14 +239,16 @@ class PostgresSessionStore:
                 conn.execute(
                     """
                     UPDATE mcp_sessions
-                    SET subscriptions = subscriptions || jsonb_build_object(%s, %s),
+                    SET subscriptions = subscriptions || jsonb_build_object(
+                        %s::text, %s::text
+                    ),
                         updated_at = NOW()
                     WHERE session_id = %s
                     """,
                     (uri, fingerprint, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - subscription is best-effort
-            logger.warning("mcp session subscribe failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "subscribe", "mcp_subscribe_error") from exc
 
     def unsubscribe(
         self, session_id: str, uri: str
@@ -257,8 +263,10 @@ class PostgresSessionStore:
                     """,
                     (uri, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - unsubscribe is best-effort
-            logger.warning("mcp session unsubscribe failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "unsubscribe", "mcp_unsubscribe_error"
+            ) from exc
 
     def subscriptions(
         self, session_id: str
@@ -271,9 +279,10 @@ class PostgresSessionStore:
                 ).fetchone()
             raw: Any = row["subscriptions"] if row else {}
             return {str(key): str(value) for key, value in dict(raw or {}).items()}
-        except Exception as exc:  # noqa: BLE001 - no subscriptions on error
-            logger.warning("mcp session subscriptions failed: %s", exc)
-            return {}
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "subscriptions", "mcp_subscriptions_error"
+            ) from exc
 
     def set_fingerprint(
         self, session_id: str, uri: str, fingerprint: str
@@ -290,9 +299,10 @@ class PostgresSessionStore:
                     (session_id,),
                 ).fetchone()
             return str(row["list_fingerprint"]) if row else ""
-        except Exception as exc:  # noqa: BLE001 - empty fingerprint is safe
-            logger.warning("mcp session fingerprint failed: %s", exc)
-            return ""
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "list_fingerprint", "mcp_fingerprint_error"
+            ) from exc
 
     def set_list_fingerprint(
         self, session_id: str, fingerprint: str
@@ -307,26 +317,37 @@ class PostgresSessionStore:
                     """,
                     (fingerprint, session_id),
                 )
-        except Exception as exc:  # noqa: BLE001 - dedupe is best-effort
-            logger.warning("mcp session fingerprint update failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(
+                exc, "set_list_fingerprint", "mcp_fingerprint_update_error"
+            ) from exc
 
     def clear(self) -> None:  # pragma: no cover - test helper
         try:
             with self._connect() as conn:
                 conn.execute("DELETE FROM mcp_sessions")
-        except Exception as exc:  # noqa: BLE001 - test helper
-            logger.warning("mcp session clear failed: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - sanitize database failures
+            raise self._unavailable(exc, "clear", "mcp_clear_error") from exc
 
 
 @lru_cache
 def get_session_store() -> SessionStore:
     settings = get_hub_settings()
-    if settings.mcp_session_driver == "postgres" and settings.state_database_url:
+    if settings.mcp_session_driver == "postgres":
         try:
             return PostgresSessionStore(
                 settings.state_database_url,
                 ttl_seconds=settings.mcp_session_ttl_seconds,
+                min_size=settings.database_pool_min_size,
+                max_size=settings.database_pool_max_size,
+                connect_timeout_seconds=settings.database_connect_timeout_seconds,
             )
-        except Exception as exc:  # noqa: BLE001 - keep MCP available
-            logger.warning("mcp session database unavailable, using memory: %s", exc)
+        except Exception as exc:
+            logger.error(
+                "mcp session database unavailable code=%s",
+                safe_error_code(exc, "mcp_session_init_error"),
+            )
+            raise
+    if settings.app_env in {"prod", "production"}:
+        raise RuntimeError("production requires PostgreSQL MCP session persistence")
     return MemorySessionStore()
