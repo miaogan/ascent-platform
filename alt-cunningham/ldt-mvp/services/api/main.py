@@ -116,36 +116,76 @@ def _load_state() -> None:
     # 也没法判断是改错了还是没重启。summary.config.stale 靠这两个值算。
     _state["config_path"] = str(cfg_path)
     _state["config_loaded_at"] = time.time()
-    gateway = ToolGateway(memory_path=cfg.dialogue.memory_path, store_getter=_mem)
+    nexusflow_client = None
+    knowledge_search = None
+    if cfg.nexusflow.enabled:
+        from libs.nexusflow import NexusFlowClient
+        nexusflow_client = NexusFlowClient(cfg.nexusflow)
+
+        def knowledge_search(query: str, top_k: int = 3, *, _ctx=None) -> str:
+            rows = nexusflow_client.knowledge_search(query, top_k=top_k)
+            if not rows:
+                return "知识库无命中"
+            lines = []
+            for row in rows:
+                text = str(row.get("text") or row.get("content") or "").strip()
+                source = str(row.get("title") or row.get("source") or row.get("doc_id") or "")
+                if text:
+                    lines.append(f"[{source or '知识库'}] {text}")
+            return "\n".join(lines) or "知识库无命中"
+
+        knowledge_search.wants_ctx = True
+
+    gateway = ToolGateway(
+        memory_path=cfg.dialogue.memory_path,
+        store_getter=_mem,
+        knowledge_search=knowledge_search,
+    )
 
     # ---- Reasoner：有 LLM 降级链就用链，一条都不剩才退回 Heuristic ----
     # 注意这里判断的是「降级链上有没有可用档位」，不再是单点 llm_base_url——
     # 迁移到 dialogue.llm_chain 之后，只判 llm_base_url 会让 API 层静默退回
     # 启发式（症状：/chat 能返回，但内容是"我听到了…"这种兜底话，看不出走了 LLM）。
-    from libs.backends import backend_config_from_dialogue, build_chat_chain
+    from libs.backends import BackendChain, backend_config_from_dialogue, build_chat_chain
     from libs.cortex import LLMReasoner, HeuristicReasoner
-    endpoints = backend_config_from_dialogue(cfg.dialogue).llm_endpoints()
-    if endpoints:
-        # 多人格地基：不传 persona_path，让 LLMReasoner 每轮现读当前激活人格
-        # （data/personas/_active.txt 指针，缺省回退 cfg/旧单份）。切换激活人格即时生效。
+    if cfg.nexusflow.enabled:
         reasoner = LLMReasoner(
-            llm_base_url=endpoints[0].base_url,
-            llm_model=endpoints[0].model,
-            llm_api_key=endpoints[0].api_key,
+            llm_base_url="",
+            llm_model=cfg.nexusflow.chat_model,
+            llm_api_key="",
             persona_path=None,
             memory_path=cfg.dialogue.memory_path,
-            timeout_s=endpoints[0].timeout,
-            chat_chain=build_chat_chain(backend_config_from_dialogue(cfg.dialogue)),
+            timeout_s=cfg.nexusflow.timeout_s,
+            chat_chain=BackendChain("chat", [nexusflow_client.chat_backend()]),
+            fail_closed=True,
         )
-        _state["reasoner"] = "llm"
-        _state["llm_chain"] = [e.label or e.model for e in endpoints]
+        reasoner.available_tools = {"knowledge.search"}
+        _state["reasoner"] = "nexusflow"
+        _state["llm_chain"] = [f"nexusflow:{cfg.nexusflow.chat_model}"]
     else:
-        reasoner = HeuristicReasoner()
-        _state["reasoner"] = "heuristic"
+        endpoints = backend_config_from_dialogue(cfg.dialogue).llm_endpoints()
+        if endpoints:
+        # 多人格地基：不传 persona_path，让 LLMReasoner 每轮现读当前激活人格
+        # （data/personas/_active.txt 指针，缺省回退 cfg/旧单份）。切换激活人格即时生效。
+            reasoner = LLMReasoner(
+                llm_base_url=endpoints[0].base_url,
+                llm_model=endpoints[0].model,
+                llm_api_key=endpoints[0].api_key,
+                persona_path=None,
+                memory_path=cfg.dialogue.memory_path,
+                timeout_s=endpoints[0].timeout,
+                chat_chain=build_chat_chain(backend_config_from_dialogue(cfg.dialogue)),
+            )
+            _state["reasoner"] = "llm"
+            _state["llm_chain"] = [e.label or e.model for e in endpoints]
+        else:
+            reasoner = HeuristicReasoner()
+            _state["reasoner"] = "heuristic"
 
     _state["cortex"] = Cortex(reasoner=reasoner, gateway=gateway)
     _state["memory_path"] = cfg.dialogue.memory_path
     _state["memory_store"] = None   # 延迟到真正需要时再开连接
+    _state["nexusflow_client"] = nexusflow_client
     _state["startup_ts"] = int(time.time())
     _state["config"] = cfg
 
@@ -169,8 +209,14 @@ def _mem() -> MemoryStore:
     if _state.get("memory_store") is None:
         cfg = _state.get("config")
         backend = getattr(cfg.dialogue, "memory_embed_backend", None) if cfg else None
-        _state["memory_store"] = make_memory_store(
+        local = make_memory_store(
             _state["memory_path"], embed_backend=backend)
+        if cfg is not None and cfg.nexusflow.enabled:
+            from libs.nexusflow_memory import NexusFlowMemoryStore
+            _state["memory_store"] = NexusFlowMemoryStore(
+                _state["nexusflow_client"], local)
+        else:
+            _state["memory_store"] = local
     return _state["memory_store"]
 
 
@@ -1228,6 +1274,60 @@ class AscendApplyRequest(BaseModel):
     team_id: str | None = None                    # 团队地基：里程碑/事实挂团队（缺省=_default）
 
 
+class EvolutionMaterialRequest(BaseModel):
+    """Ingest one persona source document through the tenant NexusFlow KB."""
+    title: str
+    text: str
+    persona_id: str
+    team_id: str | None = None
+    categories: list[str] = []
+    kb_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    wait_seconds: float = 0.0
+
+
+class EvolutionExtractRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 8
+    wait_seconds: float = 0.0
+
+
+class EvolutionDraftRequest(BaseModel):
+    persona_id: str
+    evidence_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    instruction: str = ""
+
+
+class EvolutionPublishRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    note: str = ""
+
+
+class EvolutionReflectionRequest(BaseModel):
+    persona_id: str
+    signal: str
+    instruction: str = ""
+    version_id: str | None = None
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 6
+
+
+class EvolutionRollbackRequest(EvolutionPublishRequest):
+    pass
+
+
 # ---------------------------------------------------------------- 生命周期
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -1266,6 +1366,12 @@ async def lifespan(app: FastAPI):
 
 # ---------------------------------------------------------------- 应用
 app = FastAPI(title="LDT-MVP API", version="0.1.0", lifespan=lifespan)
+
+from libs.nexusflow import NexusFlowError  # noqa: E402
+
+@app.exception_handler(NexusFlowError)
+async def _structured_capability_error(request: Request, exc: NexusFlowError):
+    return JSONResponse(status_code=exc.status, content=exc.envelope())
 
 
 # ================================================================ 身份地基（v1.5）
@@ -1512,9 +1618,22 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
     _history = _chat_history_get(_hkey, _turns)
 
     t0 = time.perf_counter()
-    result = _state["cortex"].run(req.user_input, goal=req.goal or req.user_input,
-                                  trace_id=trace_id, persona_id=_pid_for_state,
-                                  team_id=_tid_for_state, history=_history)
+    from libs.nexusflow import request_scope
+    with request_scope(
+        account_id=account,
+        persona_id=_pid_for_state,
+        team_id=_tid_for_state,
+        profile=_d.profile if _d is not None else "private",
+        trace_id=trace_id,
+    ):
+        result = _state["cortex"].run(
+            req.user_input,
+            goal=req.goal or req.user_input,
+            trace_id=trace_id,
+            persona_id=_pid_for_state,
+            team_id=_tid_for_state,
+            history=_history,
+        )
     elapsed = (time.perf_counter() - t0) * 1000.0
 
     # 把 memory.recall 的输出单独拎出来给前端（UI 可以选不显示）
@@ -1525,7 +1644,14 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
             break
 
     # 红线过闸（批 3）：回复对外可见前过政治/色情/暴力三类检测，命中即拦+留痕
-    reply_text, hit = _gate_output(result.response_text)
+    with request_scope(
+        account_id=account,
+        persona_id=_pid_for_state,
+        team_id=_tid_for_state,
+        profile=_d.profile if _d is not None else "private",
+        trace_id=trace_id,
+    ):
+        reply_text, hit = _gate_output(result.response_text)
     hit_reason = None if hit.ok else hit.category
 
     # 回写短期历史。两条**不写**：
@@ -1550,6 +1676,28 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
     )
 
 
+def _audit_memory(
+    mem: Any,
+    action: str,
+    reason: str,
+    actor: str,
+    ts: int | None = None,
+) -> None:
+    """Write a local audit row for either local or NexusFlow memory adapters."""
+    event = getattr(mem, "audit_event", None)
+    if callable(event):
+        event(action, reason, actor, ts=ts)
+        return
+    ts = int(ts or time.time() * 1000)
+    with mem._lock:                                      # noqa: SLF001
+        mem._db.execute(                                 # noqa: SLF001
+            "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
+            " VALUES (?,?,?,?,?,?)",
+            (ts, action, None, None, reason, actor),
+        )
+        mem._db.commit()                                 # noqa: SLF001
+
+
 def _gate_output(text: str, actor: str = "unknown") -> tuple[str, Any]:
     """红线过闸包装：留痕走记忆审计链（redline.category+命中词进 audit）。
 
@@ -1561,37 +1709,35 @@ def _gate_output(text: str, actor: str = "unknown") -> tuple[str, Any]:
     mem = _mem()
 
     def _audit(category: str, word: str) -> None:
-        ts = int(time.time() * 1000)
-        with mem._lock:                                    # noqa: SLF001
-            mem._db.execute(                               # noqa: SLF001
-                "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                " VALUES (?,?,?,?,?,?)",
-                (ts, "redline", None, None, f"{category}:{word}", actor))
-            mem._db.commit()
+        _audit_memory(mem, "redline", f"{category}:{word}", actor)
 
     text, hit = _rl.gate_output(text, actor=actor, audit_fn=_audit)
     if hit.ok:
         # 关键词路放行 → 云端 LLM 语义分类二次裁决（批 4 装路；异常内部 fail-open）
         from libs import sandbox as _sb
-        chat = _sb.build_cloud_chat(_state.get("config"))
+        cfg = _state.get("config")
+        chat = (
+            _state["nexusflow_client"].chat_backend()
+            if cfg is not None and cfg.nexusflow.enabled
+            else _sb.build_cloud_chat(cfg)
+        )
         if chat is not None:
             # llm_classify 返回 RedlineHit（放行=ALLOW）；被拦时输出替换为话术
             # （与 gate_output 关键词路同语义）。修复：此前按二元组解包会
             # TypeError——classify_fn=None 时走不到这行才一直没炸。
-            lhit = _rl.llm_classify(text, _sb.make_cloud_classify_fn(chat))
+            lhit = _rl.llm_classify(
+                text,
+                _sb.make_cloud_classify_fn(chat),
+                fail_closed=bool(cfg and cfg.nexusflow.enabled),
+            )
             if lhit.blocked:
                 text = lhit.message
                 hit = lhit
                 # LLM 路命中同样留痕（word 记来源，与关键词路可区分）
                 try:
-                    ts = int(time.time() * 1000)
-                    with mem._lock:                        # noqa: SLF001
-                        mem._db.execute(
-                            "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                            " VALUES (?,?,?,?,?,?)",
-                            (ts, "redline", None, None,
-                             f"{hit.category}:llm", actor))
-                        mem._db.commit()
+                    _audit_memory(
+                        mem, "redline", f"{hit.category}:llm", actor
+                    )
                 except Exception:                          # noqa: BLE001
                     pass
                 _rl.kill_switch().record_hit(hit.category)
@@ -1610,13 +1756,7 @@ def _autonomous_write_allowed(actor: str) -> bool:
         return True
     try:
         mem = _mem()
-        ts = int(time.time() * 1000)
-        with mem._lock:                                    # noqa: SLF001
-            mem._db.execute(                               # noqa: SLF001
-                "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                " VALUES (?,?,?,?,?,?)",
-                (ts, "write_denied", None, None, "kill_switch_tripped", actor))
-            mem._db.commit()
+        _audit_memory(mem, "write_denied", "kill_switch_tripped", actor)
     except Exception:                                      # noqa: BLE001
         pass
     return False
@@ -3201,6 +3341,7 @@ from services.api.routers import voice_model as _r_voice_model  # noqa: E402
 from services.api.routers import voice_ref as _r_voice_ref  # noqa: E402
 from services.api.routers import wizard as _r_wizard  # noqa: E402
 from services.api.routers import proposal as _r_proposal  # noqa: E402
+from services.api.routers import evolution as _r_evolution  # noqa: E402
 
 app.include_router(_r_ascend.router)
 app.include_router(_r_chat.router)
@@ -3225,6 +3366,7 @@ app.include_router(_r_voice_model.router)
 app.include_router(_r_voice_ref.router)
 app.include_router(_r_wizard.router)
 app.include_router(_r_proposal.router)
+app.include_router(_r_evolution.router)
 
 
 if __name__ == "__main__":

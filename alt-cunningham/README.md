@@ -5,11 +5,12 @@ It contains the `ldt-mvp` Python backend, the `ldt-mvp-desktop` React/Electron
 client, schemas, configuration examples, tests, and the digital-human domain
 services that remain local to the runtime.
 
-This snapshot is an import and integration-design baseline. It still contains the
-pre-integration direct model calls, local memory implementation, and fallback
-chains. The target behavior for the NexusFlow migration is defined in
+This snapshot includes the NexusFlow fused adapter. With `nexusflow.enabled: true`,
+text generation, streaming, embeddings, knowledge retrieval and long-term memory
+use NexusFlow and fail with a structured `CAPABILITY_UNAVAILABLE` response when
+the platform is unavailable. Legacy direct-model, local-vector and heuristic
+adapters remain only for explicit development mode. The operating contract is in
 [Alt Cunningham and NexusFlow integration](../docs/alt-cunningham-nexusflow-integration.md).
-Do not treat the current fallback behavior as the supported fused Ascent runtime.
 
 The public demonstration entrypoint is now `/demo`: an original persona rendered
 with a procedural SVG avatar, deterministic local dialogue, self-hosted Kokoro
@@ -27,7 +28,7 @@ The digital-human application owns:
 - persona configuration, relationship state, authorization records, and local
   user-facing product state.
 
-NexusFlow is intended to own the portable AI and retrieval infrastructure:
+NexusFlow owns the portable AI and retrieval infrastructure in fused mode:
 
 - text generation and streaming;
 - embeddings, knowledge retrieval, reranking, and citations;
@@ -94,6 +95,8 @@ From this directory:
 Copy-Item ldt-mvp/configs/default.example.yaml ldt-mvp/configs/default.yaml
 cd ldt-mvp
 python -m pip install -r requirements.txt
+# For fused mode, set nexusflow.enabled and the NEXUSFLOW_* environment variables.
+python scripts/check_nexusflow.py --config configs/default.yaml
 python -m services.api.main --port 8766
 ```
 
@@ -106,9 +109,9 @@ npm run dev
 ```
 
 The checked-in examples are templates. Review every path and secret placeholder
-before starting a model or media service. The imported baseline may use its
-existing local development adapters until ERIS-8 replaces them through the
-NexusFlow client.
+before starting a model or media service. Fused mode never falls back when
+NexusFlow is unavailable; local ASR/TTS/avatar/singing services remain the only
+supported media path.
 
 For the public demo only:
 
@@ -138,7 +141,6 @@ cd alt-cunningham/ldt-mvp
 python -m pytest tests -q
 
 cd ../ldt-mvp-desktop
-npm test
 npm run build
 ```
 
@@ -154,6 +156,7 @@ python scripts/check-assets.py
 ## Documentation
 
 - [Import provenance and exclusions](docs/import-provenance.md)
+- [Versioned persona evolution](docs/persona-evolution.md)
 - [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)

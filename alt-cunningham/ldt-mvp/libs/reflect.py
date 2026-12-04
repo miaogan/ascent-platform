@@ -193,15 +193,34 @@ class LLMReasoner:
 
     def __init__(self, *, base_url: str, model: str, api_key: str = "",
                  fallback: ReflectReasoner | None = None, persona=None,
-                 temperature: float = 0.3, max_tokens: int = 512) -> None:
+                 temperature: float = 0.3, max_tokens: int = 512,
+                 chat: Any | None = None, fail_closed: bool = False) -> None:
         self._base_url = base_url
         self._model = model
         self._api_key = api_key or "local"
         self._temperature = temperature
         self._max_tokens = max_tokens
         self._fallback = fallback or HeuristicReasoner(persona)
+        self._chat = chat
+        self.fail_closed = bool(fail_closed)
 
     def reflect(self, ctx: ReflectionContext) -> ReflectionResult:
+        if self._chat is not None:
+            try:
+                raw = str(self._chat.complete([
+                    {"role": "user", "content": build_prompt(ctx)}
+                ], temperature=self._temperature, max_tokens=self._max_tokens))
+            except Exception:
+                if self.fail_closed:
+                    raise
+                return self._fallback.reflect(ctx)
+            parsed = parse_result(raw)
+            if parsed is None:
+                if self.fail_closed:
+                    from libs.nexusflow import CapabilityUnavailable
+                    raise CapabilityUnavailable("反思结果格式非法")
+                return self._fallback.reflect(ctx)
+            return parsed
         try:
             import openai
         except ImportError:
@@ -215,8 +234,13 @@ class LLMReasoner:
             )
             raw = resp.choices[0].message.content or ""
         except Exception:      # noqa: BLE001 —— 任何网络/服务异常都降级，不留空档
+            if self.fail_closed:
+                raise
             return self._fallback.reflect(ctx)
         parsed = parse_result(raw)
+        if parsed is None and self.fail_closed:
+            from libs.nexusflow import CapabilityUnavailable
+            raise CapabilityUnavailable("反思结果格式非法")
         return parsed if parsed is not None else self._fallback.reflect(ctx)
 
 
@@ -403,7 +427,9 @@ def reflect_once(memory: MemoryStore, *, persona=None, now: int | None = None,
 
     try:
         result = reasoner.reflect(ctx)
-    except Exception:       # noqa: BLE001 —— 反思失败不能留空档，回退启发式
+    except Exception as e:  # noqa: BLE001 —— 反思失败不能留空档，回退启发式
+        if getattr(reasoner, "fail_closed", False):
+            raise
         result = HeuristicReasoner(persona).reflect(ctx)
 
     # ---- 校验 1：证据必须指向真实对话（§5.3 硬约束）--------------------

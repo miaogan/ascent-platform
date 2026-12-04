@@ -141,6 +141,16 @@ func WithLLMGateway(rawURL, serviceToken string) Option {
 	return func(g *Gateway) { g.llm = newLLMProxy(rawURL, serviceToken) }
 }
 
+// WithEmbeddings points the authenticated embedding gateway at the embedding
+// provider. Models are owned by NexusFlow; callers cannot bypass the gateway.
+func WithEmbeddings(rawURL, apiKey, model string) Option {
+	return func(g *Gateway) {
+		if g.llm != nil {
+			g.llm.withEmbeddings(rawURL, apiKey, model)
+		}
+	}
+}
+
 // WithWorkflow enables the DAG validate/run proxy. The service token is
 // attached to upstream calls so the engine can reject direct access.
 func WithWorkflow(rawURL, serviceToken string) Option {
@@ -444,6 +454,8 @@ func (g *Gateway) Router() *gin.Engine {
 	// OpenAI-compatible facade: API keys (chat:completions) or console JWTs
 	// (search:use) may call it; citations are relayed on the response.
 	v1.POST("/openai/chat/completions", RequireAnyPermission(apikey.ScopeChatCompletions, "search:use"), g.openAIChat)
+	// OpenAI-compatible embeddings, authenticated and metered by NexusFlow.
+	v1.POST("/embeddings", RequireAnyPermission(apikey.ScopeChatCompletions, "search:use"), g.embeddings)
 
 	// Tenant event webhooks: subscription CRUD and delivery logs.
 	v1.GET("/webhooks", RequirePermission("webhook:write"), g.listWebhooks)

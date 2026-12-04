@@ -74,7 +74,17 @@ async function http<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(config.baseURL + path, { ...options, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`, body)
+    const structured = body?.error
+    const message =
+      (structured && typeof structured.message === 'string' && structured.message)
+      || (typeof body?.detail === 'string' && body.detail)
+      || `HTTP ${res.status}`
+    throw new ApiError(
+      res.status,
+      message,
+      body,
+      structured && typeof structured.code === 'string' ? structured.code : '',
+    )
   }
   return res.json() as Promise<T>
 }
@@ -84,10 +94,17 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public body?: any,
+    public code = '',
   ) {
     super(message)
     this.name = 'ApiError'
   }
+}
+
+export function isCapabilityUnavailable(e: unknown): boolean {
+  return e instanceof ApiError
+    && e.status === 503
+    && (e.code === 'CAPABILITY_UNAVAILABLE' || /当前不可用|temporarily unavailable|NexusFlow/i.test(e.message))
 }
 
 // ============ 训练取消（纯契约层：URL + 响应映射 + 中文文案，零 fetch） ============
@@ -238,6 +255,17 @@ export interface HealthResponse {
   memory_backend?: string  // MemoryStore (SQLite) | MemoryStorePG (PostgreSQL)
   memory: Record<string, any>
   reasoner?: string
+  nexusflow?: {
+    enabled: boolean
+    configured: boolean
+    base_url?: string
+    tenant_id?: string
+    auth_mode?: string
+    reachable: boolean
+    authenticated: boolean
+    ready: boolean
+    last_failure?: string
+  }
   tts?: { will_speak: boolean; engine?: string; loaded?: boolean; fallback?: boolean; reason?: string }
   // 运行摘要：把关键结论从 memory.by_* 统计桶里提出来，状态页优先显示。
   // summary.config.stale=true 表示配置文件比加载时刻新——改了没重启。
@@ -245,6 +273,7 @@ export interface HealthResponse {
     tts: { engine?: string; speaks: boolean; fallback: boolean; why?: string }
     asr: { ready: boolean; why: string; device?: string; model?: string }
     memory: { backend: string; path: string }
+    nexusflow?: HealthResponse['nexusflow']
     config: { source: string; loaded_at: number; stale: boolean }
     degraded: string[]
   }
@@ -906,7 +935,7 @@ export interface MemoryStats {
 
 // 手动删一条记忆：删了就不再参与检索/列表（"不记得"），但后端 memory_audit
 // 留 delete 痕迹。此前只有存储层 delete()、没有出口——记忆只能看不能删。
-export const deleteMemory = (table: 'episodic' | 'semantic', rowId: number) =>
+export const deleteMemory = (table: 'episodic' | 'semantic', rowId: number | string) =>
   config.mockEnabled
     ? Promise.resolve({ ok: true, table, row_id: rowId, deleted: true })
     : http<{ ok: boolean; table: string; row_id: number; deleted: boolean }>(
