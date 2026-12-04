@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
+from dataclasses import replace
 from typing import Any, Protocol
 
+from nexusflow_agents.core.database import Database, get_database, safe_error_code
 from nexusflow_agents.core.registry import AgentSpec
 
 logger = logging.getLogger(__name__)
@@ -14,20 +17,26 @@ class AgentStore(Protocol):
 
     def list(self, tenant_id: str | None = None) -> list[AgentSpec]: ...
 
+    def get(self, name: str, tenant_id: str) -> AgentSpec | None: ...
+
     def upsert(self, spec: AgentSpec, created_by: str = "") -> None: ...
 
     def delete(self, name: str, tenant_id: str) -> bool: ...
 
+    def touch(self, name: str, tenant_id: str, ttl_seconds: int) -> bool: ...
+
 
 class InMemoryAgentStore:
-    """Process-local store used when no Postgres DSN is configured."""
+    """Explicit development-only store with the same tenant/TTL semantics."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._agents: dict[tuple[str, str], AgentSpec] = {}
+        self._expires_at: dict[tuple[str, str], float] = {}
 
     def list(self, tenant_id: str | None = None) -> list[AgentSpec]:
         with self._lock:
+            self._prune_locked()
             specs = [
                 spec
                 for (owner, _), spec in self._agents.items()
@@ -36,107 +45,122 @@ class InMemoryAgentStore:
         specs.sort(key=lambda spec: (spec.tenant_id, spec.name))
         return specs
 
+    def get(self, name: str, tenant_id: str) -> AgentSpec | None:
+        with self._lock:
+            self._prune_locked()
+            return self._agents.get((tenant_id, name))
+
     def upsert(self, spec: AgentSpec, created_by: str = "") -> None:
         with self._lock:
-            self._agents[(spec.tenant_id, spec.name)] = spec
+            key = (spec.tenant_id, spec.name)
+            self._agents[key] = replace(spec, created_by=created_by or spec.created_by)
+            self._expires_at[key] = (
+                time.monotonic() + spec.ttl_seconds if spec.ttl_seconds > 0 else 0.0
+            )
 
     def delete(self, name: str, tenant_id: str) -> bool:
         with self._lock:
-            return self._agents.pop((tenant_id, name), None) is not None
+            key = (tenant_id, name)
+            self._expires_at.pop(key, None)
+            return self._agents.pop(key, None) is not None
+
+    def touch(self, name: str, tenant_id: str, ttl_seconds: int) -> bool:
+        with self._lock:
+            self._prune_locked()
+            key = (tenant_id, name)
+            if key not in self._agents:
+                return False
+            self._expires_at[key] = (
+                time.monotonic() + ttl_seconds if ttl_seconds > 0 else 0.0
+            )
+            return True
+
+    def clear(self) -> None:
+        with self._lock:
+            self._agents.clear()
+            self._expires_at.clear()
+
+    def _prune_locked(self) -> None:
+        now = time.monotonic()
+        expired = [
+            key
+            for key, expires_at in self._expires_at.items()
+            if expires_at > 0 and expires_at <= now
+        ]
+        for key in expired:
+            self._agents.pop(key, None)
+            self._expires_at.pop(key, None)
 
 
 class PostgresAgentStore:
-    """Postgres-backed custom SubAgent registry with idempotent migration."""
+    """Postgres-backed custom SubAgent registry with pooled shared migrations."""
 
-    def __init__(self, dsn: str) -> None:
-        self._dsn = dsn
-        self._init_schema()
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        min_size: int = 1,
+        max_size: int = 10,
+        connect_timeout_seconds: float = 5.0,
+        database: Database | None = None,
+    ) -> None:
+        self.database = database or get_database(
+            dsn,
+            min_size=min_size,
+            max_size=max_size,
+            connect_timeout_seconds=connect_timeout_seconds,
+        )
 
-    def _connect(self):  # pragma: no cover - exercised against a real database
-        import psycopg
-        from psycopg.rows import dict_row
-
-        return psycopg.connect(self._dsn, row_factory=dict_row)
-
-    def _init_schema(self) -> None:  # pragma: no cover - real database only
-        with self._connect() as conn:
-            # Serialize concurrent replica startups so CREATE TABLE IF NOT
-            # EXISTS cannot race on the system catalog.
-            conn.execute("SELECT pg_advisory_xact_lock(731001)")
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS custom_agents (
-                    tenant_id      VARCHAR(64) NOT NULL,
-                    name           VARCHAR(64) NOT NULL,
-                    capabilities   JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    kind           VARCHAR(16) NOT NULL DEFAULT 'http',
-                    endpoint       VARCHAR(512) NOT NULL DEFAULT '',
-                    timeout_ms     INTEGER NOT NULL DEFAULT 5000,
-                    priority       INTEGER NOT NULL DEFAULT 100,
-                    ttl_seconds    INTEGER NOT NULL DEFAULT 0,
-                    version        VARCHAR(32) NOT NULL DEFAULT '1.0',
-                    input_schema   JSONB NOT NULL DEFAULT '{}'::jsonb,
-                    output_schema  JSONB NOT NULL DEFAULT '{}'::jsonb,
-                    permissions    JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    tenant_scope   VARCHAR(128) NOT NULL DEFAULT '',
-                    tools          JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    skills         JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    sandbox        JSONB NOT NULL DEFAULT '{}'::jsonb,
-                    prompt         TEXT NOT NULL DEFAULT '',
-                    kb_ids         JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    model          VARCHAR(128) NOT NULL DEFAULT '',
-                    max_turns      INTEGER NOT NULL DEFAULT 0,
-                    token_budget   INTEGER NOT NULL DEFAULT 0,
-                    risk           VARCHAR(16) NOT NULL DEFAULT 'read',
-                    created_by     VARCHAR(64) NOT NULL DEFAULT '',
-                    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    PRIMARY KEY (tenant_id, name)
-                )
-                """
-            )
-            # Upgrade databases created before sandbox SubAgents existed.
-            conn.execute(
-                "ALTER TABLE custom_agents "
-                "ADD COLUMN IF NOT EXISTS sandbox JSONB NOT NULL DEFAULT '{}'::jsonb"
-            )
-            conn.execute(
-                "ALTER TABLE custom_agents "
-                "ADD COLUMN IF NOT EXISTS skills JSONB NOT NULL DEFAULT '[]'::jsonb"
-            )
-            # Zero-code LLM SubAgents: dedicated prompt and KB isolation.
-            conn.execute(
-                "ALTER TABLE custom_agents "
-                "ADD COLUMN IF NOT EXISTS prompt TEXT NOT NULL DEFAULT ''"
-            )
-            conn.execute(
-                "ALTER TABLE custom_agents "
-                "ADD COLUMN IF NOT EXISTS kb_ids JSONB NOT NULL DEFAULT '[]'::jsonb"
-            )
-            conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS custom_agents_tenant_idx
-                ON custom_agents (tenant_id, updated_at DESC)
-                """
-            )
+    def _connect(self):
+        return self.database.connection()
 
     def list(self, tenant_id: str | None = None) -> list[AgentSpec]:
-        with self._connect() as conn:
+        with self.database.connection() as conn:
+            self._delete_expired(conn)
             if tenant_id is None:
                 rows = conn.execute(
-                    "SELECT * FROM custom_agents ORDER BY tenant_id, name"
+                    """
+                    SELECT * FROM custom_agents
+                    WHERE ttl_seconds = 0
+                       OR updated_at + make_interval(secs => ttl_seconds) > NOW()
+                    ORDER BY tenant_id, name
+                    """
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM custom_agents WHERE tenant_id = %s ORDER BY name",
+                    """
+                    SELECT * FROM custom_agents
+                    WHERE tenant_id = %s
+                      AND (
+                        ttl_seconds = 0
+                        OR updated_at + make_interval(secs => ttl_seconds) > NOW()
+                      )
+                    ORDER BY name
+                    """,
                     (tenant_id,),
                 ).fetchall()
         return [spec_from_row(row) for row in rows]
 
+    def get(self, name: str, tenant_id: str) -> AgentSpec | None:
+        with self.database.connection() as conn:
+            self._delete_expired(conn)
+            row = conn.execute(
+                """
+                SELECT * FROM custom_agents
+                WHERE tenant_id = %s AND name = %s
+                  AND (
+                    ttl_seconds = 0
+                    OR updated_at + make_interval(secs => ttl_seconds) > NOW()
+                  )
+                """,
+                (tenant_id, name),
+            ).fetchone()
+        return spec_from_row(row) if row else None
+
     def upsert(self, spec: AgentSpec, created_by: str = "") -> None:
         from psycopg.types.json import Jsonb
 
-        with self._connect() as conn:
+        with self.database.connection() as conn:
             conn.execute(
                 """
                 INSERT INTO custom_agents (
@@ -202,12 +226,39 @@ class PostgresAgentStore:
             )
 
     def delete(self, name: str, tenant_id: str) -> bool:
-        with self._connect() as conn:
+        with self.database.connection() as conn:
             result = conn.execute(
                 "DELETE FROM custom_agents WHERE tenant_id = %s AND name = %s",
                 (tenant_id, name),
             )
         return bool(result.rowcount)
+
+    def touch(self, name: str, tenant_id: str, ttl_seconds: int) -> bool:
+        with self.database.connection() as conn:
+            self._delete_expired(conn)
+            result = conn.execute(
+                """
+                UPDATE custom_agents
+                SET ttl_seconds = %s, updated_at = NOW()
+                WHERE tenant_id = %s AND name = %s
+                """,
+                (max(0, ttl_seconds), tenant_id, name),
+            )
+        return bool(result.rowcount)
+
+    def clear(self) -> None:
+        with self.database.connection() as conn:
+            conn.execute("DELETE FROM custom_agents")
+
+    @staticmethod
+    def _delete_expired(conn) -> None:
+        conn.execute(
+            """
+            DELETE FROM custom_agents
+            WHERE ttl_seconds > 0
+              AND updated_at + make_interval(secs => ttl_seconds) <= NOW()
+            """
+        )
 
 
 def spec_from_row(row: dict[str, Any]) -> AgentSpec:
@@ -239,25 +290,38 @@ def spec_from_row(row: dict[str, Any]) -> AgentSpec:
         token_budget=int(row.get("token_budget") or 0),
         risk=str(row.get("risk") or "read"),  # type: ignore[arg-type]
         tenant_id=str(row["tenant_id"]),
+        created_by=str(row.get("created_by") or ""),
     )
 
 
-def build_agent_store(driver: str, dsn: str) -> AgentStore:
-    """Returns a Postgres store when configured, otherwise memory.
-
-    A broken DSN must not take chat down, so failures fall back to memory with
-    a warning; custom SubAgents then only live for the process lifetime.
-    """
+def build_agent_store(
+    driver: str,
+    dsn: str,
+    *,
+    min_size: int = 1,
+    max_size: int = 10,
+    connect_timeout_seconds: float = 5.0,
+) -> AgentStore:
+    """Build the explicitly selected store; PostgreSQL failures are fatal."""
+    if driver == "memory":
+        return InMemoryAgentStore()
     if driver != "postgres":
-        return InMemoryAgentStore()
+        raise ValueError(f"unsupported agent registry driver: {driver}")
     if not dsn:
-        logger.warning(
-            "AGENT_HUB_REGISTRY_DRIVER=postgres without "
-            "AGENT_HUB_REGISTRY_DATABASE_URL; using memory"
+        raise ValueError(
+            "AGENT_HUB_REGISTRY_DRIVER=postgres requires "
+            "AGENT_HUB_REGISTRY_DATABASE_URL"
         )
-        return InMemoryAgentStore()
     try:
-        return PostgresAgentStore(dsn)
-    except Exception as exc:  # noqa: BLE001 - keep the hub available
-        logger.warning("agent registry database unavailable, using memory: %s", exc)
-        return InMemoryAgentStore()
+        return PostgresAgentStore(
+            dsn,
+            min_size=min_size,
+            max_size=max_size,
+            connect_timeout_seconds=connect_timeout_seconds,
+        )
+    except Exception as exc:
+        logger.error(
+            "agent registry database unavailable code=%s",
+            safe_error_code(exc, "registry_init_error"),
+        )
+        raise

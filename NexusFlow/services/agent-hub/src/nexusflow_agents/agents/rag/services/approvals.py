@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from nexusflow_agents.core.audit import get_audit
 from nexusflow_agents.core.config import get_hub_settings
+from nexusflow_agents.core.database import Database, get_database, safe_error_code
 
 logger = logging.getLogger(__name__)
 
@@ -200,45 +201,25 @@ class PostgresApprovalService(ApprovalService):
     ``workflow_approvals`` in the Go engine).
     """
 
-    def __init__(self, dsn: str) -> None:
-        self._dsn = dsn
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        min_size: int = 1,
+        max_size: int = 10,
+        connect_timeout_seconds: float = 5.0,
+        database: Database | None = None,
+    ) -> None:
         self._ttl = 600
-        self._init_schema()
+        self.database = database or get_database(
+            dsn,
+            min_size=min_size,
+            max_size=max_size,
+            connect_timeout_seconds=connect_timeout_seconds,
+        )
 
-    def _connect(self):  # pragma: no cover - real database only
-        import psycopg
-        from psycopg.rows import dict_row
-
-        return psycopg.connect(self._dsn, row_factory=dict_row)
-
-    def _init_schema(self) -> None:  # pragma: no cover - real database only
-        with self._connect() as conn:
-            conn.execute("SELECT pg_advisory_xact_lock(731004)")
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS agent_approvals (
-                    id          VARCHAR(64) PRIMARY KEY,
-                    tenant_id   VARCHAR(64) NOT NULL,
-                    tool        VARCHAR(128) NOT NULL,
-                    args        JSONB NOT NULL DEFAULT '{}'::jsonb,
-                    risk        VARCHAR(16) NOT NULL DEFAULT 'read',
-                    user_id     VARCHAR(64) NOT NULL DEFAULT '',
-                    trace_id    VARCHAR(64) NOT NULL DEFAULT '',
-                    status      VARCHAR(16) NOT NULL DEFAULT 'pending',
-                    reason      TEXT NOT NULL DEFAULT '',
-                    decided_by  VARCHAR(64) NOT NULL DEFAULT '',
-                    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    decided_at  TIMESTAMPTZ,
-                    expires_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS agent_approvals_pending_idx
-                ON agent_approvals (tenant_id, status, created_at DESC)
-                """
-            )
+    def _connect(self):
+        return self.database.connection()
 
     def create(
         self,
@@ -423,11 +404,22 @@ def _record_from_row(row: dict[str, Any]) -> ApprovalRecord:
 @lru_cache
 def get_approvals() -> ApprovalService:
     settings = get_hub_settings()
-    if settings.approval_driver == "postgres" and settings.state_database_url:
+    if settings.approval_driver == "postgres":
         try:
-            return PostgresApprovalService(settings.state_database_url)
-        except Exception as exc:  # noqa: BLE001 - keep the hub available
-            logger.warning("approval database unavailable, using memory: %s", exc)
+            return PostgresApprovalService(
+                settings.state_database_url,
+                min_size=settings.database_pool_min_size,
+                max_size=settings.database_pool_max_size,
+                connect_timeout_seconds=settings.database_connect_timeout_seconds,
+            )
+        except Exception as exc:
+            logger.error(
+                "approval database unavailable code=%s",
+                safe_error_code(exc, "approval_init_error"),
+            )
+            raise
+    if settings.app_env in {"prod", "production"}:
+        raise RuntimeError("production requires PostgreSQL approval persistence")
     return ApprovalService()
 
 

@@ -10,6 +10,7 @@ from functools import lru_cache
 from typing import Any
 
 from nexusflow_agents.core.config import get_hub_settings
+from nexusflow_agents.core.database import Database, get_database, safe_error_code
 
 logger = logging.getLogger(__name__)
 
@@ -138,64 +139,42 @@ class PostgresAuditLog(AuditLog):
 
     MAINTENANCE_INTERVAL_SECONDS = 3600
 
-    def __init__(self, dsn: str, retention_days: int = 0) -> None:
-        self._dsn = dsn
+    def __init__(
+        self,
+        dsn: str,
+        retention_days: int = 0,
+        *,
+        min_size: int = 1,
+        max_size: int = 10,
+        connect_timeout_seconds: float = 5.0,
+        database: Database | None = None,
+    ) -> None:
         self._retention_days = max(0, retention_days)
         self._partitioned = False
         self._maintenance_lock = threading.Lock()
         self._last_maintenance = time.monotonic()
+        self.database = database or get_database(
+            dsn,
+            min_size=min_size,
+            max_size=max_size,
+            connect_timeout_seconds=connect_timeout_seconds,
+        )
         self._init_schema()
 
-    def _connect(self):  # pragma: no cover - real database only
-        import psycopg
-        from psycopg.rows import dict_row
-
-        return psycopg.connect(self._dsn, row_factory=dict_row)
+    def _connect(self):
+        return self.database.connection()
 
     def _init_schema(self) -> None:  # pragma: no cover - real database only
         with self._connect() as conn:
-            conn.execute("SELECT pg_advisory_xact_lock(731003)")
             relkind = _table_relkind(conn, "audit_logs")
             if relkind is None:
-                conn.execute(
-                    """
-                    CREATE TABLE audit_logs (
-                        id               VARCHAR(64) NOT NULL,
-                        tenant_id        VARCHAR(64) NOT NULL,
-                        user_id          VARCHAR(64) NOT NULL,
-                        action           VARCHAR(64) NOT NULL,
-                        resource_type    VARCHAR(32) NOT NULL,
-                        resource_id      VARCHAR(64) DEFAULT '',
-                        client_ip        VARCHAR(64) DEFAULT '',
-                        trace_id         VARCHAR(64) DEFAULT '',
-                        pii_masked_count INT DEFAULT 0,
-                        status_code      INT NOT NULL,
-                        metadata         JSONB DEFAULT '{}'::jsonb,
-                        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                        PRIMARY KEY (id, created_at)
-                    ) PARTITION BY RANGE (created_at)
-                    """
+                raise RuntimeError("audit_logs migration did not create the table")
+            self._partitioned = relkind == "p"
+            if not self._partitioned:
+                logger.warning(
+                    "audit_logs is not partitioned; monthly retention falls "
+                    "back to DELETE and needs a manual migration"
                 )
-                self._partitioned = True
-            else:
-                self._partitioned = relkind == "p"
-                if not self._partitioned:
-                    logger.warning(
-                        "audit_logs is not partitioned; monthly retention falls "
-                        "back to DELETE and needs a manual migration"
-                    )
-            conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_time
-                ON audit_logs (tenant_id, created_at DESC)
-                """
-            )
-            conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_audit_logs_action
-                ON audit_logs (tenant_id, action)
-                """
-            )
             self._maintain(conn)
 
     def _maintain(self, conn) -> None:  # pragma: no cover - real database only
@@ -234,21 +213,30 @@ class PostgresAuditLog(AuditLog):
                     self._maintain(conn)
                 self._last_maintenance = time.monotonic()
             except Exception as exc:  # noqa: BLE001 - best-effort housekeeping
-                logger.warning("audit maintenance failed: %s", exc)
+                logger.warning(
+                    "audit maintenance failed code=%s",
+                    safe_error_code(exc, "audit_maintenance_error"),
+                )
 
     def _write(self, event: AuditEvent) -> None:
         self._maybe_maintain()
         try:
             self._insert(event)
         except Exception as exc:  # noqa: BLE001 - retry once after refreshing
-            logger.debug("audit insert failed, refreshing partitions: %s", exc)
+            logger.debug(
+                "audit insert failed, refreshing partitions code=%s",
+                safe_error_code(exc, "audit_insert_error"),
+            )
             # Crossing a month boundary may miss the partition for the new
             # month; refresh partitions once and retry before dropping the event.
             self._run_maintenance(force=True)
             try:
                 self._insert(event)
             except Exception as exc:  # noqa: BLE001 - auditing must not break requests
-                logger.warning("audit persistence failed: %s", exc)
+                logger.warning(
+                    "audit persistence failed code=%s",
+                    safe_error_code(exc, "audit_persist_error"),
+                )
 
     def _insert(self, event: AuditEvent) -> None:  # pragma: no cover - real database only
         from psycopg.types.json import Jsonb
@@ -322,7 +310,10 @@ class PostgresAuditLog(AuditLog):
             with self._connect() as conn:
                 rows = conn.execute(sql, tuple(params)).fetchall()
         except Exception as exc:  # noqa: BLE001 - keep the console usable
-            logger.warning("audit query failed: %s", exc)
+            logger.warning(
+                "audit query failed code=%s",
+                safe_error_code(exc, "audit_query_error"),
+            )
             return []
         return [_row_to_event(row) for row in rows]
 
@@ -439,12 +430,21 @@ def _row_to_event(row: dict[str, Any]) -> dict[str, Any]:
 @lru_cache
 def get_audit() -> AuditLog:
     settings = get_hub_settings()
-    if settings.audit_driver == "postgres" and settings.state_database_url:
+    if settings.audit_driver == "postgres":
         try:
             return PostgresAuditLog(
                 settings.state_database_url,
                 retention_days=settings.audit_retention_days,
+                min_size=settings.database_pool_min_size,
+                max_size=settings.database_pool_max_size,
+                connect_timeout_seconds=settings.database_connect_timeout_seconds,
             )
-        except Exception as exc:  # noqa: BLE001 - keep the hub available
-            logger.warning("audit database unavailable, using memory: %s", exc)
+        except Exception as exc:
+            logger.error(
+                "audit database unavailable code=%s",
+                safe_error_code(exc, "audit_init_error"),
+            )
+            raise
+    if settings.app_env in {"prod", "production"}:
+        raise RuntimeError("production requires PostgreSQL audit persistence")
     return AuditLog()

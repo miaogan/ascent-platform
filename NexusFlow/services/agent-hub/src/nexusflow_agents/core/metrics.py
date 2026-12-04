@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 HUB_CALLS = Counter(
     "agent_hub_calls_total",
@@ -22,4 +22,28 @@ HUB_BACKGROUND_DROPPED = Counter(
     "agent_hub_background_dropped_total",
     "Background tasks dropped because the pool was full",
     ["capability"],
+)
+DB_READY = Gauge(
+    "agent_hub_database_ready",
+    "Whether an enabled Agent Hub PostgreSQL backend passed readiness",
+    ["backend"],
+)
+DB_ERRORS = Counter(
+    "agent_hub_database_errors_total",
+    "Database failures classified without connection details",
+    ["backend", "operation", "code"],
+)
+DB_RECONNECTS = Counter(
+    "agent_hub_database_reconnects_total",
+    "Readiness transitions from unavailable back to available",
+    ["backend"],
+)
+REGISTRY_RECONCILE_TOTAL = Counter(
+    "agent_hub_registry_reconcile_total",
+    "Periodic custom SubAgent reconciliation attempts",
+    ["status"],
+)
+REGISTRY_CUSTOM_AGENTS = Gauge(
+    "agent_hub_custom_agents",
+    "Custom SubAgents currently loaded from the configured store",
 )

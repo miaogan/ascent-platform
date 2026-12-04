@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from nexusflow_agents.agents.rag.core.config import settings as rag_settings
+from nexusflow_agents.agents.rag.services.approvals import get_approvals
 from nexusflow_agents.core.agent_store import AgentStore, build_agent_store
+from nexusflow_agents.core.audit import get_audit
 from nexusflow_agents.core.config import HubSettings, get_hub_settings
+from nexusflow_agents.core.database import Database
 from nexusflow_agents.core.executor import (
     HttpExecutor,
     LLMAgentExecutor,
@@ -15,6 +19,7 @@ from nexusflow_agents.core.executor import (
 from nexusflow_agents.core.hub import Hub
 from nexusflow_agents.core.lifecycle import AgentLifecycle, BackgroundPool
 from nexusflow_agents.core.local_agents import LOCAL_HANDLERS
+from nexusflow_agents.core.reconcile import AgentReconciler
 from nexusflow_agents.core.registry import (
     CAPABILITY_INTENT,
     CAPABILITY_MEMORY_EXTRACT,
@@ -23,7 +28,6 @@ from nexusflow_agents.core.registry import (
     AgentRegistry,
     AgentSpec,
 )
-from nexusflow_agents.core.subagent_tools import register_subagent_tools
 from nexusflow_agents.core.tooling import ToolRegistry, ToolService
 
 logger = logging.getLogger(__name__)
@@ -141,22 +145,68 @@ def build_tool_service(settings: HubSettings | None = None) -> ToolService:
 
 @dataclass
 class Runtime:
+    role: str
+    mode: str
     registry: AgentRegistry
     hub: Hub
     lifecycle: AgentLifecycle
     http_executor: HttpExecutor
     tools: ToolService
     agent_store: AgentStore
+    reconciler: AgentReconciler
+    persistence: dict[str, tuple[str, Database | None, bool]]
+
+    def readiness(self) -> dict[str, Any]:
+        statuses: dict[int, dict[str, Any]] = {}
+        backends: dict[str, dict[str, Any]] = {}
+        for name, (driver, database, enabled) in self.persistence.items():
+            if not enabled:
+                continue
+            if driver == "memory":
+                backends[name] = {
+                    "driver": "memory",
+                    "enabled": True,
+                    "ready": True,
+                    "development_only": True,
+                }
+                continue
+            if database is None:
+                backends[name] = {
+                    "driver": "postgres",
+                    "enabled": True,
+                    "ready": False,
+                    "error_code": "missing_database",
+                }
+                continue
+            key = id(database)
+            if key not in statuses:
+                statuses[key] = database.status(backend="shared").snapshot()
+            backends[name] = {
+                "driver": "postgres",
+                "enabled": True,
+                **statuses[key],
+            }
+        if "registry" in backends and not self.reconciler.healthy:
+            backends["registry"].update(
+                {
+                    "ready": False,
+                    "error_code": "registry_reconcile_failed",
+                }
+            )
+        ready = all(bool(item["ready"]) for item in backends.values())
+        return {
+            "status": "ok" if ready else "not_ready",
+            "service": "agent-hub",
+            "role": self.role,
+            "mode": self.mode,
+            "backends": backends,
+        }
 
 
 def _load_custom_agents(
     registry: AgentRegistry, store: AgentStore
 ) -> list[AgentSpec]:
-    try:
-        specs = store.list()
-    except Exception as exc:  # noqa: BLE001 - never block hub startup
-        logger.warning("load custom agents failed: %s", exc)
-        return []
+    specs = store.list()
     for spec in specs:
         registry.register(spec)
     if specs:
@@ -168,9 +218,12 @@ def build_runtime(settings: HubSettings | None = None) -> Runtime:
     settings = settings or get_hub_settings()
     registry = build_registry(settings)
     agent_store = build_agent_store(
-        settings.registry_driver, settings.registry_database_url
+        settings.registry_driver,
+        settings.registry_database_url,
+        min_size=settings.database_pool_min_size,
+        max_size=settings.database_pool_max_size,
+        connect_timeout_seconds=settings.database_connect_timeout_seconds,
     )
-    custom_specs = _load_custom_agents(registry, agent_store)
     local_executor = LocalExecutor(LOCAL_HANDLERS)
     http_executor = HttpExecutor(settings.health_timeout_seconds)
     sandbox_executor = SandboxAgentExecutor(rag_settings.gateway_url)
@@ -202,20 +255,74 @@ def build_runtime(settings: HubSettings | None = None) -> Runtime:
         fail_threshold=settings.fail_threshold,
         background=background,
     )
-    # Bridge tenant SubAgents into reasoning tools (subagent.<name>).
-    if settings.tools_enabled or settings.reasoning_enabled or settings.mcp_enabled:
-        register_subagent_tools(tools, hub, custom_specs)
+    bridge_tools = bool(
+        settings.tools_enabled or settings.reasoning_enabled or settings.mcp_enabled
+    )
+    reconciler = AgentReconciler(
+        agent_store,
+        registry,
+        tools,
+        hub,
+        interval_seconds=settings.registry_reconcile_seconds,
+        bridge_tools=bridge_tools,
+    )
+    # Startup is part of the fail-closed contract: an inaccessible migration or
+    # registry makes the process fail before the ASGI server accepts traffic.
+    reconciler.sync_once(raise_on_error=True)
     lifecycle = AgentLifecycle(
         registry,
         http_executor,
         interval_seconds=settings.health_interval_seconds,
         fail_threshold=settings.fail_threshold,
     )
+    persistence: dict[str, tuple[str, Database | None, bool]] = {
+        "registry": (
+            settings.registry_driver,
+            getattr(agent_store, "database", None),
+            True,
+        )
+    }
+    if settings.approval_driver == "postgres":
+        approvals = get_approvals()
+        persistence["approval"] = (
+            "postgres",
+            getattr(approvals, "database", None),
+            settings.hitl_enabled or settings.tools_enabled or settings.workflow_enabled,
+        )
+    elif settings.hitl_enabled or settings.tools_enabled or settings.workflow_enabled:
+        persistence["approval"] = ("memory", None, True)
+
+    if settings.audit_driver == "postgres":
+        audit = get_audit()
+        persistence["audit"] = (
+            "postgres",
+            getattr(audit, "database", None),
+            settings.tools_enabled or settings.hitl_enabled or settings.workflow_enabled,
+        )
+    elif settings.tools_enabled or settings.hitl_enabled or settings.workflow_enabled:
+        persistence["audit"] = ("memory", None, True)
+
+    if settings.mcp_session_driver == "postgres":
+        from nexusflow_agents.mcp.sessions import get_session_store
+
+        sessions = get_session_store()
+        persistence["mcp_sessions"] = (
+            "postgres",
+            getattr(sessions, "database", None),
+            settings.mcp_enabled,
+        )
+    elif settings.mcp_enabled:
+        persistence["mcp_sessions"] = ("memory", None, True)
+
     return Runtime(
+        role=settings.role,
+        mode=settings.mode,
         registry=registry,
         hub=hub,
         lifecycle=lifecycle,
         http_executor=http_executor,
         tools=tools,
         agent_store=agent_store,
+        reconciler=reconciler,
+        persistence=persistence,
     )

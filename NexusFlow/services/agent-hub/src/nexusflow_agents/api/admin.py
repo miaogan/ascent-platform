@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from nexusflow_agents.core.config import get_hub_settings
+from nexusflow_agents.core.database import safe_error_code
 from nexusflow_agents.core.executor import validate_sandbox_config
 from nexusflow_agents.core.registry import (
     CAPABILITY_AGENT_CALL,
@@ -213,19 +215,31 @@ def register_agent(request: Request, body: AgentRegistration) -> dict[str, objec
         # reads its scoped knowledge bases unless tools raise the risk.
         risk="execute" if body.kind == "sandbox" else body.risk,
         tenant_id=tenant_id,
+        created_by=request.headers.get("x-user-id") or "anonymous",
     )
     try:
-        get_agent_store().upsert(
+        store = get_agent_store()
+        store.upsert(
             spec, created_by=request.headers.get("x-user-id") or "anonymous"
         )
+        persisted = store.get(body.name, tenant_id) or spec
     except Exception as exc:
+        code = safe_error_code(exc, "agent_persist_error")
+        logger.error("persist custom agent failed code=%s", code)
         raise HTTPException(
-            status_code=500, detail=f"persist agent failed: {exc}"
+            status_code=503,
+            detail={"code": code, "message": "agent persistence unavailable"},
         ) from exc
-    get_registry().register(spec)
+    canonical = replace(
+        persisted,
+        created_by=persisted.created_by
+        or request.headers.get("x-user-id")
+        or "anonymous",
+    )
+    get_registry().register(canonical)
     # 动态注册后立即桥接为推理工具，无需重启 Hub。
     try:
-        register_subagent_tool(get_tools(), get_hub(), spec)
+        register_subagent_tool(get_tools(), get_hub(), canonical)
     except Exception as exc:  # noqa: BLE001 - tool bridge is best-effort
         logger.warning("bridge subagent tool failed: %s", exc)
     return {
@@ -243,8 +257,11 @@ def deregister_agent(request: Request, name: str) -> dict[str, object]:
     try:
         deleted = get_agent_store().delete(name, tenant_id)
     except Exception as exc:
+        code = safe_error_code(exc, "agent_delete_error")
+        logger.error("delete custom agent failed code=%s", code)
         raise HTTPException(
-            status_code=500, detail=f"delete agent failed: {exc}"
+            status_code=503,
+            detail={"code": code, "message": "agent persistence unavailable"},
         ) from exc
     removed = get_registry().deregister(name, tenant_id)
     try:
@@ -263,7 +280,20 @@ def heartbeat(request: Request, name: str) -> dict[str, object]:
     _authorize(request)
     tenant_id = _tenant(request)
     settings = get_hub_settings()
-    ok = get_registry().heartbeat(name, settings.registry_ttl_seconds, tenant_id)
+    try:
+        stored = get_agent_store().touch(
+            name, tenant_id, settings.registry_ttl_seconds
+        )
+    except Exception as exc:
+        code = safe_error_code(exc, "agent_heartbeat_error")
+        logger.error("custom agent heartbeat failed code=%s", code)
+        raise HTTPException(
+            status_code=503,
+            detail={"code": code, "message": "agent persistence unavailable"},
+        ) from exc
+    ok = stored and get_registry().heartbeat(
+        name, settings.registry_ttl_seconds, tenant_id
+    )
     if not ok:
         raise HTTPException(status_code=404, detail="agent not found")
     return {"agent": name, "tenant_id": tenant_id, "ttl_seconds": settings.registry_ttl_seconds}

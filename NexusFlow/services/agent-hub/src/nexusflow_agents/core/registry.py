@@ -53,6 +53,7 @@ class AgentSpec:
     max_turns: int = 0
     token_budget: int = 0
     risk: Literal["read", "write", "execute", "external"] = "read"
+    created_by: str = ""
     # Empty means shared/global (built-in agents); custom SubAgents set the
     # owning tenant so a spoke is only visible to that tenant.
     tenant_id: str = ""
@@ -228,6 +229,7 @@ class AgentRegistry:
                     "ttl_seconds": state.spec.ttl_seconds,
                     "version": state.spec.version,
                     "risk": state.spec.risk,
+                    "created_by": state.spec.created_by,
                     "model": state.spec.model,
                     "tools": sorted(state.spec.tools),
                     "skills": sorted(state.spec.skills),
