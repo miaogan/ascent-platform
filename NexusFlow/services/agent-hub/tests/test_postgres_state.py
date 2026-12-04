@@ -37,6 +37,12 @@ from nexusflow_agents.mcp.sessions import PostgresSessionStore
 
 DSN = os.environ.get("AGENT_HUB_TEST_DATABASE_URL", "")
 
+if os.environ.get("REQUIRE_AGENT_HUB_POSTGRES_TESTS") == "1" and not DSN:
+    raise RuntimeError(
+        "PostgreSQL integration tests are required, but "
+        "AGENT_HUB_TEST_DATABASE_URL is not configured"
+    )
+
 pytestmark = pytest.mark.skipif(
     not DSN,
     reason="set AGENT_HUB_TEST_DATABASE_URL to run Postgres state integration tests",
