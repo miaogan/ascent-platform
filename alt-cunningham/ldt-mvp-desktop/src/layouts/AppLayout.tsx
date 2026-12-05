@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { health, setMockMode, setToken, whoami, type HealthResponse } from '../api'
 import { ToastHost } from '../components/Toast'
 import { NAV_GROUPS } from '../nav'
+import { isLocalProfile } from '../runtimeProfile'
 
 // 三角色演示入口：点一下就换身份（后端按令牌判角色，换完 reload 重新拉数据）。
 //   admin(local)      → 看得到管理页（状态/成本）
@@ -15,6 +16,7 @@ const ROLE_OPTIONS = [
 ] as const
 
 export default function AppLayout() {
+  const localProfile = isLocalProfile()
   const [conn, setConn] = useState<'online' | 'offline' | 'checking' | 'mock'>('checking')
   const [version, setVersion] = useState('')
   const [mock, setMock] = useState(false)
@@ -25,6 +27,12 @@ export default function AppLayout() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const isAdmin = role === 'admin'
+
+  useEffect(() => {
+    if (localProfile) {
+      console.warn('[LDT] profile=local · 仅本地验证：受限角色、肖像、声音和模型不得公开、截图、录屏或交付。')
+    }
+  }, [localProfile])
 
   const probe = async () => {
     try {
@@ -218,6 +226,18 @@ export default function AppLayout() {
       </aside>
 
       <main className="main-content">
+        {localProfile && (
+          <div style={{
+            background: 'rgba(251, 191, 36, 0.14)',
+            borderBottom: '1px solid var(--warn)',
+            padding: '8px 24px',
+            color: 'var(--warn)',
+            fontSize: 12,
+            fontWeight: 600,
+          }}>
+            仅本地验证 · 当前构建可能启用受限素材，禁止公开、截图、录屏或作为交付产物。
+          </div>
+        )}
         {mock && (
           <div style={{
             background: 'linear-gradient(90deg, #8a5cf6, #f472b6)',

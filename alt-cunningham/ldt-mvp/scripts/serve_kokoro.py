@@ -35,6 +35,7 @@ v1.1-zh 的中文音色叫 ``zf_001``…``zm_1xx`` 这种编号，**数量上百
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import logging
@@ -42,9 +43,11 @@ import os
 import sys
 import threading
 import wave
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 log = logging.getLogger("kokoro")
 
@@ -55,6 +58,18 @@ SAMPLE_RATE = 24000          # Kokoro 固定 24k 单声道
 # **根本不存在**。踩过：按默认仓库跑中文，程序不报错，只是一直在下载模型 +
 # 找不到音色，表现为"跑了几分钟没动静"，非常难查。
 DEFAULT_REPO = "hexgrad/Kokoro-82M-v1.1-zh"
+DEFAULT_RELEASE = "v1.1-zh"
+DEFAULT_MODEL_SHA256 = (
+    "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b"
+)
+DEFAULT_VOICE = "zf_001"
+DEFAULT_VOICE_SHA256 = (
+    "9bdc9a87e13e9bb1ea3e7803259c2ecbfebaeeb2ff80b5d0c76df1a464c1c962"
+)
+DEFAULT_LICENSE = "Apache-2.0"
+MAX_TEXT_CHARS = 500
+MAX_SPEED = 2.0
+MIN_SPEED = 0.5
 
 # 音色首字母 → lang_code。'z' 中文，'a' 美式英语，'b' 英式英语，
 # 'j' 日文（v1.1-zh 里没有，但留着让报错信息更准确）。
@@ -101,35 +116,107 @@ def _force_offline() -> None:
     try:
         import huggingface_hub.constants as _c
         _c.HF_HUB_OFFLINE = True
-    except Exception:                                          # noqa: BLE001
-        pass
+    except Exception as exc:                                  # noqa: BLE001
+        log.debug("无法更新 huggingface_hub 离线常量：%s", exc)
 
 
 _UNSET = object()        # 区分"还没探测过"与"探测过但不可用"
 
 
+class ServiceError(RuntimeError):
+    """A deterministic service failure with an API-level error code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def runtime_capabilities(requested_device: str = "auto") -> dict[str, Any]:
+    """Probe CPU/GPU availability without loading the model."""
+    requested = (requested_device or "auto").lower()
+    if requested not in {"auto", "cpu", "cuda"}:
+        raise ServiceError("INVALID_INPUT", f"未知 device：{requested_device!r}")
+    result: dict[str, Any] = {
+        "requested_device": requested,
+        "cpu_available": True,
+        "cuda_available": False,
+        "effective_device": "cpu",
+        "torch_version": "",
+        "gpu_name": "",
+        "gpu_free_bytes": 0,
+    }
+    try:
+        import torch
+    except Exception as exc:
+        if requested == "cuda":
+            raise ServiceError(
+                "CAPABILITY_UNAVAILABLE",
+                f"请求 CUDA，但 PyTorch 不可用：{type(exc).__name__}: {exc}",
+            ) from exc
+        result["reason"] = f"PyTorch 不可用，TTS 无法运行：{exc}"
+        result["torch_available"] = False
+        return result
+
+    result["torch_available"] = True
+    result["torch_version"] = str(torch.__version__)
+    try:
+        result["cuda_available"] = bool(torch.cuda.is_available())
+        if result["cuda_available"]:
+            result["gpu_name"] = str(torch.cuda.get_device_name(0))
+            result["gpu_free_bytes"] = int(torch.cuda.mem_get_info()[0])
+    except Exception as exc:                                  # noqa: BLE001
+        result["cuda_error"] = f"{type(exc).__name__}: {exc}"
+
+    if requested == "cuda":
+        if not result["cuda_available"]:
+            raise ServiceError(
+                "CAPABILITY_UNAVAILABLE",
+                "请求 CUDA，但当前 PyTorch 没有可用 CUDA 设备",
+            )
+        result["effective_device"] = "cuda"
+    elif requested == "cpu":
+        result["effective_device"] = "cpu"
+    elif requested == "auto":
+        result["effective_device"] = "cuda" if result["cuda_available"] else "cpu"
+    return result
+
+
 class KokoroSynth:
     """KPipeline 的薄封装：按 lang_code 缓存管道，串行合成，音色表扫目录。"""
 
-    def __init__(self, repo: str = DEFAULT_REPO, device: str = "auto") -> None:
+    def __init__(
+        self,
+        repo: str = DEFAULT_REPO,
+        device: str = "auto",
+        *,
+        release: str = DEFAULT_RELEASE,
+        model_sha256: str = DEFAULT_MODEL_SHA256,
+        voice: str = DEFAULT_VOICE,
+        voice_sha256: str = DEFAULT_VOICE_SHA256,
+        offline: bool = False,
+    ) -> None:
         self.repo = repo
-        if device in ("", "auto"):
-            try:
-                import torch
-                self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            except Exception:                                      # noqa: BLE001
-                self.device = "cpu"
-        else:
-            self.device = device
-            if self.device == "cuda":
-                import torch
-                if not torch.cuda.is_available():
-                    raise RuntimeError(
-                        "--device cuda was requested but PyTorch sees no CUDA device"
-                    )
+        self.release = release
+        self.expected_model_sha256 = model_sha256.lower()
+        self.default_voice = voice
+        self.expected_voice_sha256 = voice_sha256.lower()
+        self.offline = bool(offline)
+        self.runtime = runtime_capabilities(device)
+        self.device = self.runtime["effective_device"]
         self._pipes: dict[str, Any] = {}
         self._voices: dict[str, str] | None = None      # name → 本地 .pt 路径
         self._repo_dir: str = ""
+        self._model_file: str = ""
+        self._model_sha256: str = ""
+        self._voice_sha256: str = ""
         self._en: Any = _UNSET
         self._lock = threading.Lock()      # torch 推理不保证线程安全，串行最稳
 
@@ -169,9 +256,19 @@ class KokoroSynth:
             return self._voices
         rd = self._local_snapshot()
         if rd is None:
+            if self.offline:
+                raise ServiceError(
+                    "MODEL_NOT_INSTALLED",
+                    f"离线模式未找到 {self.repo} 的本地快照；"
+                    "请先在联网环境完成模型下载",
+                )
             from huggingface_hub import snapshot_download
             log.info("本地没有 %s，开始下载（首次约 350MB）…", self.repo)
-            rd = snapshot_download(self.repo)
+            rd = Path(snapshot_download(
+                self.repo,
+                allow_patterns=["config.json", "*.pth", "voices/*.pt"],
+            ))
+            rd = self._verify_snapshot(rd)
         self._repo_dir = str(rd)
         found = {p.stem: str(p) for p in sorted((Path(rd) / "voices").glob("*.pt"))}
         if not found:
@@ -199,14 +296,97 @@ class KokoroSynth:
         for snap in sorted(snap_root.iterdir(), reverse=True):
             if not (snap / "config.json").is_file():
                 continue
-            if not list(snap.glob("kokoro-*.pth")) and not list(snap.glob("*.pth")):
+            model_files = list(snap.glob("kokoro-*.pth")) or list(snap.glob("*.pth"))
+            if not model_files:
                 continue
             if not any((snap / "voices").glob("*.pt")):
                 continue
             _force_offline()
             log.info("使用本地缓存快照：%s（已切离线模式）", snap)
-            return snap
+            return self._verify_snapshot(snap)
         return None
+
+    def _verify_snapshot(self, snapshot: Path) -> Path:
+        """Require the pinned model checkpoint when the default repo is used."""
+        model_files = list(snapshot.glob("kokoro-*.pth")) or list(snapshot.glob("*.pth"))
+        if not model_files:
+            raise ServiceError("MODEL_NOT_INSTALLED", f"{snapshot} 缺少模型权重")
+        model_file = min(model_files)
+        digest = _sha256_file(model_file)
+        self._model_file = str(model_file)
+        self._model_sha256 = digest
+        if (
+            self.repo == DEFAULT_REPO
+            and self.expected_model_sha256
+            and digest != self.expected_model_sha256
+        ):
+            raise ServiceError(
+                "MODEL_MISMATCH",
+                f"模型哈希不符：{model_file.name} 期望 "
+                f"{self.expected_model_sha256}，实际 {digest}",
+            )
+        return snapshot
+
+    def _verify_selected_voice(self, voices: dict[str, str]) -> str:
+        path = voices.get(self.default_voice)
+        if not path:
+            raise ServiceError("UNKNOWN_VOICE", f"默认音色不存在：{self.default_voice}")
+        digest = _sha256_file(Path(path))
+        self._voice_sha256 = digest
+        if self.expected_voice_sha256 and digest != self.expected_voice_sha256:
+            raise ServiceError(
+                "VOICE_MISMATCH",
+                f"音色哈希不符：{self.default_voice} 期望 "
+                f"{self.expected_voice_sha256}，实际 {digest}",
+            )
+        return digest
+
+    def capabilities(self) -> dict[str, Any]:
+        """Return a diagnostic snapshot suitable for `/capabilities`."""
+        try:
+            voices = self.voices()
+            self._verify_selected_voice(voices)
+        except Exception as exc:                               # noqa: BLE001
+            code = exc.code if isinstance(exc, ServiceError) else "CAPABILITY_UNAVAILABLE"
+            return {
+                "ok": False,
+                "engine": "kokoro",
+                "code": code,
+                "reason": f"{type(exc).__name__}: {exc}",
+                "model": {
+                    "repo": self.repo,
+                    "release": self.release,
+                    "license": DEFAULT_LICENSE,
+                    "sha256_expected": self.expected_model_sha256,
+                    "sha256_actual": self._model_sha256,
+                    "path": self._model_file,
+                },
+                "device": self.runtime,
+            }
+        return {
+            "ok": True,
+            "engine": "kokoro",
+            "code": "OK",
+            "repo": self.repo,
+            "release": self.release,
+            "license": DEFAULT_LICENSE,
+            "voice": self.default_voice,
+            "voice_sha256": self._voice_sha256,
+            "voice_license": DEFAULT_LICENSE,
+            "voices": len(voices),
+            "groups": self.voice_groups(),
+            "sample_rate": SAMPLE_RATE,
+            "model": {
+                "repo": self.repo,
+                "release": self.release,
+                "license": DEFAULT_LICENSE,
+                "sha256_expected": self.expected_model_sha256,
+                "sha256_actual": self._model_sha256,
+                "path": self._model_file,
+                "offline": self.offline,
+            },
+            "device": self.runtime,
+        }
 
     def voice_groups(self) -> dict[str, int]:
         v = self.voices()
@@ -286,42 +466,91 @@ def _wav_bytes(pcm16: bytes) -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     synth: KokoroSynth
-    default_voice = "zf_001"
+    default_voice = DEFAULT_VOICE
+    allowed_origins: ClassVar[set[str]] = set()
+    synth_timeout_s = 60.0
+    executor: ThreadPoolExecutor
 
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, fmt: str, *args: Any) -> None:      # noqa: D401
+    def log_message(self, fmt: str, *args: Any) -> None:
         """每句合成都打一行会把主服务日志刷烂，只留错误。"""
         return
+
+    def _cors_headers(self) -> None:
+        origin = self.headers.get("Origin", "")
+        if origin and origin in self.allowed_origins:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
 
     def _json(self, code: int, obj: dict[str, Any]) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._cors_headers()
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self) -> None:                                  # noqa: N802
+    def _audio(self, data: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Speech-Model", "kokoro")
+        self.send_header("X-Speech-Device", getattr(self.synth, "device", "unknown"))
+        self._cors_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_OPTIONS(self) -> None:
+        origin = self.headers.get("Origin", "")
+        if origin and origin not in self.allowed_origins:
+            return self._json(403, {
+                "ok": False,
+                "code": "ORIGIN_NOT_ALLOWED",
+                "error": f"origin 不在允许列表：{origin}",
+            })
+        self.send_response(204)
+        self._cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:
         if self.path.startswith("/health"):
-            try:
-                groups = self.synth.voice_groups()
-            except Exception as e:                             # noqa: BLE001
-                return self._json(503, {"ok": False, "error": f"{type(e).__name__}: {e}"})
-            return self._json(200, {
-                "ok": True, "engine": "kokoro", "repo": self.synth.repo,
-                "model": "kokoro", "device": self.synth.device,
-                "sample_rate": SAMPLE_RATE, "default_voice": self.default_voice,
-                "voices": sum(groups.values()), "groups": groups,
+            info = self.synth.capabilities()
+            code = 200 if info.get("ok") else 503
+            return self._json(code, {
+                **info,
+                "default_voice": self.default_voice,
                 "english": self.synth.en_callable() is not None,
                 "loaded": sorted(self.synth._pipes),
             })
+        if self.path.startswith("/capabilities"):
+            info = self.synth.capabilities()
+            return self._json(200 if info.get("ok") else 503, info)
         if "/voices" in self.path:
-            return self._json(200, {"voices": sorted(self.synth.voices()),
-                                    "groups": self.synth.voice_groups()})
+            try:
+                voices = sorted(self.synth.voices())
+            except Exception as exc:                           # noqa: BLE001
+                return self._json(503, {
+                    "ok": False,
+                    "code": getattr(exc, "code", "CAPABILITY_UNAVAILABLE"),
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+            return self._json(200, {
+                "ok": True,
+                "voices": voices,
+                "default_voice": self.default_voice,
+                "license": DEFAULT_LICENSE,
+                "groups": self.synth.voice_groups(),
+            })
         self._json(404, {"error": "not found"})
 
-    def do_POST(self) -> None:                                  # noqa: N802
+    def do_POST(self) -> None:
         if not self.path.startswith(("/v1/audio/speech", "/audio/speech")):
             return self._json(404, {"error": "not found"})
         try:
@@ -331,48 +560,64 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": f"请求体不是合法 JSON：{e}"})
         text = str(req.get("input") or "").strip()
         if not text:
-            return self._json(400, {"error": "input 为空"})
+            return self._json(400, {
+                "ok": False, "code": "INVALID_INPUT", "error": "input 为空",
+            })
+        if len(text) > MAX_TEXT_CHARS:
+            return self._json(400, {
+                "ok": False,
+                "code": "INVALID_INPUT",
+                "error": f"input 超过 {MAX_TEXT_CHARS} 字符上限",
+            })
         voice = str(req.get("voice") or self.default_voice)
         try:
             known = self.synth.voices()
         except Exception as e:                                 # noqa: BLE001
-            return self._json(503, {"error": f"音色表不可用：{e}"})
+            return self._json(503, {
+                "ok": False,
+                "code": getattr(e, "code", "CAPABILITY_UNAVAILABLE"),
+                "error": f"音色表不可用：{e}",
+            })
         if voice not in known:
             # 静默换成默认音色会让"配了个不存在的音色"永远查不出来，所以如实拒绝
             sample = ", ".join(sorted(known)[:5])
-            return self._json(400, {"error": f"未知音色 {voice!r}（共 {len(known)} 个，"
-                                            f"如 {sample}；完整列表见 /voices）"})
+            return self._json(400, {
+                "ok": False,
+                "code": "UNKNOWN_VOICE",
+                "error": f"未知音色 {voice!r}（共 {len(known)} 个，"
+                         f"如 {sample}；完整列表见 /voices）",
+            })
         try:
             speed = float(req.get("speed") or 1.0)
         except (TypeError, ValueError):
             speed = 1.0
+        if not MIN_SPEED <= speed <= MAX_SPEED:
+            return self._json(400, {
+                "ok": False,
+                "code": "INVALID_INPUT",
+                "error": f"speed 必须在 [{MIN_SPEED}, {MAX_SPEED}]",
+            })
         try:
-            data = self.synth.synth(text, voice, speed)
-        except Exception as e:                                 # noqa: BLE001
+            future = self.executor.submit(self.synth.synth, text, voice, speed)
+            data = future.result(timeout=self.synth_timeout_s)
+        except FutureTimeoutError:
+            return self._json(504, {
+                "ok": False,
+                "code": "TTS_TIMEOUT",
+                "error": f"合成超过 {self.synth_timeout_s:g} 秒",
+            })
+        except Exception as e:
             log.exception("合成失败")
-            return self._json(500, {"error": f"{type(e).__name__}: {e}"})
+            return self._json(500, {
+                "ok": False,
+                "code": getattr(e, "code", "SYNTHESIS_FAILED"),
+                "error": f"{type(e).__name__}: {e}",
+            })
         if not data:
-            return self._json(500, {"error": "模型没有产出任何音频"})
-        self.send_response(200)
-        self.send_header("Content-Type", "audio/wav")
-        self.send_header("X-Speech-Model", "kokoro")
-        self.send_header("X-Speech-Device", self.synth.device)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-
-class KokoroHTTPServer(ThreadingHTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
-
-    def handle_error(self, request: Any, client_address: Any) -> None:
-        import sys
-        exc = sys.exc_info()[1]
-        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
-            log.debug("客户端提前断开：%s", client_address)
-            return
-        super().handle_error(request, client_address)
+            return self._json(500, {
+                "ok": False, "code": "SYNTHESIS_FAILED", "error": "模型没有产出任何音频",
+            })
+        self._audio(data)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -380,12 +625,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=9881)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--repo", default=DEFAULT_REPO, help="HF 仓库（换 v1.0 会换成英文音色集）")
-    ap.add_argument("--voice", default="zf_001", help="默认音色")
+    ap.add_argument("--release", default=DEFAULT_RELEASE, help="已核验的模型发布标签")
+    ap.add_argument("--model-sha256", default=DEFAULT_MODEL_SHA256,
+                    help="默认仓库主权重的 SHA-256")
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="默认音色")
     ap.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu"),
                     help="auto=有 CUDA 就用；与 Wav2Lip 抢显存时可显式给 cpu")
+    ap.add_argument("--offline", action="store_true",
+                    help="只允许本地模型快照，缺失时直接失败，不联网下载")
+    ap.add_argument("--timeout", type=float, default=60.0,
+                    help="单次模型合成的 API 超时秒数（默认 60）")
+    ap.add_argument("--allow-origin", action="append", default=[],
+                    help="额外允许的浏览器 Origin；可重复")
     ap.add_argument("--allow-network", action="store_true",
                     help="允许绑定非回环地址；仅供未暴露端口的内部 Compose 网络使用")
     ap.add_argument("--warm", action="store_true", help="启动时预热一句（首句不卡）")
+    ap.add_argument("--check-only", action="store_true",
+                    help="只打印运行时/模型能力 JSON，不启动 HTTP 服务")
     ap.add_argument("--log", default="INFO")
     a = ap.parse_args(argv)
 
@@ -404,28 +660,54 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        Handler.synth = KokoroSynth(a.repo, a.device)
-    except Exception as e:                                     # noqa: BLE001
-        log.error("TTS runtime preflight failed: %s", e)
+        Handler.synth = KokoroSynth(
+            a.repo,
+            a.device,
+            release=a.release,
+            model_sha256=a.model_sha256,
+            voice=a.voice,
+            voice_sha256=DEFAULT_VOICE_SHA256 if a.voice == DEFAULT_VOICE else "",
+            offline=a.offline,
+        )
+    except ServiceError as exc:
+        print(json.dumps({
+            "ok": False, "engine": "kokoro", "code": exc.code, "error": str(exc),
+        }, ensure_ascii=False))
         return 3
     Handler.default_voice = a.voice
+    Handler.synth_timeout_s = max(1.0, float(a.timeout))
+    Handler.allowed_origins = {
+        "http://127.0.0.1:5173", "http://localhost:5173",
+        "http://127.0.0.1:4173", "http://localhost:4173",
+        *[item.rstrip("/") for item in a.allow_origin if item.strip()],
+    }
+    Handler.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kokoro-synth")
     try:
-        groups = Handler.synth.voice_groups()
+        info = Handler.synth.capabilities()
     except Exception as e:                                     # noqa: BLE001
         log.error("音色表加载失败（模型没下全？）: %s", e)
         return 3
+    if not info.get("ok"):
+        log.error("TTS 能力不可用：%s", info.get("reason"))
+        print(json.dumps(info, ensure_ascii=False))
+        Handler.executor.shutdown(wait=False, cancel_futures=True)
+        return 3
+    groups = info["groups"]
     if a.voice not in Handler.synth.voices():
         log.warning("默认音色 %r 不在音色表里（共 %d 个）；合成时会回 400",
                     a.voice, sum(groups.values()))
+    if a.check_only:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        Handler.executor.shutdown(wait=False, cancel_futures=True)
+        return 0
     if a.warm:
         try:
             Handler.synth.warm(a.voice)
             log.info("预热完成")
         except Exception as e:                                 # noqa: BLE001
-            log.error("TTS warmup failed: %s", e)
-            return 4
+            log.warning("预热失败（不影响启动，首句会慢）: %s", e)
 
-    srv = KokoroHTTPServer((a.host, a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
     log.info("Kokoro TTS 服务 → http://%s:%d（%d Hz，%d 个音色 %s）",
              a.host, a.port, SAMPLE_RATE, sum(groups.values()), groups)
     try:
@@ -434,6 +716,7 @@ def main(argv: list[str] | None = None) -> int:
         log.info("收到中断，退出")
     finally:
         srv.server_close()
+        Handler.executor.shutdown(wait=False, cancel_futures=True)
     return 0
 
 

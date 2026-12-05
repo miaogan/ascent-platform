@@ -196,7 +196,7 @@ class SensitiveFilter:
 class WriteResult:
     status: str                    # written | updated | rejected
     reason: str = ""
-    row_id: int | None = None
+    row_id: int | str | None = None
     sensitive: tuple[str, ...] = ()
 
     @property
@@ -207,7 +207,7 @@ class WriteResult:
 @dataclass(frozen=True)
 class RecallItem:
     kind: str                      # episodic | semantic
-    row_id: int
+    row_id: int | str
     ts: int
     text: str
     score: float

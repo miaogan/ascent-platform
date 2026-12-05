@@ -261,7 +261,8 @@ class ToolGateway:
     def __init__(self, blackice: BlackICE | None = None, *,
                  memory_path: str | None = None,
                  store_getter: Callable[[], Any] | None = None,
-                 allowed_roots: tuple | None = None) -> None:
+                 allowed_roots: tuple | None = None,
+                 knowledge_search: Callable[..., Any] | None = None) -> None:
         from libs.tools import make_tool_handlers   # 延迟 import 防循环依赖
         self._registry: dict[str, ToolSpec] = {}
         self._blackice = blackice or BlackICE()
@@ -274,6 +275,11 @@ class ToolGateway:
                                "检索长期记忆",
                                handler=self._make_memory_recall_handler(
                                    memory_path, store_getter)))
+        if knowledge_search is not None:
+            self.register(ToolSpec(
+                "knowledge.search", RiskLevel.LOW, "检索 NexusFlow 知识库",
+                handler=knowledge_search,
+            ))
         # 真实 handler：file.read / file.write / calendar 始终可用；network.search 默认 stub
         self.register(ToolSpec("file.read", RiskLevel.LOW, "只读文件",
                                handler=tool_h["file.read"]))
@@ -315,6 +321,9 @@ class ToolGateway:
                         res = m.recall(query=query, top_k=top_k, **scope)
                 return res.text
             except Exception as e:                          # noqa: BLE001
+                from libs.nexusflow import NexusFlowError
+                if isinstance(e, NexusFlowError):
+                    raise
                 return f"memory.recall 出错: {e}"
 
         _recall.wants_ctx = True
@@ -342,6 +351,9 @@ class ToolGateway:
             else:
                 result = handler(**call.args) if call.args else handler()
         except Exception as e:                # noqa: BLE001 —— 工具异常不能杀掉 Cortex
+            from libs.nexusflow import NexusFlowError
+            if isinstance(e, NexusFlowError):
+                raise
             return ActionStatus.TOOL_ERROR, {"error": str(e)}, audit
         return ActionStatus.OK, result, audit
 
@@ -415,7 +427,8 @@ class LLMReasoner(Reasoner):
 
     def __init__(self, *, llm_base_url: str, llm_model: str, llm_api_key: str = "",
                  persona_path: str | None = None, memory_path: str | None = "",
-                 timeout_s: float = 10.0, chat_chain: Any | None = None) -> None:
+                 timeout_s: float = 10.0, chat_chain: Any | None = None,
+                 fail_closed: bool = False) -> None:
         self.llm_base_url = (llm_base_url or "").rstrip("/")
         self.llm_model = llm_model
         self.llm_api_key = llm_api_key
@@ -431,6 +444,7 @@ class LLMReasoner(Reasoner):
         # 于是"百炼挂了自动换 DeepSeek、再换本地 LM Studio"这件事对上层透明。
         # 没传则退回单点请求（向后兼容旧的构造方式）。
         self.chat_chain = chat_chain
+        self.fail_closed = bool(fail_closed)
 
     # ---- prompt 组装 ----
     def _system_prompt(self, user_input: str, memory_hint: str = "",
@@ -484,14 +498,19 @@ class LLMReasoner(Reasoner):
             parts.append("\n【关于对方，你记得的事】\n" + memory_hint)
 
         # 3. 工具说明（简洁，给 LLM 识别标签用）
-        parts.append("""
+        tool_text = """
 【可用工具（只在必要时调用）】
   - echo(text)       回显一段话（测试用）
   - memory.recall(query, top_k)  检索长期记忆
+"""
+        if "knowledge.search" in getattr(self, "available_tools", set()):
+            tool_text += "  - knowledge.search(query, top_k)  检索 NexusFlow 知识库\n"
+        tool_text += """
 
 【调用方式】在回复开头用 <call tool="工具名" args='{"key":"val"}' /> 一行，然后自然语言接回复。
 不调用工具就直接输出自然语言。
-""")
+"""
+        parts.append(tool_text)
 
         return "\n".join(parts).strip()
 
@@ -571,6 +590,9 @@ class LLMReasoner(Reasoner):
             raw = self._complete(sys_prompt, ctx.messages + [{"role": "user", "content": user_input}])
             return self._parse(raw)
         except Exception as e:                             # noqa: BLE001
+            from libs.nexusflow import CapabilityUnavailable
+            if self.fail_closed or isinstance(e, CapabilityUnavailable):
+                raise
             log.warning("LLMReasoner 失败，回退 Heuristic: %s", e)
             return self._fallback.reason(ctx)
 
@@ -792,7 +814,10 @@ class Cortex:
                 else:
                     result.response_text = f"好的，我记住了：{ctx.user_input}"
 
-        except Exception:                     # noqa: BLE001 —— Cortex 不能让整轮崩掉
+        except Exception as exc:              # noqa: BLE001 —— Cortex 不能让整轮崩掉
+            from libs.nexusflow import NexusFlowError
+            if isinstance(exc, NexusFlowError):
+                raise
             log.exception("[%s] cortex crashed", ctx.trace_id)
             result.status = ActionStatus.FAILED_TERMINAL
             result.response_text = "抱歉，我脑子卡了一下。要不你再说一遍？"

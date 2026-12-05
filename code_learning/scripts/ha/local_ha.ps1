@@ -40,6 +40,7 @@ $nexusCompose = @(
     "compose",
     "-f", "docker-compose.yml",
     "-f", "docker-compose.ha.yml",
+    "--profile", "local-models",
     "--project-name", $nexusProject,
     "--env-file", ".env"
 )
@@ -66,6 +67,7 @@ function Invoke-AppCompose {
 
 function Get-ContainerHealth {
     param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return "" }
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
@@ -78,6 +80,23 @@ function Get-ContainerHealth {
     return ($health -join "").Trim()
 }
 
+function Get-ComposeContainerName {
+    param(
+        [string]$Project,
+        [string]$Service,
+        [int]$Index
+    )
+    $names = @(
+        & docker ps -a `
+            --filter "label=com.docker.compose.project=$Project" `
+            --filter "label=com.docker.compose.service=$Service" `
+            --filter "label=com.docker.compose.container-number=$Index" `
+            --format "{{.Names}}"
+    )
+    if ($LASTEXITCODE -ne 0 -or $names.Count -eq 0) { return "" }
+    return [string]($names | Select-Object -First 1)
+}
+
 function Assert-ReplicaHealth {
     param([int]$Count = $Replicas)
     $required = @(
@@ -86,18 +105,23 @@ function Assert-ReplicaHealth {
     $missing = @()
     foreach ($service in $required) {
         for ($index = 1; $index -le $Count; $index++) {
-            $name = "$nexusProject-$service-$index"
+            $name = Get-ComposeContainerName $nexusProject $service $index
             $health = Get-ContainerHealth $name
             if ($health -notin @("healthy", "running")) {
-                $missing += "$name=$health"
+                $missing += "$service-$index=$health"
             }
         }
     }
+    $speechName = Get-ComposeContainerName $nexusProject "speech-service" 1
+    $speechHealth = Get-ContainerHealth $speechName
+    if ($speechHealth -ne "healthy") {
+        $missing += "speech-service-1=$speechHealth"
+    }
     for ($index = 1; $index -le $Count; $index++) {
-        $name = "$appProject-backend-$index"
+        $name = Get-ComposeContainerName $appProject "backend" $index
         $health = Get-ContainerHealth $name
         if ($health -ne "healthy") {
-            $missing += "$name=$health"
+            $missing += "backend-$index=$health"
         }
     }
     if ($missing.Count -gt 0) {
@@ -118,7 +142,7 @@ try {
             foreach ($service in @(
                 "gateway", "auth-service", "user-service", "query-service",
                 "processing-worker", "ingestion", "llm-gateway", "workflow-engine",
-                "sandbox-execution", "llamaindex", "agent-hub", "web"
+                "sandbox-execution", "speech-service", "llamaindex", "agent-hub", "web"
             )) {
                 Invoke-NexusCompose @("build", $service)
             }

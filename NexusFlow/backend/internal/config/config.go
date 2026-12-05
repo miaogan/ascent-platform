@@ -203,9 +203,11 @@ type Config struct {
 	OpenSandboxPythonImage string
 	OpenSandboxNodeImage   string
 
-	VectorStoreURL string
-	EmbeddingModel string
-	LlamaIndexURL  string
+	VectorStoreURL   string
+	EmbeddingModel   string
+	EmbeddingAPIBase string
+	EmbeddingAPIKey  string
+	LlamaIndexURL    string
 	// QueryGraphRouteEnabled registers the optional LightRAG-backed graph
 	// route. It stays off unless the configured LlamaIndex graph backend is
 	// known to be available; enabling it without LightRAG fails searches closed.
@@ -440,6 +442,8 @@ func Load() Config {
 
 		VectorStoreURL:         env("VECTOR_STORE_URL", "http://127.0.0.1:6333"),
 		EmbeddingModel:         env("EMBEDDING_MODEL", "text-embedding-3-large"),
+		EmbeddingAPIBase:       env("EMBEDDING_API_BASE", ""),
+		EmbeddingAPIKey:        env("EMBEDDING_API_KEY", ""),
 		LlamaIndexURL:          env("LLAMAINDEX_URL", ""),
 		QueryGraphRouteEnabled: envBool("QUERY_GRAPH_ROUTE_ENABLED", false),
 

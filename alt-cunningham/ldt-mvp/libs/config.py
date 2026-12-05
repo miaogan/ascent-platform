@@ -209,6 +209,54 @@ class DialogueConfig:
 
 
 @dataclass
+class NexusFlowConfig:
+    """Authenticated platform boundary for all fused AI capabilities.
+
+    ``enabled`` is intentionally explicit. When false, the legacy local
+    development stack keeps working; when true, callers must fail closed and
+    must not fall back to a local model, vector store, heuristic reply or silent
+    media placeholder.
+    """
+
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:18080"
+    container_base_url: str = "http://edge:8080"
+    use_container_url: bool = False
+    tenant_id: str = "default"
+    account_id: str = ""
+    persona_id: str = "_default"
+    team_id: str = "_default"
+    profile: str = "private"
+    shareable: bool = False
+    chat_model: str = "deepseek-chat"
+    embedding_model: str = "BAAI/bge-m3"
+    knowledge_base_id: str = "default"
+    api_key: str = ""
+    jwt: str = ""
+    timeout_s: float = 20.0
+    stream_timeout_s: float = 120.0
+    max_retries: int = 1
+    retry_backoff_s: float = 0.25
+    verify_tls: bool = True
+
+    def resolved_base_url(self) -> str:
+        raw = self.container_base_url if self.use_container_url else self.base_url
+        return str(raw or "").rstrip("/")
+
+    @property
+    def bearer_token(self) -> str:
+        return str(self.jwt or self.api_key or "").strip()
+
+    @property
+    def auth_mode(self) -> str:
+        if self.jwt:
+            return "jwt"
+        if self.api_key:
+            return "api_key"
+        return "none"
+
+
+@dataclass
 class ReflectConfig:
     """反思循环（离线，P5）：回顾对话 → 抽事实 → 更新自我叙事 → 生成日报。
 
@@ -383,6 +431,7 @@ class AppConfig:
     control: ControlConfig = field(default_factory=ControlConfig)
     avatar: AvatarConfig = field(default_factory=AvatarConfig)
     dialogue: DialogueConfig = field(default_factory=DialogueConfig)
+    nexusflow: NexusFlowConfig = field(default_factory=NexusFlowConfig)
     singing: SingingConfig = field(default_factory=SingingConfig)
     reflect: ReflectConfig = field(default_factory=ReflectConfig)
     autonomy: AutonomyConfig = field(default_factory=AutonomyConfig)
@@ -440,6 +489,7 @@ class AppConfig:
             "singing.out_queue 只能是 converted_audio / singing_audio")
         self._validate_llm_chain()
         self._validate_shared_paths()
+        self._validate_nexusflow()
 
     def _validate_shared_paths(self) -> None:
         """对话与反思共用的库/人格路径默认必须一致。
@@ -494,6 +544,26 @@ class AppConfig:
                         f"要么补 api_key，要么改用 ${{ENV_VAR}} 形式。"
                     )
 
+    def _validate_nexusflow(self) -> None:
+        nf = self.nexusflow
+        _require(nf.profile in ("private", "public"),
+                 "nexusflow.profile must be private or public")
+        _require(float(nf.timeout_s) > 0, "nexusflow.timeout_s must be positive")
+        _require(float(nf.stream_timeout_s) > 0,
+                 "nexusflow.stream_timeout_s must be positive")
+        _require(int(nf.max_retries) >= 0, "nexusflow.max_retries cannot be negative")
+        if not nf.enabled:
+            return
+        _require(bool(nf.resolved_base_url()), "nexusflow.base_url cannot be empty")
+        _require(bool(str(nf.chat_model).strip()),
+                 "nexusflow.chat_model cannot be empty")
+        _require(bool(str(nf.embedding_model).strip()),
+                 "nexusflow.embedding_model cannot be empty")
+        _require(bool(nf.bearer_token),
+                 "nexusflow requires api_key or jwt when enabled")
+        _require(bool(str(nf.account_id).strip()),
+                 "nexusflow.account_id cannot be empty when enabled")
+
 
 def _build(cls, data: dict[str, Any]):
     known = {f.name for f in fields(cls)}
@@ -518,6 +588,7 @@ def load_config(path: str | Path) -> AppConfig:
         control=_build(ControlConfig, raw.get("control", {})),
         avatar=_build(AvatarConfig, raw.get("avatar", {})),
         dialogue=_build(DialogueConfig, raw.get("dialogue", {})),
+        nexusflow=_build(NexusFlowConfig, raw.get("nexusflow", {})),
         singing=_build(SingingConfig, raw.get("singing", {})),
         reflect=_build(ReflectConfig, raw.get("reflect", {})),
         autonomy=_build(AutonomyConfig, raw.get("autonomy", {})),

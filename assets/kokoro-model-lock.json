@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "engine": "kokoro",
+  "release": "Kokoro-82M-v1.1-zh",
+  "source": {
+    "repository": "hexgrad/Kokoro-82M-v1.1-zh",
+    "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+    "published": "2025-02-26"
+  },
+  "license": {
+    "code": "Apache-2.0",
+    "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+    "evidence": "third-party-licenses/Apache-2.0.txt"
+  },
+  "weights": {
+    "sha256": "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b",
+    "distribution": "runtime download; not vendored in the repository",
+    "verification": "sha256 of the primary Kokoro checkpoint in the Hugging Face snapshot"
+  },
+  "runtime": {
+    "python_package": "kokoro==0.9.4",
+    "python_package_sha256": "a129dc6364a286bd6a92c396e9862459d3d3e45f2c15596ed5a94dcee5789efd",
+    "repository": "https://github.com/hexgrad/kokoro",
+    "license": "Apache-2.0"
+  },
+  "g2p": {
+    "python_package": "misaki==0.9.4",
+    "python_package_sha256": "90e2eeb169786c014c429e5058d2ea6bcd02d651f2a24450ba6c9ffc0f8da15a",
+    "repository": "https://github.com/hexgrad/misaki",
+    "license": "Apache-2.0"
+  },
+  "voices": {
+    "id": "zf_001",
+    "package": "voices/zf_001.pt",
+    "sha256": "9bdc9a87e13e9bb1ea3e7803259c2ecbfebaeeb2ff80b5d0c76df1a464c1c962",
+    "license": "Apache-2.0",
+    "identity_claim": "none; model-provided voice, not a clone of a named real person",
+    "rights_basis": "The model repository distributes the voice package under Apache-2.0; the model card states the Chinese training data was permissively granted by LongMaoData."
+  },
+  "notes": [
+    "This is an engineering provenance record, not a legal opinion or a guarantee against third-party claims.",
+    "The operator downloads model weights outside the repository and verifies the checkpoint SHA-256 at service startup.",
+    "The public demo makes no real-person voice-cloning or identity claim."
+  ]
+}

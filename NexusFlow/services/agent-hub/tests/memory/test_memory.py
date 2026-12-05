@@ -4,7 +4,10 @@ from nexusflow_agents.agents.memory.core.config import Settings
 from nexusflow_agents.agents.memory.embedding import HttpEmbedder
 from nexusflow_agents.agents.memory.graph import ExtractGraph, RecallGraph
 from nexusflow_agents.agents.memory.rules import extract_rules
-from nexusflow_agents.agents.memory.store import InMemoryMemoryStore
+from nexusflow_agents.agents.memory.store import (
+    InMemoryMemoryStore,
+    _postgres_scope_filter,
+)
 
 
 def _settings(**overrides: object) -> Settings:
@@ -148,3 +151,93 @@ def test_extract_graph_ignores_empty_turns() -> None:
 
     result = extract.invoke("t1", "u1", [{"role": "assistant", "content": "你好"}])
     assert result == {"created": 0, "merged": 0, "memories": []}
+
+
+def test_memory_scope_isolates_persona_and_public_visibility() -> None:
+    store = InMemoryMemoryStore()
+    store.upsert(
+        "t1",
+        "u1",
+        [{"content": "相同内容", "kind": "fact"}],
+        {"account_id": "u1", "persona_id": "alpha", "team_id": "team-a"},
+    )
+    store.upsert(
+        "t1",
+        "u1",
+        [{"content": "相同内容", "kind": "fact"}],
+        {"account_id": "u1", "persona_id": "beta", "team_id": "team-a"},
+    )
+
+    alpha = store.search(
+        "t1",
+        "u1",
+        "相同",
+        None,
+        5,
+        {"account_id": "u1", "persona_id": "alpha", "team_id": "team-a"},
+    )
+    beta = store.search(
+        "t1",
+        "u1",
+        "相同",
+        None,
+        5,
+        {"account_id": "u1", "persona_id": "beta", "team_id": "team-a"},
+    )
+    assert len(alpha) == 1 and alpha[0]["persona_id"] == "alpha"
+    assert len(beta) == 1 and beta[0]["persona_id"] == "beta"
+
+    public = store.search(
+        "t1",
+        "u1",
+        "相同",
+        None,
+        5,
+        {
+            "account_id": "u1",
+            "persona_id": "alpha",
+            "team_id": "team-a",
+            "profile": "public",
+        },
+    )
+    assert public == []
+
+
+def test_memory_scope_keeps_team_shared_default_only() -> None:
+    store = InMemoryMemoryStore()
+    store.upsert(
+        "t1",
+        "u-owner",
+        [{"content": "团队共享经历", "kind": "fact"}],
+        {
+            "account_id": "u-owner",
+            "persona_id": "_default",
+            "team_id": "team-a",
+            "shareable": False,
+        },
+    )
+    hits = store.search(
+        "t1",
+        "u-teammate",
+        "团队",
+        None,
+        5,
+        {"account_id": "u-owner", "persona_id": "alpha", "team_id": "team-a"},
+    )
+    assert len(hits) == 1
+
+
+def test_postgres_scope_filter_argument_order_matches_placeholders() -> None:
+    args: list[object] = []
+    predicate = _postgres_scope_filter(
+        "user-1",
+        {
+            "account_id": "user-1",
+            "persona_id": "alpha",
+            "team_id": "team-a",
+            "profile": "private",
+        },
+        args,
+    )
+    assert predicate.count("%s") == len(args) == 4
+    assert args == ["user-1", "alpha", "team-a", "user-1"]

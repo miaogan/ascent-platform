@@ -1,0 +1,21 @@
+{
+  "id": "kokoro-zh-voice-zf-001",
+  "model_repository": "hexgrad/Kokoro-82M-v1.1-zh",
+  "model_release": "v1.1-zh",
+  "model_sha256": "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b",
+  "voice_package": "voices/zf_001.pt",
+  "voice_sha256": "9bdc9a87e13e9bb1ea3e7803259c2ecbfebaeeb2ff80b5d0c76df1a464c1c962",
+  "voice_id": "zf_001",
+  "language": "zh-CN",
+  "license": "Apache-2.0",
+  "license_url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+  "creator": "hexgrad and Kokoro contributors",
+  "identity_claim": "none",
+  "commercial_use": "allowed by the recorded Apache-2.0 terms",
+  "public_redistribution": "the repository source lock is public; model and voice binaries are operator-downloaded",
+  "modification": "allowed by the recorded Apache-2.0 terms",
+  "ai_synthesis": "allowed by the recorded Apache-2.0 terms",
+  "territory": "worldwide",
+  "term": "perpetual",
+  "attribution": "Kokoro-82M-v1.1-zh and zf_001, Copyright hexgrad and Kokoro contributors, Apache-2.0."
+}

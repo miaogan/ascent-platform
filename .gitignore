@@ -26,6 +26,7 @@ backups/
 logs/
 **/logs/
 **/backend/data/
+alt-cunningham/ldt-mvp/out/
 **/.uploads/
 **/tmp/
 **/.tmp/
@@ -61,6 +62,7 @@ backend/bin/
 # Local models, training output, audio, and evaluation reports
 models/
 outputs/
+**/live2dcubismcore.min.js
 **/finetune/out/
 **/tts/out/
 **/eval/report.json

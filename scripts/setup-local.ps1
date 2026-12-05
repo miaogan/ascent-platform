@@ -1,5 +1,6 @@
 param(
-    [switch]$Force
+    [switch]$Force,
+    [switch]$EnableLocalKokoro
 )
 
 $ErrorActionPreference = "Stop"
@@ -119,7 +120,7 @@ $codeSecret = if (Test-UnsetValue (Read-DotEnv $fusionEnv)["SECRET_KEY"]) { New-
 
 $activeKid = if (Test-UnsetValue $current["JWT_ACTIVE_KID"]) { $kid } else { $current["JWT_ACTIVE_KID"] }
 
-Set-DotEnvValues $nexusEnv @{
+$nexusValues = @{
     APP_ENV = "prod"
     STATE_DRIVER = "redis"
     QUEUE_DRIVER = "rabbitmq"
@@ -142,6 +143,13 @@ Set-DotEnvValues $nexusEnv @{
     JWT_SIGNING_KEY_HOST_FILE = "./secrets/jwt_signing_key.pem"
     JWT_SECRET = ""
 }
+if ($EnableLocalKokoro) {
+    $nexusValues["SPEECH_PROVIDER_BASE_URL"] = "http://host.docker.internal:9881/v1"
+    $nexusValues["SPEECH_PROVIDER_API_KEY"] = "local-kokoro"
+    $nexusValues["SPEECH_ASR_MODEL"] = "whisper-1"
+    $nexusValues["SPEECH_TTS_MODEL"] = "kokoro"
+}
+Set-DotEnvValues $nexusEnv $nexusValues
 
 Set-DotEnvValues $fusionEnv @{
     DATABASE_URL = "postgresql://nexusflow:$postgresPassword@postgres:5432/sc_app"

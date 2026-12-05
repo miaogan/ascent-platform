@@ -123,6 +123,22 @@ backend at the shared NexusFlow network. NexusFlow runs the memory agent with
 `MEMORY_STRICT=true`, so long-term memory uses its configured LLM, embedding endpoint,
 PostgreSQL, and Qdrant without lexical or pgvector fallback.
 
+### alt-cunningham
+
+- `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY`
+- `NEXUSFLOW_TENANT_ID`
+- `NEXUSFLOW_ACCOUNT_ID`
+- `nexusflow.base_url` or `nexusflow.container_base_url`
+- `nexusflow.chat_model`, `nexusflow.embedding_model`,
+  `nexusflow.knowledge_base_id`
+
+The ignored `alt-cunningham/ldt-mvp/configs/default.yaml` enables fused mode with
+`nexusflow.enabled: true`. Run `python scripts/check_nexusflow.py --config
+configs/default.yaml` from `alt-cunningham/ldt-mvp` before starting the API. In
+this mode the application health endpoint reports configured, reachable,
+authenticated and ready as separate states. A platform outage returns HTTP `503`
+with `CAPABILITY_UNAVAILABLE`; ASR/TTS/avatar/singing remain local and independent.
+
 LlamaIndex runs with `LLAMAINDEX_STRICT_RETRIEVAL=true`: a missing sparse companion,
 failed embedding/rerank call, or failed graph model returns `503` instead of an
 application-side BM25/co-occurrence/RRF-only result. The optional graph route stays

@@ -93,7 +93,7 @@ def tracked_files() -> list[str]:
 def main() -> int:
     failures: list[str] = []
     warnings: list[str] = []
-    files = tracked_files()
+    files = [relative for relative in tracked_files() if (ROOT / relative).is_file()]
     max_file = ("", 0)
 
     for relative in files:
@@ -138,6 +138,12 @@ def main() -> int:
         "CHANGELOG.md",
         "LICENSE",
         "NOTICE",
+        "assets/asset-passports.json",
+        "assets/asset-register.md",
+        "assets/attribution.md",
+        "assets/license-whitelist.json",
+        "assets/local-only-inventory.json",
+        "assets/schema/asset-passport.schema.json",
         "docs/release.md",
         "code_learning/README.md",
         "NexusFlow/README.md",
