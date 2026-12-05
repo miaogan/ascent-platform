@@ -56,7 +56,7 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
   }
 }
 
-async function http<T>(path: string, options?: RequestInit): Promise<T> {
+export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
   if (config.mockEnabled) {
     // Mock 模式下不应该走到这里——所有导出函数都直接调 mock
     throw new Error('Mock mode: direct http call not allowed')
@@ -74,16 +74,29 @@ async function http<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(config.baseURL + path, { ...options, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`, body)
+    const structured = body?.error
+    const message =
+      (structured && typeof structured.message === 'string' && structured.message)
+      || (typeof body?.detail === 'string' && body.detail)
+      || `HTTP ${res.status}`
+    const code =
+      (structured && typeof structured.code === 'string' && structured.code)
+      || (typeof body?.code === 'string' && body.code)
+      || ''
+    throw new ApiError(res.status, message, body, code)
   }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
+
+const http = apiRequest
 
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
     public body?: any,
+    public code = '',
   ) {
     super(message)
     this.name = 'ApiError'

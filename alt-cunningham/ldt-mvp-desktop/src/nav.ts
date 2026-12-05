@@ -48,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/memory', label: '记忆', name: '记忆浏览器', icon: '□', desc: '三层记忆 · 检索回放', color: '#fbbf24' },
       { path: '/ascend', label: '飞升', name: '飞升流水线', icon: '▲', desc: '已飞升角色 · 团队 · 音色 · 下台', color: '#ff6b6b' },
       { path: '/persona-wizard', label: '造人', name: '人格创建向导', icon: '✦', desc: '人设 → 形象 → 声音 · 可续填', color: '#fb923c', adminOnly: true },
+      { path: '/persona-management', label: '人格管理', name: '人格变更发布控制台', icon: '◫', desc: '版本台账 · 证据审阅 · 人工发布 · 追加回滚', color: '#e879f9', adminOnly: true },
       { path: '/ip', label: 'IP 集', name: 'IP 项目集', icon: '▣', desc: '一台 IP · 多角色 · 灌库', color: '#7dd3fc' },
       { path: '/sandbox', label: '沙箱', name: '明天沙箱', icon: '◐', desc: '提案预审 · 终审 · 全局急停', color: '#c084fc' },
       // 代码提案：人格在 worktree 里改项目，这里裁决合入/丢弃（admin）

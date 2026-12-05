@@ -19,6 +19,10 @@ const AutonomyPage = lazy(() => import('./pages/AutonomyPage'))
 const CostPage = lazy(() => import('./pages/CostPage'))
 const Vtuber2DPage = lazy(() => import('./pages/Vtuber2DPage'))
 const ProposalPage = lazy(() => import('./pages/ProposalPage'))
+const PersonaManagementRoute = lazy(
+  () => import('./features/persona-evolution/PersonaManagementPage')
+    .then((module) => ({ default: module.PersonaManagementRoute })),
+)
 
 // 懒加载期间的兜底：一个轻量占位，避免白屏。
 function PageFallback() {
@@ -76,6 +80,8 @@ export const router = createBrowserRouter([
       { path: 'persona-wizard', element: withSuspense(PersonaWizardPage) },
       // 明天档：人格提案的可见与裁决（worktree 隔离、合入可回滚）
       { path: 'proposals', element: withSuspense(ProposalPage) },
+      // 人格版本管理：独立管理员控制台，发布与回滚均需人工确认
+      { path: 'persona-management', element: withSuspense(PersonaManagementRoute) },
       // 演示台：五幕导览，按顺序验真实链路（拍片用，不替代各页面）
       { path: 'demo', element: withSuspense(DemoPage) },
       // IP 工厂：一台 IP → 多角色 → 六段草稿 → 校验 → 灌库（guest 一律 403）

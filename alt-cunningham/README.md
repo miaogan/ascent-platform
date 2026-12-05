@@ -107,6 +107,8 @@ python -m pytest tests -q
 
 cd ../ldt-mvp-desktop
 npm test
+npm run lint
+npm run typecheck
 npm run build
 ```
 
@@ -122,6 +124,7 @@ python scripts/check-naming.py
 
 - [Import provenance and exclusions](docs/import-provenance.md)
 - [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
+- [Persona management console](docs/persona-management.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)
 - [Backend guide](ldt-mvp/README.md)
