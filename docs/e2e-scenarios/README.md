@@ -7,17 +7,17 @@
 ## 运行基线
 
 - 分支：`test/eris-21-full-e2e`
-- Evidence harness commit：`c38f463d63fbeffb02d448b2f283b40ec6f86e87`
-- Evidence harness subject：test(e2e): strengthen workflow and admin qualification
-- 索引生成时间（UTC）：`2026-12-05T05:48:11.249954+00:00`
+- Evidence harness commit：`ebf71591728b649f8bb52957e08968bf67604dc8`
+- Evidence harness subject：test(e2e): capture persona evolution states
+- 索引生成时间（UTC）：`2026-12-05T07:03:34.131519+00:00`
 - 单机入口：`http://127.0.0.1:8080`
 - HA 入口：`http://127.0.0.1:18080`
 - 数字人公开入口：`http://127.0.0.1:4173/demo`
 - 场景总数：22
-- PASS：**21**
+- PASS：**22**
 - FAIL：**0**
-- BLOCKED：**1**
-- 真实截图：58 张
+- BLOCKED：**0**
+- 真实截图：68 张
 
 执行时先完成单机场景，再停止单机模型容器并单独启动双副本 HA，避免同一 8 GiB GPU
 上两套 embedding/rerank 与 ASR 模型互相争抢。每一场景可独立复跑，最终状态以各场景
@@ -72,7 +72,7 @@
 | ERIS21-15 | [原生 tts -> asr DAG 与 asset_id 资源传递](15-speech-tts-asr-dag.md) | 语音 | **PASS** | 2 |
 | ERIS21-16 | [Provider 不可用与非法输入的结构化错误](16-speech-unavailable.md) | 语音 | **PASS** | 2 |
 | ERIS21-17 | [公开 /demo 的文本→TTS→口型/表情→页面输出](17-digital-human-public-case.md) | 数字人与公开案例 | **PASS** | 1 |
-| ERIS21-18 | [人格飞升、审阅、发布、回滚与版本](18-persona-evolution-versioning.md) | 数字人与公开案例 | **BLOCKED** | 1 |
+| ERIS21-18 | [人格飞升、审阅、发布、回滚与版本](18-persona-evolution-versioning.md) | 数字人与公开案例 | **PASS** | 11 |
 | ERIS21-19 | [内嵌管理入口、未授权 404 与公开树边界](19-admin-boundary.md) | 管理入口与缺口 | **PASS** | 6 |
 | ERIS21-20 | [HA 跨副本身份、共享限流与业务请求](20-ha-cross-replica.md) | 平台基础与身份 | **PASS** | 1 |
 | ERIS21-21 | [HA 滚动替换、Redis 故障与 Webhook 幂等](21-ha-fault-recovery.md) | 平台基础与工作流 | **PASS** | 1 |
@@ -125,7 +125,7 @@ npm run preview -- --host 127.0.0.1 --port 4173
 
 ## 未覆盖与限制
 
-- `ERIS21-18 人格飞升、审阅、发布、回滚与版本` 保留为 BLOCKED；场景文档包含实际错误、
+- `无` 保留为 BLOCKED；场景文档包含实际错误、
   截图和下一步，不把桌面端未启动写成通过。
 - 截图不证明生产容量、公网 DNS/TLS、外部模型吞吐、云服务可用性或多可用区容灾。
 - 本地 HA 验证跨副本正确性与故障恢复，不等同于生产 PostgreSQL/Redis/Qdrant/
