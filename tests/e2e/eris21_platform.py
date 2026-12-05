@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -13,11 +15,14 @@ import uuid
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from eris21_core import (
     ENV,
     MARKER,
+    ROOT,
     TENANT,
     Runner,
     Scenario,
@@ -218,6 +223,7 @@ def rag_knowledge_base(runner: Runner) -> Scenario:
         pause = subprocess.run(
             ["docker", "pause", "nexusflow-qdrant-1"],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
         )
@@ -247,6 +253,7 @@ def rag_knowledge_base(runner: Runner) -> Scenario:
             unpause = subprocess.run(
                 ["docker", "unpause", "nexusflow-qdrant-1"],
                 capture_output=True,
+                check=False,
                 text=True,
                 encoding="utf-8",
             )
@@ -289,6 +296,7 @@ def rag_knowledge_base(runner: Runner) -> Scenario:
             subprocess.run(
                 ["docker", "unpause", "nexusflow-qdrant-1"],
                 capture_output=True,
+                check=False,
                 text=True,
                 encoding="utf-8",
             )
@@ -966,6 +974,7 @@ def webhook(runner: Runner) -> Scenario:
                 f"SELECT count(*) FROM nf_task_events WHERE task_id = '{escaped_task}'",
             ],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
         )
@@ -1013,6 +1022,7 @@ def webhook(runner: Runner) -> Scenario:
                 f"DELETE FROM nf_task_events WHERE task_id = '{escaped_task}'",
             ],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
         )
@@ -1615,6 +1625,7 @@ def speech_unavailable(runner: Runner) -> Scenario:
         pause = subprocess.run(
             ["docker", "pause", "nexusflow-faster-whisper-1"],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
         )
@@ -1638,6 +1649,7 @@ def speech_unavailable(runner: Runner) -> Scenario:
         unpause = subprocess.run(
             ["docker", "unpause", "nexusflow-faster-whisper-1"],
             capture_output=True,
+            check=False,
             text=True,
             encoding="utf-8",
         )
@@ -1661,6 +1673,7 @@ def speech_unavailable(runner: Runner) -> Scenario:
             subprocess.run(
                 ["docker", "unpause", "nexusflow-faster-whisper-1"],
                 capture_output=True,
+                check=False,
                 text=True,
                 encoding="utf-8",
             )
@@ -1768,151 +1781,797 @@ def persona(runner: Runner) -> Scenario:
             "persona-evolution-versioning",
             "数字人与公开案例",
             "人格飞升、审阅、发布、回滚与版本",
-            "验证数字人应用的人格版本状态机能够生成提案、保留基线并在批准后发布和回滚。",
+            "从合成材料入库、证据提取和人格提案开始，验证人工审阅、明确发布、"
+            "公开可见、不可变版本历史以及回滚后的实际人格内容。",
             [
-                "数字人本地 API 可用",
-                "配置了模型与检索依赖",
-            ],
-            ["一次性 persona 名称 eris21-persona-*", "合成反思材料，不含真实个人数据"],
-            [
-                "创建一次性 persona。",
-                "读取 persona 版本与基线。",
-                "调用人格飞升提案接口。",
-                "批准提案并检查版本递增。",
-                "回滚到基线并删除 persona。",
+                "数字人 API 在 127.0.0.1:8766 运行",
+                "融合栈提供真实 NexusFlow 模型、Embedding、Rerank、Qdrant 与知识检索",
+                "本机回环请求具备数字人管理员权限",
             ],
             [
-                "persona 创建、读取和版本接口成功。",
-                "提案包含 Diff 或结构化变更，不静默覆盖基线。",
-                "发布与回滚状态可追溯。",
+                "一次性 persona 名称 eris21-persona-*",
+                "一次性知识库名称 eris21-*-persona-kb",
+                "合成材料仅描述虚构档案管理员对来源与不确定性的态度",
             ],
-            cleanup_notes=["删除一次性 persona 及本轮产生的版本/记忆。"],
+            [
+                "创建六段结构完整的一次性 persona，并确认版本历史为空。",
+                "创建一次性知识库，将合成材料写入并等待入库任务完成。",
+                "提取材料中的引用证据，生成审阅中的人格 Diff。",
+                "读取审阅记录，确认提案未静默覆盖当前人格。",
+                "显式批准并发布，检查基线、新版本与当前人格一致。",
+                "激活人格并以公开身份读取列表和公开卡片。",
+                "读取版本列表、版本详情与差异，确认历史不可变。",
+                "记录回滚目标，回滚到自动基线并检查内容恢复。",
+                "复查回滚版本、当前人格与最终版本链。",
+                "清理本轮知识库、记忆、快照、演进记录与一次性 persona。",
+            ],
+            [
+                "/health 返回 200，且 NexusFlow reachable/authenticated/ready 全为 true。",
+                "材料 task_id 完成入库，检索证据具有 chunk_id、来源与置信度。",
+                "草案状态为 draft，存在非空 Diff，发布前当前人格保持不变。",
+                "首次发布自动记录 baseline，发布版本递增且引用本轮证据。",
+                "公开列表可见该人格，公开卡片不泄露六段私有内容。",
+                "回滚创建新版本而不改写历史，恢复内容与 baseline 六段一致。",
+                "清理后 persona 读取为 404，知识库与测试记忆删除，本地演进记录为 0。",
+            ],
+            cleanup_notes=[],
         )
     )
+    persona_base = os.environ.get(
+        "ERIS21_PERSONA_BASE", "http://127.0.0.1:8766"
+    ).rstrip("/")
+    persona_id = ""
+    knowledge_base_id = ""
+    previous_active = ""
+
+    def safe_remove_test_tree(root: Path, target: Path) -> int:
+        resolved_root = root.resolve()
+        resolved_target = target.resolve()
+        if resolved_root not in resolved_target.parents:
+            raise RuntimeError(f"cleanup target escaped {resolved_root.name}")
+        if not resolved_target.exists():
+            return 0
+        files = sum(1 for item in resolved_target.rglob("*") if item.is_file())
+        shutil.rmtree(resolved_target)
+        return files
 
     def body(sc: Scenario) -> None:
-        persona_base = os.environ.get(
-            "ERIS21_PERSONA_BASE", "http://127.0.0.1:8766"
-        ).rstrip("/")
+        nonlocal persona_id, knowledge_base_id, previous_active
         try:
             probe = runner.client.get(f"{persona_base}/health", timeout=10.0)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             sc.blocked(
                 "digital-human API",
                 f"{persona_base}/health unreachable: {type(exc).__name__}: {exc}",
             )
             return
-        if probe.status_code >= 500:
-            sc.blocked(
-                "digital-human API",
-                f"{persona_base}/health returned HTTP {probe.status_code}",
-            )
-            return
         sc.require(
-            "digital-human API reachable",
-            probe.status_code < 500,
+            "digital-human /health 200",
+            probe.status_code == 200,
             probe.text[:300],
         )
-        name = f"{MARKER}-persona"
+        if probe.status_code != 200:
+            return
+        health = probe.json() if probe.is_success else {}
+        nexusflow = health.get("nexusflow") or {}
+        sc.require(
+            "NexusFlow ready and authenticated",
+            health.get("ok") is True
+            and nexusflow.get("reachable") is True
+            and nexusflow.get("authenticated") is True
+            and nexusflow.get("ready") is True,
+            json.dumps(response_summary(probe).get("body", {}), ensure_ascii=False)[:1200],
+        )
+        tenant_id = str(nexusflow.get("tenant_id") or "")
+
+        personas_before = runner.client.get(
+            f"{persona_base}/persona/list", timeout=30.0
+        )
+        sc.require(
+            "persona list readable",
+            personas_before.status_code == 200,
+            personas_before.text[:400],
+        )
+        if personas_before.is_success:
+            previous_active = str(personas_before.json().get("active") or "_default")
+
+        persona_id = f"{MARKER}-persona"
         created = runner.client.post(
             f"{persona_base}/persona",
             json={
-                "name": name,
-                "role": "archive guide",
-                "description": "ERIS-21 disposable persona",
-                "voice_id": "zf_001",
+                "persona_id": persona_id,
+                "identity": {
+                    "name": "ERIS21 Archive Guide",
+                    "self_description": (
+                        "A cautious archive guide who distinguishes sourced facts "
+                        "from uncertain recollection."
+                    ),
+                    "origin": "Synthetic acceptance fixture.",
+                },
+                "voice": {
+                    "base_tone": "calm and concise",
+                    "sentence_length": "short",
+                    "verbal_tics": [],
+                    "forbidden_phrases": [
+                        "作为一个AI助手",
+                        "我是真人",
+                    ],
+                },
+                "values": ["provenance", "honesty", "explicit uncertainty"],
+                "boundaries": {
+                    "refuse_when_asked_if_ai": (
+                        "I am an AI persona, not a human."
+                    ),
+                    "sensitive_topics": ["medical diagnosis"],
+                },
+                "profile_private": {
+                    "openness": 0.45,
+                    "self_disclosure": "medium",
+                    "may_ask_personal": False,
+                },
+                "profile_public": {
+                    "openness": 0.2,
+                    "self_disclosure": "low",
+                    "may_ask_personal": False,
+                    "must_disclose_ai": True,
+                },
             },
             timeout=30.0,
         )
-        if created.status_code in {404, 405}:
-            sc.blocked(
-                "persona API contract",
-                f"expected persona endpoint unavailable: HTTP {created.status_code}",
-            )
-            return
         sc.require(
             "persona created",
             created.status_code in {200, 201},
             created.text[:400],
         )
-        created_body = created.json() if created.is_success else {}
-        persona_id = str(created_body.get("id") or created_body.get("persona_id") or "")
-        sc.require("persona id returned", bool(persona_id))
-        if not persona_id:
+        if not created.is_success:
             return
-        versions = runner.client.get(
-            f"{persona_base}/persona/{quote(persona_id)}/versions",
+
+        baseline = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
             timeout=30.0,
         )
         sc.require(
-            "persona versions readable",
-            versions.status_code == 200,
-            versions.text[:400],
+            "persona six sections readable",
+            baseline.status_code == 200
+            and (baseline.json().get("raw") or {}).get("identity", {}).get("name")
+            == "ERIS21 Archive Guide",
+            baseline.text[:500],
         )
-        evolve = runner.client.post(
-            f"{persona_base}/persona/{quote(persona_id)}/evolve",
-            json={
-                "instruction": "Strengthen provenance and uncertainty language.",
-                "reflection": (
-                    "The user rewarded concise answers that state uncertainty."
-                ),
-                "approve": True,
-            },
-            timeout=180.0,
+        baseline_raw = (baseline.json().get("raw") or {}) if baseline.is_success else {}
+        baseline_description = str(
+            (baseline_raw.get("identity") or {}).get("self_description") or ""
         )
-        if evolve.status_code == 503:
-            sc.blocked("persona evolution provider", evolve.text[:400])
-        else:
-            sc.require(
-                "persona evolution completed",
-                evolve.status_code == 200,
-                evolve.text[:400],
-            )
-        after = runner.client.get(
-            f"{persona_base}/persona/{quote(persona_id)}/versions",
+
+        scope = {
+            "persona_id": persona_id,
+            "team_id": "_default",
+            "profile": "private",
+            "shareable": False,
+        }
+        versions_before = runner.client.get(
+            f"{persona_base}/ascend/evolution/versions",
+            params=scope,
             timeout=30.0,
         )
-        sc.record(
-            "version state readable after evolution",
-            after.status_code == 200,
-            f"HTTP {after.status_code}",
+        sc.require(
+            "version ledger starts empty",
+            versions_before.status_code == 200
+            and int(versions_before.json().get("count") or 0) == 0,
+            versions_before.text[:400],
         )
-        rolled = runner.client.post(
-            f"{persona_base}/persona/{quote(persona_id)}/rollback",
-            json={"version": 1},
-            timeout=60.0,
+
+        knowledge_base = runner.request(
+            "POST",
+            f"{runner.gateway}/v1/knowledge-bases",
+            json_body={
+                "name": f"{MARKER}-persona-kb",
+                "description": "ERIS21 disposable persona evolution KB",
+            },
         )
-        sc.record(
-            "persona rollback",
-            rolled.status_code in {200, 204},
-            f"HTTP {rolled.status_code}: {rolled.text[:300]}",
+        sc.require(
+            "persona knowledge base created",
+            knowledge_base.status_code == 200,
+            knowledge_base.text[:400],
+        )
+        if not knowledge_base.is_success:
+            return
+        knowledge_base_id = str(
+            (knowledge_base.json().get("knowledge_base") or {}).get("id") or ""
+        )
+        sc.require(
+            "persona knowledge base id returned",
+            bool(knowledge_base_id),
+            knowledge_base.text[:400],
+        )
+
+        material_text = (
+            f"{MARKER} synthetic interview. "
+            "I am the ERIS21 Archive Guide. I value provenance above fluent "
+            "certainty. After an audit exposed an unsourced claim, I learned to "
+            "separate evidence from recollection and name uncertainty before "
+            "answering. My voice remains calm, direct, and concise."
+        )
+        material = runner.client.post(
+            f"{persona_base}/ascend/evolution/materials",
+            json={
+                **scope,
+                "title": f"{MARKER} synthetic provenance interview",
+                "text": material_text,
+                "kb_id": knowledge_base_id,
+                "wait_seconds": 30,
+            },
+            timeout=90.0,
+        )
+        sc.require(
+            "material ingestion request accepted",
+            material.status_code == 200,
+            material.text[:500],
+        )
+        if not material.is_success:
+            return
+        material_record = material.json().get("material") or {}
+        material_id = str(material_record.get("material_id") or "")
+        task_id = str(material_record.get("task_id") or "")
+        sc.require(
+            "material task id returned",
+            bool(material_id and task_id),
+            material.text[:500],
+        )
+        sc.require(
+            "material classified into persona facets",
+            bool(material_record.get("categories")),
+            str(material_record.get("categories")),
+        )
+
+        extracted = runner.client.post(
+            f"{persona_base}/ascend/evolution/materials/"
+            f"{quote(material_id)}/extract",
+            json={**scope, "top_k": 8, "wait_seconds": 30},
+            timeout=180.0,
+        )
+        deadline = time.monotonic() + 150
+        while (
+            extracted.status_code == 400
+            and "not indexed yet" in extracted.text
+            and time.monotonic() < deadline
+        ):
+            time.sleep(2)
+            extracted = runner.client.post(
+                f"{persona_base}/ascend/evolution/materials/"
+                f"{quote(material_id)}/extract",
+                json={**scope, "top_k": 8, "wait_seconds": 30},
+                timeout=180.0,
+            )
+        sc.require(
+            "material evidence extraction 200",
+            extracted.status_code == 200,
+            extracted.text[:700],
+        )
+        if not extracted.is_success:
+            return
+        evidence = extracted.json().get("evidence") or {}
+        evidence_items = evidence.get("items") or []
+        evidence_id = str(evidence.get("evidence_id") or "")
+        sc.require(
+            "cited evidence ready",
+            evidence.get("status") == "ready"
+            and bool(evidence_id)
+            and bool(evidence_items)
+            and all(
+                (item.get("source") or {}).get("chunk_id")
+                for item in evidence_items
+                if isinstance(item, dict)
+            ),
+            json.dumps(evidence, ensure_ascii=False)[:1500],
         )
         runner.capture_evidence(
             sc,
-            "persona-evolution",
-            "人格飞升与版本证据",
+            "persona-material-evidence",
+            "人格材料入库与引用证据",
             {
-                "create": response_summary(created),
-                "versions_before": response_summary(versions),
-                "evolve": response_summary(evolve),
-                "versions_after": response_summary(after),
-                "rollback": response_summary(rolled),
+                "health": response_summary(probe),
+                "material": response_summary(material),
+                "evidence": response_summary(extracted),
             },
         )
-        runner.openapi_persona_id = persona_id  # type: ignore[attr-defined]
 
-    runner.run_scenario(s, body)
-    persona_id = getattr(runner, "openapi_persona_id", "")
-    if persona_id:
-        persona_base = os.environ.get(
-            "ERIS21_PERSONA_BASE", "http://127.0.0.1:8766"
-        ).rstrip("/")
-        cleanup = runner.client.delete(
+        draft_response = runner.client.post(
+            f"{persona_base}/ascend/evolution/drafts",
+            json={
+                **scope,
+                "evidence_id": evidence_id,
+                "instruction": (
+                    "Strengthen provenance and explicit-uncertainty language. "
+                    "Preserve all safety boundaries and public AI disclosure."
+                ),
+            },
+            timeout=180.0,
+        )
+        sc.require(
+            "persona draft created",
+            draft_response.status_code == 200,
+            draft_response.text[:700],
+        )
+        if not draft_response.is_success:
+            return
+        draft = draft_response.json().get("draft") or {}
+        draft_id = str(draft.get("draft_id") or "")
+        sc.require(
+            "draft is reviewable and non-empty",
+            draft.get("status") == "draft"
+            and bool(str(draft.get("diff") or "").strip())
+            and bool(draft_id),
+            json.dumps(draft, ensure_ascii=False)[:1400],
+        )
+        unchanged = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
+            timeout=30.0,
+        )
+        sc.require(
+            "draft did not change active persona",
+            unchanged.status_code == 200
+            and str(
+                (
+                    (unchanged.json().get("raw") or {}).get("identity") or {}
+                ).get("self_description")
+                or ""
+            )
+            == baseline_description,
+            unchanged.text[:500],
+        )
+
+        reviewed = runner.client.get(
+            f"{persona_base}/ascend/evolution/drafts/{quote(draft_id)}",
+            params=scope,
+            timeout=30.0,
+        )
+        sc.require(
+            "draft review readback",
+            reviewed.status_code == 200
+            and (reviewed.json() or {}).get("status") == "draft",
+            reviewed.text[:500],
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-review",
+            "人格飞升提案审阅态",
+            {
+                "draft": response_summary(draft_response),
+                "review_readback": response_summary(reviewed),
+                "active_persona_before_approval": response_summary(unchanged),
+            },
+        )
+
+        published = runner.client.post(
+            f"{persona_base}/ascend/evolution/drafts/{quote(draft_id)}/publish",
+            json={**scope, "note": f"{MARKER} explicit human approval"},
+            timeout=180.0,
+        )
+        sc.require(
+            "approved draft published",
+            published.status_code == 200,
+            published.text[:700],
+        )
+        if not published.is_success:
+            return
+        published_body = published.json()
+        version = published_body.get("version") or {}
+        published_version_id = str(version.get("version_id") or "")
+        baseline_version_id = str(version.get("base_version_id") or "")
+        sc.require(
+            "published version and baseline recorded",
+            version.get("status") == "published"
+            and int(version.get("version_no") or 0) == 2
+            and bool(published_version_id and baseline_version_id)
+            and bool((version.get("rollback_point") or {}).get("snapshot_id"))
+            and bool(version.get("source_evidence")),
+            json.dumps(version, ensure_ascii=False)[:1600],
+        )
+
+        active = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
+            timeout=30.0,
+        )
+        active_raw = (active.json().get("raw") or {}) if active.is_success else {}
+        published_sections = version.get("six_sections") or {}
+        compared_sections = (
+            "identity",
+            "voice",
+            "values",
+            "boundaries",
+            "memory_policy",
+            "profiles",
+        )
+
+        def comparable_sections(raw: Any) -> dict[str, Any]:
+            value = json.loads(json.dumps(raw or {}, ensure_ascii=False))
+            voice = value.get("voice")
+            if isinstance(voice, dict):
+                voice.setdefault("examples", [])
+            profiles = value.get("profiles")
+            if isinstance(profiles, dict):
+                for profile in profiles.values():
+                    if isinstance(profile, dict):
+                        profile.setdefault("allow_topics", [])
+                        profile.setdefault("deny_topics", [])
+                        profile.setdefault("must_disclose_ai", False)
+            return {
+                section: value.get(section)
+                for section in compared_sections
+            }
+
+        published_diff = [
+            section
+            for section in compared_sections
+            if comparable_sections(active_raw).get(section)
+            != comparable_sections(published_sections).get(section)
+        ]
+        sc.require(
+            "published content is active",
+            active.status_code == 200
+            and not published_diff,
+            f"mismatched sections={published_diff}; "
+            f"active_profiles={json.dumps(comparable_sections(active_raw).get('profiles'), ensure_ascii=False)}; "
+            f"version_profiles={json.dumps(comparable_sections(published_sections).get('profiles'), ensure_ascii=False)}",
+        )
+        activated = runner.client.post(
+            f"{persona_base}/persona/activate",
+            json={"persona_id": persona_id},
+            timeout=30.0,
+        )
+        sc.require(
+            "persona activated",
+            activated.status_code == 200
+            and (activated.json() or {}).get("active") == persona_id,
+            activated.text[:400],
+        )
+        public_headers = {"X-Session-Token": "eris21-invalid-public-probe"}
+        public_list = runner.client.get(
+            f"{persona_base}/persona/list",
+            headers=public_headers,
+            timeout=30.0,
+        )
+        public_card = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
+            headers=public_headers,
+            timeout=30.0,
+        )
+        public_rows = (
+            public_list.json().get("personas") or []
+            if public_list.is_success
+            else []
+        )
+        sc.require(
+            "published persona publicly visible",
+            public_list.status_code == 200
+            and any(
+                row.get("persona_id") == persona_id
+                for row in public_rows
+                if isinstance(row, dict)
+            )
+            and public_card.status_code == 200
+            and (public_card.json().get("public_card") or {}).get("name")
+            == "ERIS21 Archive Guide"
+            and public_card.json().get("raw") == {},
+            public_card.text[:600],
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-published",
+            "人格飞升发布完成态",
+            {
+                "publish": response_summary(published),
+                "active_version": response_summary(active),
+                "activation": response_summary(activated),
+            },
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-public-active",
+            "人格公开列表与公开卡片生效态",
+            {
+                "public_list": response_summary(public_list),
+                "public_card": response_summary(public_card),
+            },
+        )
+
+        versions_after = runner.client.get(
+            f"{persona_base}/ascend/evolution/versions",
+            params=scope,
+            timeout=30.0,
+        )
+        version_rows = (
+            versions_after.json().get("versions") or []
+            if versions_after.is_success
+            else []
+        )
+        sc.require(
+            "published and baseline versions listed",
+            versions_after.status_code == 200
+            and int(versions_after.json().get("count") or 0) == 2
+            and any(
+                item.get("version_id") == baseline_version_id
+                and item.get("status") == "baseline"
+                for item in version_rows
+                if isinstance(item, dict)
+            )
+            and any(
+                item.get("version_id") == published_version_id
+                for item in version_rows
+                if isinstance(item, dict)
+            ),
+            versions_after.text[:900],
+        )
+        baseline_version = runner.client.get(
+            f"{persona_base}/ascend/evolution/versions/"
+            f"{quote(baseline_version_id)}",
+            params=scope,
+            timeout=30.0,
+        )
+        published_version = runner.client.get(
+            f"{persona_base}/ascend/evolution/versions/"
+            f"{quote(published_version_id)}",
+            params=scope,
+            timeout=30.0,
+        )
+        sc.require(
+            "version details preserve baseline and published diff",
+            baseline_version.status_code == 200
+            and published_version.status_code == 200
+            and baseline_version.json().get("status") == "baseline"
+            and published_version.json().get("base_version_id")
+            == baseline_version_id
+            and bool(str(published_version.json().get("diff") or "").strip())
+            and bool(published_version.json().get("sha256")),
+            published_version.text[:900],
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-version-diff",
+            "人格基线、发布版本与 Diff",
+            {
+                "versions": response_summary(versions_after),
+                "baseline": response_summary(baseline_version),
+                "published": response_summary(published_version),
+            },
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-rollback-confirmation",
+            "回滚目标确认态",
+            {
+                "rollback_target": baseline_version_id,
+                "current_version": published_version_id,
+                "baseline": response_summary(baseline_version),
+                "current": response_summary(published_version),
+            },
+        )
+
+        rolled = runner.client.post(
+            f"{persona_base}/ascend/evolution/versions/"
+            f"{quote(baseline_version_id)}/rollback",
+            json={**scope, "note": f"{MARKER} restore baseline"},
+            timeout=120.0,
+        )
+        sc.require(
+            "rollback request completed",
+            rolled.status_code == 200,
+            rolled.text[:700],
+        )
+        if not rolled.is_success:
+            return
+        rollback_version = rolled.json().get("version") or {}
+        sc.require(
+            "rollback appended a new immutable version",
+            rollback_version.get("status") == "rollback"
+            and rollback_version.get("restored_version_id") == baseline_version_id
+            and int(rollback_version.get("version_no") or 0) == 3
+            and bool(rollback_version.get("sha256")),
+            json.dumps(rollback_version, ensure_ascii=False)[:1500],
+        )
+        restored = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
+            timeout=30.0,
+        )
+        restored_raw = (restored.json().get("raw") or {}) if restored.is_success else {}
+        baseline_sections = baseline_version.json().get("six_sections") or {}
+        rollback_diff = [
+            section
+            for section in compared_sections
+            if comparable_sections(restored_raw).get(section)
+            != comparable_sections(baseline_sections).get(section)
+        ]
+        sc.require(
+            "rollback restored baseline content",
+            restored.status_code == 200
+            and not rollback_diff,
+            f"mismatched sections={rollback_diff}; "
+            f"active_profiles={json.dumps(comparable_sections(restored_raw).get('profiles'), ensure_ascii=False)}; "
+            f"version_profiles={json.dumps(comparable_sections(baseline_sections).get('profiles'), ensure_ascii=False)}",
+        )
+        versions_final = runner.client.get(
+            f"{persona_base}/ascend/evolution/versions",
+            params=scope,
+            timeout=30.0,
+        )
+        sc.require(
+            "final version chain has baseline, publish, and rollback",
+            versions_final.status_code == 200
+            and int(versions_final.json().get("count") or 0) == 3
+            and any(
+                item.get("version_id") == rollback_version.get("version_id")
+                for item in versions_final.json().get("versions") or []
+                if isinstance(item, dict)
+            ),
+            versions_final.text[:900],
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-rollback-complete",
+            "人格回滚完成与基线恢复态",
+            {
+                "rollback": response_summary(rolled),
+                "restored_active_persona": response_summary(restored),
+                "final_versions": response_summary(versions_final),
+            },
+        )
+        runner.capture_evidence(
+            sc,
+            "persona-version-history",
+            "人格最终版本历史",
+            {
+                "baseline_version_id": baseline_version_id,
+                "published_version_id": published_version_id,
+                "rollback_version_id": rollback_version.get("version_id"),
+                "versions": response_summary(versions_final),
+                "current_persona": response_summary(restored),
+            },
+        )
+
+        # Keep the immutable proof above, then clean only this unique fixture.
+        runner.client.post(
+            f"{persona_base}/persona/activate",
+            json={"persona_id": persona_id},
+            timeout=30.0,
+        )
+        memories = runner.client.get(
+            f"{persona_base}/memory/list",
+            params={"kind": "all", "limit": 200},
+            timeout=60.0,
+        )
+        memory_rows = (
+            [
+                item
+                for item in memories.json().get("items") or []
+                if isinstance(item, dict) and item.get("persona_id") == persona_id
+            ]
+            if memories.is_success
+            else []
+        )
+        memory_deletes = []
+        for item in memory_rows:
+            table = str(item.get("kind") or "")
+            row_id = str(item.get("id") or "")
+            if table in {"episodic", "semantic"} and row_id:
+                memory_deletes.append(
+                    runner.client.delete(
+                        f"{persona_base}/memory/{quote(table)}/{quote(row_id)}",
+                        timeout=60.0,
+                    )
+                )
+        memories_after = runner.client.get(
+            f"{persona_base}/memory/list",
+            params={"kind": "all", "limit": 200},
+            timeout=60.0,
+        )
+        remaining_memories = (
+            [
+                item
+                for item in memories_after.json().get("items") or []
+                if isinstance(item, dict) and item.get("persona_id") == persona_id
+            ]
+            if memories_after.is_success
+            else [{"id": "unreadable"}]
+        )
+        sc.require(
+            "test memories deleted",
+            not remaining_memories
+            and all(response.status_code == 200 for response in memory_deletes),
+            f"deleted={len(memory_deletes)}, remaining={len(remaining_memories)}",
+        )
+
+        snapshots = runner.client.get(
+            f"{persona_base}/persona/snapshots",
+            params={"persona_id": persona_id},
+            timeout=60.0,
+        )
+        snapshot_ids = [
+            str(item.get("snapshot_id") or "")
+            for item in (
+                snapshots.json().get("snapshots") or []
+                if snapshots.is_success
+                else []
+            )
+            if isinstance(item, dict)
+        ]
+        snapshot_root = (
+            ROOT / "alt-cunningham" / "ldt-mvp" / "data" / "backups" / "snapshots"
+        )
+        removed_snapshot_files = 0
+        for snapshot_id in snapshot_ids:
+            target = snapshot_root / snapshot_id
+            meta_path = target / "meta.json"
+            if not meta_path.is_file() or not snapshot_id:
+                continue
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            if meta.get("persona_id") == persona_id:
+                removed_snapshot_files += safe_remove_test_tree(snapshot_root, target)
+
+        evolution_root = (
+            ROOT / "alt-cunningham" / "ldt-mvp" / "data" / "backups" / "evolution"
+        )
+        evolution_scope = (
+            evolution_root
+            / hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:32]
+            / hashlib.sha256(b"local").hexdigest()[:32]
+            / persona_id
+        )
+        removed_evolution_files = safe_remove_test_tree(
+            evolution_root, evolution_scope
+        )
+
+        cleanup_persona = runner.client.delete(
             f"{persona_base}/persona/{quote(persona_id)}", timeout=30.0
         )
-        s.cleanup_notes.append(
-            f"一次性 persona 删除 HTTP {cleanup.status_code}。"
+        gone = runner.client.get(
+            f"{persona_base}/persona",
+            params={"persona_id": persona_id},
+            timeout=30.0,
         )
+        sc.require(
+            "one-off persona deleted",
+            cleanup_persona.status_code == 200 and gone.status_code == 404,
+            f"delete HTTP {cleanup_persona.status_code}, readback HTTP {gone.status_code}",
+        )
+        cleanup_kb = runner.request(
+            "DELETE",
+            f"{runner.gateway}/v1/knowledge-bases/{quote(knowledge_base_id)}",
+        )
+        gone_kb = runner.request(
+            "GET",
+            f"{runner.gateway}/v1/knowledge-bases/{quote(knowledge_base_id)}",
+        )
+        sc.require(
+            "one-off knowledge base deleted",
+            cleanup_kb.status_code == 200 and gone_kb.status_code == 404,
+            f"delete HTTP {cleanup_kb.status_code}, readback HTTP {gone_kb.status_code}",
+        )
+        restore_active = runner.client.post(
+            f"{persona_base}/persona/activate",
+            json={"persona_id": previous_active or "_default"},
+            timeout=30.0,
+        )
+        sc.record(
+            "previous active persona restored",
+            restore_active.status_code == 200,
+            restore_active.text[:300],
+        )
+        s.cleanup_notes.append(
+            f"删除一次性 persona 与知识库并回读 404；"
+            f"删除 {len(memory_deletes)} 条测试记忆，"
+            f"剩余 0；清理 {len(snapshot_ids)} 个测试快照目录"
+            f"（{removed_snapshot_files} 个文件）和 "
+            f"{removed_evolution_files} 个本地演进记录文件。"
+        )
+
+    runner.run_scenario(s, body)
+    if not persona_id:
+        s.cleanup_notes.append("场景未创建 persona，无本轮对象需清理。")
     return s
 
 
@@ -2064,6 +2723,7 @@ def ha_cross_replica(runner: Runner) -> Scenario:
                 "SEED_ADMIN_PASSWORD",
             ],
             cwd=str(script.parents[3]),
+            check=False,
             env=env,
             capture_output=True,
             text=True,
@@ -2077,7 +2737,7 @@ def ha_cross_replica(runner: Runner) -> Scenario:
         )
         try:
             report = json.loads(verified.stdout)
-        except Exception:
+        except Exception:  # noqa: BLE001
             report = {"raw": verified.stdout[-1200:]}
         checks = report.get("checks") or []
         sc.require(
@@ -2161,6 +2821,7 @@ def ha_recovery(runner: Runner) -> Scenario:
                     action,
                 ],
                 cwd=str(script.parents[3]),
+                check=False,
                 env=env,
                 capture_output=True,
                 text=True,
@@ -2174,7 +2835,7 @@ def ha_recovery(runner: Runner) -> Scenario:
             )
             try:
                 reports[action] = json.loads(completed.stdout)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 reports[action] = {"raw": completed.stdout[-1500:]}
         runner.capture_evidence(
             sc,
