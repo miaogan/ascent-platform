@@ -109,6 +109,12 @@ def test_valid_fixture_passes(tmp_path: Path):
     assert gate.validate(tmp_path, files, POLICY_DATE) == []
 
 
+def test_runtime_e2e_screenshot_is_not_a_creative_asset():
+    assert not gate.is_managed_path(
+        "docs/e2e-scenarios/01-platform-health/01-health.png"
+    )
+
+
 def test_red_file_in_public_path_fails(tmp_path: Path):
     manifest, files = make_fixture(tmp_path)
     restricted = tmp_path / "alt-cunningham" / "ldt-mvp" / "data" / "consent" / "voice.wav"
