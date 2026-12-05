@@ -12,15 +12,15 @@ import contextvars
 import http.client
 import json
 import logging
-import socket
 import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from typing import Any, Iterator
+from typing import Any
 
 log = logging.getLogger("nexusflow")
 
@@ -157,7 +157,7 @@ def _error_from_http(status: int, body: bytes, trace_id: str) -> NexusFlowError:
         return NexusFlowError("AUTH_REQUIRED", "NexusFlow 身份无效或已过期",
                               status=401, trace_id=trace_id)
     if status == 403:
-        return NexusFlowError("CAPABILITY_FORBIDDEN", "NexusFlow 拒绝了该能力调用",
+        return NexusFlowError("CAPABILITY_FORBIDDEN", message,
                               status=403, trace_id=trace_id)
     if status == 429:
         return NexusFlowError("CAPABILITY_THROTTLED", "该能力已触发限流，请稍后重试",
@@ -225,6 +225,7 @@ class NexusFlowClient:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
         trace_id: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> urllib.response.addinfourl:
         trace = trace_id or self._trace()
         url = self.base_url + path
@@ -237,8 +238,10 @@ class NexusFlowClient:
             if clean:
                 url += "?" + urllib.parse.urlencode(clean)
         body = None if payload is None else json.dumps(payload).encode("utf-8")
+        request_headers = self._headers(trace)
+        request_headers.update(headers or {})
         req = urllib.request.Request(
-            url, data=body, headers=self._headers(trace), method=method
+            url, data=body, headers=request_headers, method=method
         )
         try:
             return urllib.request.urlopen(
@@ -249,7 +252,7 @@ class NexusFlowClient:
         except urllib.error.HTTPError as exc:
             raw = exc.read()
             raise _error_from_http(exc.code, raw, trace) from exc
-        except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise CapabilityUnavailable(
                 f"{UNAVAILABLE_MESSAGE}（NexusFlow 连接失败）", trace_id=trace
             ) from exc
@@ -262,6 +265,7 @@ class NexusFlowClient:
         payload: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any] | list[Any]:
         trace = self._trace()
         attempts = max(0, int(self.config.max_retries)) + 1
@@ -275,6 +279,7 @@ class NexusFlowClient:
                     params=params,
                     timeout=timeout,
                     trace_id=trace,
+                    headers=headers,
                 ) as resp:
                     raw = resp.read()
                 try:
@@ -382,6 +387,7 @@ class NexusFlowClient:
             "messages": messages,
             "temperature": float(kw.get("temperature", 0.7)),
             "max_tokens": int(kw.get("max_tokens", 256)),
+            "kb_id": str(self.config.knowledge_base_id),
         }
         extra = dict(kw.get("extra") or {})
         for key, value in extra.items():
@@ -391,6 +397,11 @@ class NexusFlowClient:
             "/v1/openai/chat/completions",
             payload=payload,
             timeout=float(kw.get("timeout") or self.config.timeout_s),
+            headers=(
+                {"X-NexusFlow-Route": "llm"}
+                if bool(kw.get("direct"))
+                else None
+            ),
         )
         if not isinstance(data, dict):
             raise CapabilityUnavailable("NexusFlow 返回了非法聊天响应")
@@ -409,6 +420,7 @@ class NexusFlowClient:
             "temperature": float(kw.get("temperature", 0.7)),
             "max_tokens": int(kw.get("max_tokens", 256)),
             "stream": True,
+            "kb_id": str(self.config.knowledge_base_id),
         }
         trace = self._trace()
         saw_content = False
@@ -448,7 +460,7 @@ class NexusFlowClient:
         if not saw_content or not terminated:
             raise CapabilityUnavailable("NexusFlow 流式响应中断或为空", trace_id=trace)
 
-    def chat_backend(self) -> "NexusFlowChat":
+    def chat_backend(self) -> NexusFlowChat:
         return NexusFlowChat(self)
 
     # ------------------------------------------------------------ embeddings
@@ -594,7 +606,19 @@ class NexusFlowClient:
             result["last_failure"] = "base_url 或认证凭据未配置"
             return result
         try:
-            health = self._json("GET", "/health", timeout=min(3.0, float(self.config.timeout_s)))
+            try:
+                health = self._json(
+                    "GET", "/health", timeout=min(3.0, float(self.config.timeout_s))
+                )
+            except NexusFlowError as exc:
+                # The gateway exposes /healthz while edge deployments historically
+                # exposed /health. Accept both without weakening the authenticated
+                # readiness probe below.
+                if exc.status != 502:
+                    raise
+                health = self._json(
+                    "GET", "/healthz", timeout=min(3.0, float(self.config.timeout_s))
+                )
             result["reachable"] = True
             result["service_status"] = (
                 health.get("status") if isinstance(health, dict) else "unknown"

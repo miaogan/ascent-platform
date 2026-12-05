@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import json
 import threading
-from types import SimpleNamespace
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Iterator
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-
 from libs.config import NexusFlowConfig
 from libs.cortex import LLMReasoner
 from libs.memory import MemoryStore
@@ -26,13 +26,13 @@ from services.api import main as api_main
 @contextmanager
 def serve(handler: Callable[[BaseHTTPRequestHandler], None]) -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             handler(self)
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             handler(self)
 
-        def do_DELETE(self) -> None:  # noqa: N802
+        def do_DELETE(self) -> None:
             handler(self)
 
         def log_message(self, *_args: Any) -> None:
@@ -65,6 +65,7 @@ def config(base_url: str) -> NexusFlowConfig:
         account_id="user-1",
         tenant_id="code_learning",
         api_key="nf-sk-test",
+        knowledge_base_id="kb-test",
         max_retries=0,
         timeout_s=1.0,
         stream_timeout_s=1.0,
@@ -80,6 +81,7 @@ def test_chat_sends_auth_tenant_trace_and_delegated_user() -> None:
         seen["tenant"] = req.headers.get("X-Tenant-ID")
         seen["user"] = req.headers.get("X-User-ID")
         seen["trace"] = req.headers.get("X-Trace-ID")
+        seen["route"] = req.headers.get("X-NexusFlow-Route")
         length = int(req.headers.get("Content-Length", "0"))
         seen["body"] = json.loads(req.rfile.read(length))
         respond(req, 200, {
@@ -89,14 +91,18 @@ def test_chat_sends_auth_tenant_trace_and_delegated_user() -> None:
     with serve(handler) as url:
         client = NexusFlowClient(config(url))
         with request_scope(account_id="user-1", trace_id="trace-123"):
-            assert client.complete([{"role": "user", "content": "hi"}]) == "你好"
+            assert client.complete(
+                [{"role": "user", "content": "hi"}], direct=True
+            ) == "你好"
 
     assert seen["path"] == "/v1/openai/chat/completions"
     assert seen["authorization"] == "Bearer nf-sk-test"
     assert seen["tenant"] == "code_learning"
     assert seen["user"] == "user-1"
     assert seen["trace"] == "trace-123"
+    assert seen["route"] == "llm"
     assert seen["body"]["model"] == "deepseek-chat"
+    assert seen["body"]["kb_id"] == "kb-test"
 
 
 @pytest.mark.parametrize(
@@ -156,6 +162,29 @@ def test_connection_failure_is_unavailable() -> None:
     assert health["ready"] is False
     assert health["reachable"] is False
     assert health["last_failure"]
+
+
+def test_health_falls_back_to_gateway_healthz_and_still_authenticates() -> None:
+    seen: list[str] = []
+
+    def handler(req: BaseHTTPRequestHandler) -> None:
+        seen.append(req.path)
+        if req.path == "/health":
+            respond(req, 404, {"error": "not found"})
+        elif req.path == "/healthz":
+            respond(req, 200, {"status": "ok"})
+        else:
+            assert req.path == "/v1/models"
+            assert req.headers.get("Authorization") == "Bearer nf-sk-test"
+            respond(req, 200, {"data": [{"id": "deepseek-chat"}]})
+
+    with serve(handler) as url:
+        health = NexusFlowClient(config(url)).health()
+
+    assert seen == ["/health", "/healthz", "/v1/models"]
+    assert health["reachable"] is True
+    assert health["authenticated"] is True
+    assert health["ready"] is True
 
 
 def test_stream_requires_content_and_termination() -> None:

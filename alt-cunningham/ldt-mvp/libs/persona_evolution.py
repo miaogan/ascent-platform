@@ -249,7 +249,7 @@ def classify_material(client: Any, title: str, text: str) -> list[str]:
     result = client.complete([
         {"role": "system", "content": "You are a precise person-memory classifier."},
         {"role": "user", "content": prompt},
-    ], temperature=0.0, max_tokens=250)
+    ], temperature=0.0, max_tokens=250, direct=True)
     return _normalize_categories(
         _json_object(result, "material classification").get("categories")
     )
@@ -430,7 +430,7 @@ def extract_evidence(
         raw = client.complete([
             {"role": "system", "content": "You extract cited evidence without embellishment."},
             {"role": "user", "content": prompt},
-        ], temperature=0.0, max_tokens=1200)
+        ], temperature=0.0, max_tokens=1200, direct=True)
         cited = _json_object(raw, "evidence extraction").get("evidence")
         hit_map = {hit["chunk_id"]: hit for hit in all_hits}
         items: list[dict[str, Any]] = []
@@ -613,7 +613,7 @@ def propose_draft(
     raw = client.complete([
         {"role": "system", "content": "You revise personas only within cited evidence."},
         {"role": "user", "content": prompt},
-    ], temperature=0.2, max_tokens=1600)
+    ], temperature=0.2, max_tokens=1600, direct=True)
     proposal = _json_object(raw, "persona draft")
     candidate = copy.deepcopy(current)
     if isinstance(proposal.get("identity"), dict):
@@ -967,7 +967,7 @@ def propose_reflection(
     result = client.complete([
         {"role": "system", "content": "You propose persona diffs only from cited evidence."},
         {"role": "user", "content": prompt},
-    ], temperature=0.1, max_tokens=1400)
+    ], temperature=0.1, max_tokens=1400, direct=True)
     proposal = _json_object(result, "reflection proposal")
     evidence_map = {item["evidence_id"]: item for item in evidence}
     cited_ids = [str(x) for x in proposal.get("evidence_ids") or []]

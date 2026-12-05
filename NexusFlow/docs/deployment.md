@@ -392,12 +392,12 @@ OPENSANDBOX_TEST_IMAGE=opensandbox/code-interpreter:latest \
 **API Key 与 OpenAI 兼容端点**
 
 - 存储：`API_KEY_DRIVER=memory|postgres`；Postgres 需 `API_KEY_DATABASE_URL`，启动幂等创建 `api_keys`，多副本必须使用 Postgres（或共享库）。
-- 签发：`POST /v1/api-keys`（需 `apikey:write`），body 支持 `name`、`allowed_kb_ids`、`scopes`（`chat:completions` / `search:use` / `speech:use`）、`rate_limit_rpm`（默认 60）、`expires_in_days`（0 表示不过期）。响应中的 `key`（`nf-sk-...`）只返回一次，请立即保存。
+- 签发：`POST /v1/api-keys`（需 `apikey:write`），body 支持 `name`、`allowed_kb_ids`、`scopes`（`chat:completions` / `search:use` / `speech:use`，以及显式启用的 `file:write` / `task:read`）、`rate_limit_rpm`（默认 60）、`expires_in_days`（0 表示不过期）。响应中的 `key`（`nf-sk-...`）只返回一次，请立即保存。
 - 吊销：`DELETE /v1/api-keys/{id}` 将状态置为 `REVOKED`，已吊销或过期的密钥立即返回 401。
 - 调用：把 OpenAI SDK 的 `base_url` 指向 `http://gateway:8080/v1/openai`，`api_key` 填 `nf-sk-...`，模型名任意；`kb_id` 可放在请求体、`metadata.kb_id` 或 `X-KB-ID` 头。未指定时使用 Key 白名单中的第一个知识库，白名单为空则使用 `default`。
 - 流式响应为标准 SSE（`chat.completion.chunk` + `data: [DONE]`）；引用位于最终 chunk 的 `citations` 字段，非流式同时在 `choices[0].message.citations` 与顶层 `citations`。
 - 生成参数：`system` / `developer` 消息拼接为 `system_prompt`（上限 8000 字符）注入；`temperature` 取值 0–2，`max_tokens`（兼容 `max_completion_tokens`）取值 1–32768，越界返回 400。`usage` 优先使用上游真实 token 用量，未配置模型时回退字符估算；流式需设置 `stream_options.include_usage=true` 才会在 `[DONE]` 前收到 usage chunk。
-- 每个 Key 按 `rate_limit_rpm` 独立限流，超限返回 429（`rate_limit_exceeded`）；Key 的使用量为只读作用域，不会获得 `kb:write` / `user:write` 等管理权限。`chat:completions` 会隐含 `search:use`，因为 RAG 问答需要回调网关检索。
+- 每个 Key 按 `rate_limit_rpm` 独立限流，超限返回 429（`rate_limit_exceeded`）；Key 的使用量为只读作用域，不会获得 `kb:write` / `user:write` 等管理权限。`chat:completions` 会隐含 `search:use`，因为 RAG 问答需要回调网关检索。`file:write` 与 `task:read` 默认不授予，只供受控入库集成显式申请；`file:write` 仅对 Key 白名单内的知识库获得 editor 角色。
 
 **事件 Webhook**
 
