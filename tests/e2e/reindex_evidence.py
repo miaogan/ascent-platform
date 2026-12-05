@@ -102,8 +102,8 @@ def main() -> int:
 ## 运行基线
 
 - 分支：`{branch}`
-- HEAD：`{head}`
-- HEAD subject：{subject}
+- Evidence harness commit：`{head}`
+- Evidence harness subject：{subject}
 - 索引生成时间（UTC）：`{now}`
 - 单机入口：`http://127.0.0.1:8080`
 - HA 入口：`http://127.0.0.1:18080`

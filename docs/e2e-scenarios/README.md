@@ -7,9 +7,9 @@
 ## 运行基线
 
 - 分支：`test/eris-21-full-e2e`
-- HEAD：`dfff8bc746fab34bf9f506e07e9f6222b0389d28`
-- HEAD subject：fix(ha): probe query replicas through platform search
-- 索引生成时间（UTC）：`2026-12-05T05:13:24.513067+00:00`
+- Evidence harness commit：`8143e8d2b7f9ccdfed9d69d0524114e0fb177166`
+- Evidence harness subject：test(e2e): add full-stack scenario evidence harness
+- 索引生成时间（UTC）：`2026-12-05T05:13:36.029402+00:00`
 - 单机入口：`http://127.0.0.1:8080`
 - HA 入口：`http://127.0.0.1:18080`
 - 数字人公开入口：`http://127.0.0.1:4173/demo`
