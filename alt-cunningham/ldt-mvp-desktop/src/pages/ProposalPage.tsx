@@ -19,6 +19,7 @@ import {
   type SnapshotItem,
   type TodayState,
 } from '../api'
+import DiffView from '../components/DiffView'
 import { showToast } from '../components/Toast'
 
 /** 状态 → 徽标文案与颜色。终态用灰、可合入用绿、被拒用红。 */
@@ -35,41 +36,6 @@ const STATUS: Record<string, { text: string; color: string }> = {
 
 function statusOf(s: string) {
   return STATUS[s] || { text: s || '未知', color: 'var(--fg-2)' }
-}
-
-/** 按 diff 行首字符着色。只为看清改动，不做语法高亮（那是另一件事）。 */
-function DiffView({ diff }: { diff: string }) {
-  const lines = useMemo(() => diff.split('\n').slice(0, 800), [diff])
-  if (!diff) return <div style={{ color: 'var(--fg-2)', fontSize: 12 }}>（无 diff）</div>
-  return (
-    <pre
-      style={{
-        margin: 0, padding: 12, background: 'var(--bg-0)', border: '1px solid var(--border)',
-        borderRadius: 8, fontSize: 12, lineHeight: 1.55, overflow: 'auto', maxHeight: 460,
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      }}
-    >
-      {lines.map((ln, i) => {
-        const added = ln.startsWith('+') && !ln.startsWith('+++')
-        const removed = ln.startsWith('-') && !ln.startsWith('---')
-        const meta = ln.startsWith('@@') || ln.startsWith('diff ') || ln.startsWith('index ')
-        return (
-          <div
-            key={i}
-            style={{
-              color: added ? 'var(--ok)' : removed ? 'var(--err)'
-                : meta ? 'var(--accent)' : 'var(--fg-1)',
-              background: added ? 'rgba(74,222,128,0.07)'
-                : removed ? 'rgba(248,113,113,0.07)' : 'transparent',
-              whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-            }}
-          >
-            {ln || ' '}
-          </div>
-        )
-      })}
-    </pre>
-  )
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
