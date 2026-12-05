@@ -7,9 +7,9 @@
 ## 运行基线
 
 - 分支：`test/eris-21-full-e2e`
-- Evidence harness commit：`f60beb9075a94079d2d8e1c7bcbda055c5b622be`
-- Evidence harness subject：docs(e2e): record final evidence revision
-- 索引生成时间（UTC）：`2026-12-05T05:45:55.723043+00:00`
+- Evidence harness commit：`c38f463d63fbeffb02d448b2f283b40ec6f86e87`
+- Evidence harness subject：test(e2e): strengthen workflow and admin qualification
+- 索引生成时间（UTC）：`2026-12-05T05:48:11.249954+00:00`
 - 单机入口：`http://127.0.0.1:8080`
 - HA 入口：`http://127.0.0.1:18080`
 - 数字人公开入口：`http://127.0.0.1:4173/demo`
