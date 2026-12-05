@@ -1,9 +1,9 @@
 # NexusFlow · Part of Ascent
 
 > **Ascent deployment boundary:** Qdrant, LlamaIndex, sparse indexing, reranking, or
-> model failures are fail-closed. The supported stack sets
-> `LLAMAINDEX_STRICT_RETRIEVAL=true`; generic driver, co-occurrence graph, and rollback
-> notes later in this document are historical implementation details and are not
+> model failures are fail-closed. Strict retrieval is a code-level invariant with no
+> runtime disable switch; generic driver, co-occurrence graph, and rollback notes
+> later in this document are historical implementation details and are not
 > automatic-fallback permission for Ascent. See
 > [Capability boundary](../docs/capability-boundary.md).
 >

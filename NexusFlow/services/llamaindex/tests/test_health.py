@@ -15,7 +15,6 @@ def test_healthz_requires_qdrant(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from app import main
 
-    monkeypatch.setattr(settings, "strict_retrieval", True)
     monkeypatch.setattr(settings, "qdrant_url", "http://qdrant:6333")
     monkeypatch.setattr(settings, "embedding_api_base", "http://embedding/v1")
     monkeypatch.setattr(settings, "embedding_api_key", "local")
@@ -29,7 +28,6 @@ def test_healthz_reports_qdrant_failure(monkeypatch: pytest.MonkeyPatch) -> None
 
     from app import main
 
-    monkeypatch.setattr(settings, "strict_retrieval", True)
     monkeypatch.setattr(settings, "qdrant_url", "http://qdrant:6333")
     monkeypatch.setattr(settings, "embedding_api_base", "http://embedding/v1")
     monkeypatch.setattr(settings, "embedding_api_key", "local")

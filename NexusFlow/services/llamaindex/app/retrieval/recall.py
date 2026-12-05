@@ -1,18 +1,14 @@
 import json
-import logging
 from functools import lru_cache
 
 from app.core.config import settings
 from app.retrieval import lightrag_engine
 from app.retrieval.fusion import Chunk
-from app.retrieval.graph import build_graph, cached_graph, query_graph
 from app.services.sparse import (
     SPARSE_VECTOR_NAME,
     encode_sparse,
     sparse_collection_name,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class RecallUnavailable(RuntimeError):
@@ -21,13 +17,6 @@ class RecallUnavailable(RuntimeError):
 
 def _collection(filters: dict[str, str]) -> str:
     return f"{settings.collection_prefix}_{filters.get('kb_id', 'default')}"
-
-
-def _graph_scope(filters: dict[str, str]) -> str:
-    """Tenant-scoped cache/store key: one KB collection can span tenants."""
-    collection = _collection(filters)
-    tenant = filters.get("tenant_id", "")
-    return f"{collection}|tenant={tenant}" if tenant else collection
 
 
 @lru_cache
@@ -146,13 +135,11 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
     """Qdrant sparse recall over the companion collection.
 
     An empty knowledge base is a successful empty result. A configured sparse
-    route without its companion index is an unavailable capability in strict
-    mode; it must never silently fall back to application-side BM25.
+    route without its companion index is an unavailable capability; it must
+    never silently fall back to application-side BM25.
     """
     if not settings.sparse_enabled:
-        if settings.strict_retrieval:
-            raise RecallUnavailable("sparse recall is disabled")
-        return []
+        raise RecallUnavailable("sparse recall is disabled")
 
     from qdrant_client import models as qmodels
 
@@ -167,9 +154,7 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
         if not client.collection_exists(collection):
             return []
         if not client.collection_exists(sparse_collection):
-            if settings.strict_retrieval:
-                raise RecallUnavailable("sparse index is missing")
-            return []
+            raise RecallUnavailable("sparse index is missing")
         result = client.query_points(
             collection_name=sparse_collection,
             query=qmodels.SparseVector(indices=indices, values=values),
@@ -182,10 +167,7 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
     except RecallUnavailable:
         raise
     except Exception as exc:  # report the dependency failure
-        if settings.strict_retrieval:
-            raise RecallUnavailable(f"sparse recall is unavailable: {exc}") from exc
-        logger.warning("sparse recall failed for %s: %s", sparse_collection, exc)
-        return []
+        raise RecallUnavailable(f"sparse recall is unavailable: {exc}") from exc
     if not points:
         return []
 
@@ -193,10 +175,7 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
     try:
         records = client.retrieve(collection_name=collection, ids=ids, with_payload=True)
     except Exception as exc:  # report the dependency failure
-        if settings.strict_retrieval:
-            raise RecallUnavailable(f"sparse result hydration is unavailable: {exc}") from exc
-        logger.warning("sparse content lookup failed for %s: %s", collection, exc)
-        return []
+        raise RecallUnavailable(f"sparse result hydration is unavailable: {exc}") from exc
 
     chunks = {}
     for record in records:
@@ -211,7 +190,7 @@ def _sparse_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chun
             continue
         chunk.score = float(point.score or 0.0)
         out.append(chunk)
-    if settings.strict_retrieval and len(out) != len(points):
+    if len(out) != len(points):
         raise RecallUnavailable("sparse index contains points without source content")
     return out
 
@@ -236,28 +215,14 @@ def _bm25_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]
 
 
 def _graph_recall(query: str, top_k: int, filters: dict[str, str]) -> list[Chunk]:
-    if settings.strict_retrieval:
-        if not lightrag_engine.enabled():
-            raise RecallUnavailable("graph recall requires a configured LightRAG backend")
-        return lightrag_engine.query(
-            filters.get("tenant_id", ""),
-            filters.get("kb_id", "default"),
-            query,
-            top_k,
-        )
-    if lightrag_engine.enabled():
-        chunks = lightrag_engine.query(
-            filters.get("tenant_id", ""),
-            filters.get("kb_id", "default"),
-            query,
-            top_k,
-        )
-        if chunks:
-            return chunks
-        logger.warning("lightrag returned no chunks, using the in-house graph")
-    scope = _graph_scope(filters)
-    graph = cached_graph(scope, lambda: build_graph(_scroll_documents(filters)))
-    return query_graph(graph, query, top_k)
+    if not lightrag_engine.enabled():
+        raise RecallUnavailable("graph recall requires a configured LightRAG backend")
+    return lightrag_engine.query(
+        filters.get("tenant_id", ""),
+        filters.get("kb_id", "default"),
+        query,
+        top_k,
+    )
 
 
 def expand_parent_context(
@@ -383,19 +348,7 @@ def retrieve(route, query: str, filters: dict[str, str]) -> list[Chunk]:
     """Dispatch one recall route. Heavy imports stay inside the branches so
     the API can boot without optional integrations installed."""
     if route.type == "bm25":
-        if settings.strict_retrieval:
-            return _sparse_recall(query, route.top_k, filters)
-        sparse = _sparse_recall(query, route.top_k, filters)
-        if len(sparse) >= route.top_k:
-            return sparse
-        # Documents indexed before the sparse companion collection existed have
-        # no sparse vector yet; merge legacy results until they are reindexed.
-        legacy = _bm25_recall(query, route.top_k, filters)
-        if not sparse:
-            return legacy
-        seen = {chunk.chunk_id for chunk in sparse}
-        merged = sparse + [chunk for chunk in legacy if chunk.chunk_id not in seen]
-        return merged[: route.top_k]
+        return _sparse_recall(query, route.top_k, filters)
     if route.type == "graph":
         return _graph_recall(query, route.top_k, filters)
     return _vector_recall(query, route.top_k, filters)
