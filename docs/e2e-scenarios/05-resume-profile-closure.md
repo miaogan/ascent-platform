@@ -32,20 +32,20 @@
 
 **结论：PASS**
 
-- 简历 82706790…，任务 8476aa04…，画像 12f27930…
+- 简历 ecea861f…，任务 cf6612f7…，画像 9d1e4e3e…
 
 | 结果 | 断言 | 实测 |
 | --- | --- | --- |
-| PASS | resume upload 200 | {"resume_id":"827067901a6249289509441309c8491b","file_name":"eris21-c4d3cf244e-resume.txt","chars":253,"sections":1,"source_type":"txt","image_count":1} |
+| PASS | resume upload 200 | {"resume_id":"ecea861f1eb64467a7672fb0f77e6b96","file_name":"eris21-e5dea57e66-resume.txt","chars":253,"sections":1,"source_type":"txt","image_count":1} |
 | PASS | resume id returned |  |
-| PASS | resume indexed | {'synced': True, 'task_id': '8476aa04-4d33-4842-b9b2-e45a247b6c0c', 'kb_id': 'f75168d3-2c52-42a2-8520-85890b637665', 'status': 'succeeded', 'error': '', 'status_source': 'poll', 'updated_at': '2026-12-05T04:55:22Z'} |
+| PASS | resume indexed | {'synced': True, 'task_id': 'cf6612f7-b6b8-4a84-b545-960e19e69636', 'kb_id': 'f75168d3-2c52-42a2-8520-85890b637665', 'status': 'succeeded', 'error': '', 'status_source': 'poll', 'updated_at': '2026-12-05T05:36:41Z'} |
 | PASS | index task id returned |  |
-| PASS | profile job accepted | {"job_id":"2fe27240af5f49b2b770d3a7ba280a32","status":"running"} |
-| PASS | profile job completed | {'job_id': '2fe27240af5f49b2b770d3a7ba280a32', 'document_id': '827067901a6249289509441309c8491b', 'file_name': 'eris21-c4d3cf244e-resume.txt', 'chars': 253, 'sections': 1, 'status': 'completed', 'error': '', 'result': {'skills': [{'name': 'Python', 'source_quote': '技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React', 'source_quotes': [{'quote': '技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React', |
-| PASS | latest profile 200 | {"skills":[{"name":"Python","source_quote":"技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React","source_quotes":[{"quote":"技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React","resume_id":"35564d038bc5461aaccfc20722e60889","file_name":"eris21-c38b8f3c65-resume.txt","captured_at":"2026-12-05T03:32:37. |
+| PASS | profile job accepted | {"job_id":"4b93c89845b349d5809ce80370c354e8","status":"running"} |
+| PASS | profile job completed | {'job_id': '4b93c89845b349d5809ce80370c354e8', 'document_id': 'ecea861f1eb64467a7672fb0f77e6b96', 'file_name': 'eris21-e5dea57e66-resume.txt', 'chars': 253, 'sections': 1, 'status': 'completed', 'error': '', 'result': {'skills': [{'name': 'Python', 'source_quote': '技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React', 'source_quotes': [{'quote': '技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React', |
+| PASS | latest profile 200 | {"skills":[{"name":"Python","source_quote":"技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React","source_quotes":[{"quote":"技能：Python、Go、PostgreSQL、Redis、Docker、FastAPI、React","resume_id":"ecea861f1eb64467a7672fb0f77e6b96","file_name":"eris21-e5dea57e66-resume.txt","captured_at":"2026-12-05T05:36:41. |
 | PASS | profile id returned |  |
-| PASS | evidence summary 200 | {"data_scale":{"questions":1643,"attempts":1,"interview_runs":0,"exam_runs":3,"documents":2,"profiles":1,"reports":1,"ai_calls":0},"tables":39,"rag":{"built":false,"embedder":"nexusflow","dim":0,"engine":"nexusflow","chunk_count":0,"question_chunks":0,"tutorial_chunks":0,"built_at":"","stale":false, |
-| PASS | resume version readable | {"resume_id":"827067901a6249289509441309c8491b","file_name":"eris21-c4d3cf244e-resume.txt","source_type":"txt","chars":253,"sections":1,"created_at":"2026-12-05T04:55:22.735750+00:00","has_profile":false,"interview_avg":null,"exam_total":null,"judged_count":0,"profile":null} |
+| PASS | evidence summary 200 | {"data_scale":{"questions":1643,"attempts":2,"interview_runs":0,"exam_runs":4,"documents":1,"profiles":1,"reports":2,"ai_calls":0},"tables":39,"rag":{"built":false,"embedder":"nexusflow","dim":0,"engine":"nexusflow","chunk_count":0,"question_chunks":0,"tutorial_chunks":0,"built_at":"","stale":false, |
+| PASS | resume version readable | {"resume_id":"ecea861f1eb64467a7672fb0f77e6b96","file_name":"eris21-e5dea57e66-resume.txt","source_type":"txt","chars":253,"sections":1,"created_at":"2026-12-05T05:36:41.895452+00:00","has_profile":true,"interview_avg":null,"exam_total":null,"judged_count":0,"profile":{"skills":[{"name":"Python","so |
 
 ## 截图
 

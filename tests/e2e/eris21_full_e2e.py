@@ -44,6 +44,7 @@ from eris21_product import (  # noqa: E402
     identity,
     learning,
     resume,
+    secondary_learning_surfaces,
 )
 
 
@@ -131,6 +132,7 @@ def main() -> int:
             (17, digital_human),
             (18, persona),
             (19, admin_boundary),
+            (22, secondary_learning_surfaces),
             (20, ha_cross_replica),
             (21, ha_recovery),
         ]

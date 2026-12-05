@@ -997,3 +997,112 @@ def learning(runner: Runner) -> Scenario:
                 f"题库证据任务清理 HTTP {cleanup.status_code}。"
             )
     return s
+
+
+def secondary_learning_surfaces(runner: Runner) -> Scenario:
+    s = runner.add(
+        Scenario(
+            22,
+            "secondary-learning-surfaces",
+            "学习闭环",
+            "评估、证据、修文、跃迁、先锋与国子监辅助入口",
+            "验证学习者在主流程之外仍可实际读取评估、证据、跃迁档案、技术雷达和简历润色数据。",
+            ["场景 5 已生成可复用画像与简历", "NexusFlow 与模型能力可用"],
+            ["可复用 eris21- 合成简历", "只读评估/雷达数据", "一次性润色建议集"],
+            [
+                "读取模型评估与 token 使用汇总。",
+                "读取能力证据与跃迁档案。",
+                "读取先锋技术、任务、周报与学习清单。",
+                "从场景 5 简历生成修文建议。",
+                "打开评估、证据、修文、跃迁、先锋与国子监页面。",
+            ],
+            [
+                "所有辅助 API 返回 200 且结构可解析。",
+                "修文建议来自真实简历并返回一次性 polish_id。",
+                "六个辅助页面均可在真实会话中打开。",
+            ],
+            cleanup_notes=["仅生成一次性内存建议集；简历由场景 5 的最终清理删除。"],
+        )
+    )
+
+    def body(sc: Scenario) -> None:
+        responses = {}
+        for label, path in (
+            ("eval summary", "/api/eval/summary?days=7"),
+            ("eval token usage", "/api/eval/token-usage?days=7"),
+            ("evidence summary", "/api/evidence/summary"),
+            ("leap archive", "/api/leap-archive"),
+            ("radar technologies", "/api/radar/techs?limit=5&page=1"),
+            ("radar jobs", "/api/radar/jobs?limit=5&page=1"),
+            ("radar latest run", "/api/radar/runs/latest"),
+            ("radar weekly", "/api/radar/weekly"),
+            ("radar watchlist", "/api/radar/watchlist"),
+        ):
+            response = runner.request("GET", path)
+            responses[label] = response
+            sc.require(
+                f"{label} 200",
+                response.status_code == 200,
+                response.text[:400],
+            )
+
+        resumes = runner.request("GET", "/api/resumes?limit=1")
+        sc.require(
+            "reusable resume listed",
+            resumes.status_code == 200,
+            resumes.text[:300],
+        )
+        resume_items = resumes.json() if resumes.is_success else []
+        resume_items = [
+            item
+            for item in resume_items
+            if MARKER in str(item.get("file_name") or "")
+        ]
+        if not resume_items:
+            sc.blocked(
+                "polish prerequisite",
+                "scenario 5 did not leave a reusable resume in this run",
+            )
+            return
+        resume_id = str(resume_items[0].get("resume_id") or "")
+        polish = runner.request(
+            "POST",
+            f"/api/resumes/{quote(resume_id)}/polish",
+            json_body={},
+        )
+        responses["polish suggestions"] = polish
+        sc.require(
+            "polish suggestions 200",
+            polish.status_code == 200
+            and bool(polish.json().get("polish_id")),
+            polish.text[:500],
+        )
+        leap_diagnose = runner.request("POST", "/api/leap-archive/diagnose")
+        responses["leap diagnose"] = leap_diagnose
+        sc.require(
+            "leap diagnose 200",
+            leap_diagnose.status_code == 200,
+            leap_diagnose.text[:400],
+        )
+
+        for route, label in (
+            ("/eval", "model-evaluation"),
+            ("/evidence", "evidence-dashboard"),
+            ("/polish", "resume-polish"),
+            ("/leap", "leap-archive"),
+            ("/pioneer", "technology-radar"),
+            ("/guozijian", "radar-jobs"),
+        ):
+            runner.capture_ui(sc, route, label, ready="body")
+        runner.capture_evidence(
+            sc,
+            "secondary-surfaces-evidence",
+            "辅助学习入口 API 证据",
+            {
+                key: response_summary(value)
+                for key, value in responses.items()
+            },
+        )
+
+    runner.run_scenario(s, body)
+    return s

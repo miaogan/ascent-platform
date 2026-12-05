@@ -11,6 +11,11 @@ $envFile = Join-Path $nexusDir ".env"
 $localOverlay = Join-Path $repoRoot "deploy\compose.local.yml"
 $projectName = "ascent-single"
 
+# The fused local profile exercises the supported human-approval DAG node and
+# audit query. Production deployments can still opt out through their own env.
+$env:HITL_ENABLED = "true"
+$env:AGENT_HUB_HITL_ENABLED = "true"
+
 if (-not (Test-Path -LiteralPath $envFile)) {
     throw "Missing $envFile. Run scripts/setup-local.ps1 first."
 }
@@ -20,6 +25,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 
 $nexusCompose = @(
     "compose", "-f", (Join-Path $nexusDir "docker-compose.yml"),
+    "--profile", "local-models",
     "--env-file", $envFile
 )
 $codeCompose = @(

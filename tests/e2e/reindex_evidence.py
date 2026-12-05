@@ -122,9 +122,19 @@ def main() -> int:
 
 | 入口 | 路由 | 身份/权限 | 主要 API |
 | --- | --- | --- | --- |
-| Ascent 学习者入口 | `/`、`/profile`、`/interview`、`/exam`、`/report`、`/learn`、`/practice`、`/search`、`/coach`、`/sandbox`、`/jd`、`/history`、`/versions`、`/archive`、`/settings` | HttpOnly RS256 JWT Cookie；管理员由 `permissions=["*"]` 判定 | `/api/*` |
-| NexusFlow 内嵌控制台 | `/admin/engine/` 下的概览、文件、任务、搜索、问答、工作流、审批、沙箱、用户、审计、门禁、连接器、反馈、API Key、Webhook | Nginx `auth_request` 管理门禁；非管理员/未登录统一 404 | `/admin/engine/api/v1/*`、`/admin/engine/wf/*` |
+| Ascent 学习者入口 | `/`、`/profile`、`/interview`、`/mirror`、`/exam`、`/report`、`/history`、`/eval`、`/evidence`、`/polish`、`/versions`、`/archive`、`/jd`、`/leap`、`/practice`、`/sandbox`、`/pioneer`、`/guozijian`、`/search`、`/coach`、`/learn`、`/learn/:chapterId`、`/settings`、`/admin/console` | HttpOnly RS256 JWT Cookie；管理员由 `permissions=["*"]` 判定；内嵌控制台再经 Nginx 门禁 | `/api/auth/*`、`/api/me`、`/api/resumes*`、`/api/profiles*`、`/api/evidence*`、`/api/interviews*`、`/api/exams*`、`/api/practice*`、`/api/mirror*`、`/api/reports*`、`/api/history*`、`/api/courses*`、`/api/learn*`、`/api/search*`、`/api/coach*`、`/api/sandbox*`、`/api/eval*`、`/api/leap-archive*`、`/api/radar*`、`/api/taifu*` |
+| NexusFlow 内嵌控制台 | `/admin/engine/`、`/admin/engine/files`、`/admin/engine/tasks`、`/admin/engine/search`、`/admin/engine/chat`、`/admin/engine/workflow`、`/admin/engine/approvals`、`/admin/engine/audit`、`/admin/engine/guardrail`、`/admin/engine/sandbox`、`/admin/engine/subagents`、`/admin/engine/users`、`/admin/engine/api-keys`、`/admin/engine/webhooks`、`/admin/engine/connectors`、`/admin/engine/feedback` | Nginx `auth_request` 管理门禁；非管理员/未登录统一 404 | `/admin/engine/api/v1/auth/*`、`/me`、`/system/capabilities`、`/knowledge-bases*`、`/files*`、`/tasks*`、`/search`、`/chat*`、`/memories*`、`/agents*`、`/workflows*`、`/webhooks*`、`/api-keys*`、`/users*`、`/guardrail*`、`/connectors*`、`/feedback*`、`/audit*`、`/audio*`、`/assets*`、`/sandbox*`；`/admin/engine/wf/v1/workflows/*` |
 | 数字人公开案例 | `/demo` | 公开绿色素材；不调用浏览器语音合成 | 同源 `/tts/capabilities`、`/tts/audio/speech` |
+
+### 学习者路由覆盖归属
+
+- `ERIS21-02/03/04`：`/settings` 与登录、刷新、登出、改密、停用/恢复。
+- `ERIS21-05`：`/`、`/profile`；`ERIS21-06`：`/interview`、`/report`、`/history`。
+- `ERIS21-07`：`/mirror`、`/exam`、`/practice`、`/versions`、`/archive`。
+- `ERIS21-06/07/22`：`/report` 的目标岗位、报告与辅助看板。
+- `ERIS21-08`：`/learn`、`/learn/:chapterId`、`/search`、`/coach`、`/sandbox`。
+- `ERIS21-22`：`/eval`、`/evidence`、`/polish`、`/leap`、`/pioneer`、`/guozijian`。
+- `ERIS21-19`：`/admin/console` 与 `/admin/engine/` 权限边界；其余控制台路由归 `ERIS21-07/09/10/11/12/13`。
 
 ### 权限与失败边界
 
@@ -153,7 +163,7 @@ def main() -> int:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-local.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action up
-python tests/e2e/eris21_full_e2e.py --only 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+python tests/e2e/eris21_full_e2e.py --only 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,22
 ```
 
 HA 阶段：
@@ -184,6 +194,9 @@ npm run preview -- --host 127.0.0.1 --port 4173
 - 公开 `/demo` 已证明本轮文本→Kokoro WAV→音频驱动口型/表情→页面输出；它仍不是
   NexusFlow 实时对话接入，也不是实时流式 ASR。
 - 服务令牌代跑时把审计/用量归属到真实学员仍是已知上线前边界。
+- 本轮最终清理删除 2 个身份用户、1 个连接器、4 个已吊销 API Key、52 个工作流执行
+  与 5 条工作流审批；知识库、SubAgent 和工作流定义复查均为 0。保留的审计事件只
+  用于场景 13 的复核证据，不含凭据、Cookie 或真实个人信息。
 """
     (DOC_ROOT / "README.md").write_text(body, encoding="utf-8")
     print(

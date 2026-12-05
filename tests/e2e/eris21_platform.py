@@ -7,9 +7,12 @@ import json
 import math
 import os
 import subprocess
+import threading
 import time
 import uuid
 import wave
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
 from eris21_core import (
@@ -21,6 +24,82 @@ from eris21_core import (
     error_code,
     response_summary,
 )
+
+
+class _WorkflowProbeHTTPServer(ThreadingHTTPServer):
+    """Local target used to exercise real DAG retry and cancellation paths."""
+
+    daemon_threads = True
+
+    def __init__(self, server_address: tuple[str, int]) -> None:
+        super().__init__(server_address, _WorkflowProbeHandler)
+        self._lock = threading.Lock()
+        self._attempts: dict[str, int] = {}
+        self._started: dict[str, threading.Event] = {}
+
+    def mark_started(self, path: str) -> None:
+        with self._lock:
+            event = self._started.setdefault(path, threading.Event())
+        event.set()
+
+    def wait_started(self, path: str, timeout: float) -> bool:
+        with self._lock:
+            event = self._started.setdefault(path, threading.Event())
+        return event.wait(timeout)
+
+    def next_attempt(self, path: str) -> int:
+        with self._lock:
+            attempt = self._attempts.get(path, 0) + 1
+            self._attempts[path] = attempt
+            return attempt
+
+    def attempts(self, path: str) -> int:
+        with self._lock:
+            return self._attempts.get(path, 0)
+
+
+class _WorkflowProbeHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        path = self.path.split("?", 1)[0]
+        probe = self.server
+        if not isinstance(probe, _WorkflowProbeHTTPServer):
+            self.send_error(500)
+            return
+        probe.mark_started(path)
+        if path.startswith("/slow/"):
+            time.sleep(6)
+            status = 200
+            payload = {"ok": True, "probe": "slow"}
+        elif path.startswith("/flaky/"):
+            attempt = probe.next_attempt(path)
+            status = 503 if attempt < 3 else 200
+            payload = {"ok": attempt >= 3, "attempt": attempt}
+        else:
+            status = 404
+            payload = {"ok": False, "error": "unknown probe"}
+        try:
+            encoded = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, _format: str, *args: object) -> None:
+        del args
+
+
+def _start_workflow_probe() -> tuple[_WorkflowProbeHTTPServer, threading.Thread]:
+    server = _WorkflowProbeHTTPServer(("0.0.0.0", 0))
+    thread = threading.Thread(
+        target=server.serve_forever,
+        name="eris21-workflow-probe",
+        daemon=True,
+    )
+    thread.start()
+    return server, thread
 
 
 def rag_knowledge_base(runner: Runner) -> Scenario:
@@ -609,41 +688,119 @@ def subagent_workflow(runner: Runner) -> Scenario:
                 "human approval",
                 f"unexpected HTTP {approval.status_code}: {approval.text[:300]}",
             )
-        cancel_result = runner.request(
-            "POST",
-            f"{runner.gateway}/v1/workflows/run",
-            json_body={
+        probe, probe_thread = _start_workflow_probe()
+        cancelled = cancel_run = None
+        retry = None
+        retry_attempts = 0
+        try:
+            probe_host = os.getenv(
+                "ERIS21_WORKFLOW_PROBE_HOST", "host.docker.internal"
+            )
+            probe_port = probe.server_address[1]
+            cancel_path = f"/slow/{uuid.uuid4().hex}"
+            cancel_id = f"{MARKER}-cancel-{uuid.uuid4().hex[:8]}"
+            cancel_body = {
+                "run_id": cancel_id,
                 "dag": {
                     "name": f"{MARKER}-cancel",
                     "nodes": [
                         {
                             "id": "wait",
-                            "type": "delay",
-                            "config": {"seconds": 10},
+                            "type": "http",
+                            "config": {
+                                "url": (
+                                    f"http://{probe_host}:{probe_port}"
+                                    f"{cancel_path}"
+                                )
+                            },
                         }
                     ],
                     "edges": [],
-                }
-            },
-        )
-        cancelled = None
-        if cancel_result.status_code in {200, 202}:
-            cancel_id = str(cancel_result.json().get("run_id") or "")
-            cancelled = runner.request(
-                "POST",
-                f"{runner.gateway}/v1/workflows/runs/{quote(cancel_id)}/cancel",
+                },
+            }
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(
+                    runner.request,
+                    "POST",
+                    f"{runner.gateway}/v1/workflows/run",
+                    json_body=cancel_body,
+                    timeout=30,
+                )
+                started = probe.wait_started(cancel_path, 10)
+                sc.require(
+                    "in-flight cancellation target reached",
+                    started,
+                    f"http node started={started}",
+                )
+                cancelled = runner.request(
+                    "POST",
+                    f"{runner.gateway}/v1/workflows/runs/"
+                    f"{quote(cancel_id)}/cancel",
+                )
+                cancel_run = pending.result(timeout=20)
+            cancel_result = (
+                cancel_run.json().get("result") or {}
+                if cancel_run.is_success or cancel_run.status_code == 422
+                else {}
             )
             sc.require(
-                "workflow cancellation",
-                cancelled.status_code in {200, 202},
+                "workflow cancellation accepted",
+                cancelled.status_code == 202,
                 cancelled.text[:300],
             )
-        else:
-            sc.record(
-                "workflow cancellation boundary",
-                True,
-                f"delay DAG unavailable in this build: HTTP {cancel_result.status_code}",
+            sc.require(
+                "in-flight run persisted as CANCELED",
+                cancel_run.status_code == 422
+                and cancel_result.get("status") == "CANCELED",
+                cancel_run.text[:400],
             )
+
+            retry_path = f"/flaky/{uuid.uuid4().hex}"
+            retry = runner.request(
+                "POST",
+                f"{runner.gateway}/v1/workflows/run",
+                json_body={
+                    "dag": {
+                        "name": f"{MARKER}-retry",
+                        "nodes": [
+                            {
+                                "id": "flaky",
+                                "type": "http",
+                                "config": {
+                                    "url": (
+                                        f"http://{probe_host}:{probe_port}"
+                                        f"{retry_path}"
+                                    ),
+                                    "retry": 3,
+                                    "retry_backoff_ms": 50,
+                                },
+                            }
+                        ],
+                        "edges": [],
+                    }
+                },
+                timeout=30,
+            )
+            retry_attempts = probe.attempts(retry_path)
+            retry_body = retry.json() if retry.is_success else {}
+            retry_results = retry_body.get("results") or []
+            retry_output = (
+                (retry_results[0].get("output") or {}).get("json") or {}
+                if retry_results
+                else {}
+            )
+            sc.require(
+                "transient DAG retry completed on attempt 3",
+                retry.status_code == 200
+                and retry_body.get("status") == "COMPLETED"
+                and retry_attempts == 3
+                and retry_output.get("attempt") == 3,
+                retry.text[:400],
+            )
+        finally:
+            probe.shutdown()
+            probe.server_close()
+            probe_thread.join(timeout=2)
         console = runner.capture_ui(
             sc, "/admin/engine/workflow", "workflow-canvas", ready="body"
         )
@@ -662,6 +819,9 @@ def subagent_workflow(runner: Runner) -> Scenario:
                 "approval_decision": response_summary(decided) if decided is not None else None,
                 "duplicate": response_summary(duplicate) if duplicate is not None else None,
                 "cancelled": response_summary(cancelled) if cancelled is not None else None,
+                "cancel_run": response_summary(cancel_run) if cancel_run is not None else None,
+                "retry": response_summary(retry) if retry is not None else None,
+                "retry_attempts": retry_attempts,
                 "console": console,
             },
         )
@@ -888,9 +1048,10 @@ def admin_platform(runner: Runner) -> Scenario:
     api_key_id = ""
     user_id = ""
     connector_id = ""
+    guardrail_kb_id = ""
 
     def body(sc: Scenario) -> None:
-        nonlocal api_key_id, user_id, connector_id
+        nonlocal api_key_id, user_id, connector_id, guardrail_kb_id
         key = runner.request(
             "POST",
             f"{runner.gateway}/v1/api-keys",
@@ -984,11 +1145,56 @@ def admin_platform(runner: Runner) -> Scenario:
                 synced.status_code in {200, 202},
                 f"HTTP {synced.status_code}",
             )
-        audit = runner.request("GET", f"{runner.gateway}/v1/audit?limit=5")
-        sc.record(
-            "audit endpoint",
-            audit.status_code in {200, 404},
-            f"HTTP {audit.status_code}",
+        guardrail_kb = runner.request(
+            "POST",
+            f"{runner.gateway}/v1/knowledge-bases",
+            json_body={
+                "name": f"{MARKER}-audit-kb",
+                "description": "ERIS-21 guardrail audit fixture",
+            },
+        )
+        sc.require(
+            "guardrail audit knowledge base created",
+            guardrail_kb.status_code == 200,
+            guardrail_kb.text[:300],
+        )
+        if guardrail_kb.is_success:
+            guardrail_kb_id = str(
+                (guardrail_kb.json().get("knowledge_base") or {}).get("id")
+                or ""
+            )
+        guardrail_chat = runner.request(
+            "POST",
+            f"{runner.gateway}/v1/chat",
+            json_body={
+                "message": "这是色情内容",
+                "stateless": True,
+                "kb_id": guardrail_kb_id,
+            },
+        )
+        sc.require(
+            "guardrail blocks RAG chat",
+            guardrail_chat.status_code == 200
+            and guardrail_chat.json().get("blocked") is True,
+            guardrail_chat.text[:400],
+        )
+        audit = runner.request(
+            "GET",
+            f"{runner.gateway}/v1/audit"
+            "?action=guardrail.input_block&limit=5",
+        )
+        audit_events = (
+            audit.json().get("events") or [] if audit.is_success else []
+        )
+        sc.require(
+            "audit query returns blocked-chat event",
+            audit.status_code == 200
+            and any(
+                event.get("action") == "guardrail.input_block"
+                for event in audit_events
+                if isinstance(event, dict)
+            ),
+            audit.text[:500],
         )
         feedback = runner.request(
             "GET", f"{runner.gateway}/v1/feedback?limit=5"
@@ -999,6 +1205,7 @@ def admin_platform(runner: Runner) -> Scenario:
         for route, label in (
             ("/admin/engine/users", "admin-users"),
             ("/admin/engine/guardrail", "admin-guardrail"),
+            ("/admin/engine/audit", "admin-audit"),
             ("/admin/engine/feedback", "admin-feedback"),
         ):
             runner.capture_ui(sc, route, label, ready="body")
@@ -1011,6 +1218,9 @@ def admin_platform(runner: Runner) -> Scenario:
                 "user": response_summary(user),
                 "guardrail_benign": response_summary(benign),
                 "guardrail_blocked": response_summary(blocked),
+                "guardrail_kb": response_summary(guardrail_kb),
+                "guardrail_chat": response_summary(guardrail_chat),
+                "audit": response_summary(audit),
                 "connector": response_summary(connector),
                 "feedback": response_summary(feedback),
             },
@@ -1024,13 +1234,51 @@ def admin_platform(runner: Runner) -> Scenario:
                 "DELETE",
                 f"{runner.gateway}/v1/connectors/{quote(connector_id)}",
             )
+            remaining = runner.request(
+                "GET",
+                f"{runner.gateway}/v1/connectors/{quote(connector_id)}",
+            )
+            removed = (
+                cleanup.status_code == 200 and remaining.status_code == 404
+            )
+            s.record(
+                "connector removed",
+                removed,
+                f"delete HTTP {cleanup.status_code}, readback HTTP {remaining.status_code}",
+            )
+            if not removed:
+                s.status = "FAIL"
+                s.failure_reason = "connector cleanup readback was not 404"
             s.cleanup_notes.append(
                 f"连接器清理 HTTP {cleanup.status_code}。"
+            )
+        if guardrail_kb_id:
+            cleanup = runner.request(
+                "DELETE",
+                f"{runner.gateway}/v1/knowledge-bases/"
+                f"{quote(guardrail_kb_id)}",
+            )
+            s.cleanup_notes.append(
+                f"门禁审计知识库清理 HTTP {cleanup.status_code}。"
             )
         if user_id:
             cleanup = runner.request(
                 "DELETE", f"{runner.gateway}/v1/users/{quote(user_id)}"
             )
+            remaining = runner.request(
+                "GET", f"{runner.gateway}/v1/users/{quote(user_id)}"
+            )
+            removed = (
+                cleanup.status_code == 200 and remaining.status_code == 404
+            )
+            s.record(
+                "admin user removed",
+                removed,
+                f"delete HTTP {cleanup.status_code}, readback HTTP {remaining.status_code}",
+            )
+            if not removed:
+                s.status = "FAIL"
+                s.failure_reason = "admin user cleanup readback was not 404"
             s.cleanup_notes.append(
                 f"一次性用户清理 HTTP {cleanup.status_code}。"
             )
