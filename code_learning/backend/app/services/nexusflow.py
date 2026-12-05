@@ -196,6 +196,10 @@ async def search_with_trace(
     body: dict[str, Any] = {
         "query": query,
         "final_top_n": max(1, int(top_k)),
+        "routes": [
+            {"type": "vector", "top_k": max(1, int(top_k))},
+            {"type": "bm25", "top_k": max(1, int(top_k))},
+        ],
     }
     if kb_id:
         body["kb_id"] = kb_id
