@@ -81,18 +81,25 @@ async def ws_drive(ws: WebSocket) -> None:
             # 现场选人：带上 persona_id，TTS 才会切到该人格的参考音。
             # 此前这里没传，2D 页选了人格只改对话文本、音色永远是全局那份。
             pid = data.get("persona_id") or None
+            request_id = str(data.get("request_id") or "")
+            speak_extra = {"request_id": request_id} if request_id else {}
             api._clear_tts_outbox()               # 抢播：上一句还没播的就丢掉
             if text.strip() and api._tts_would_speak():
                 # TTS 合成是联网/耗时的活，不能在 event loop 里干等——
                 # 否则这 1~2 秒内 50Hz 的驱动帧全停，前端看到脸卡住。
                 dur = await asyncio.to_thread(
                     hub.speak, text, expr=data.get("expr"),
-                    intensity=data.get("intensity"), persona_id=pid)
+                    intensity=data.get("intensity"), persona_id=pid,
+                    **speak_extra)
             else:
                 dur = hub.speak(text, expr=data.get("expr"),
-                                intensity=data.get("intensity"), persona_id=pid)
-            await ws.send_json({"type": "started", "duration_ms": dur,
-                                "expr": hub.frame(api._now_ms()).expr})
+                                intensity=data.get("intensity"), persona_id=pid,
+                                **speak_extra)
+            started = {"type": "started", "duration_ms": dur,
+                       "expr": hub.frame(api._now_ms()).expr}
+            if request_id:
+                started["request_id"] = request_id
+            await ws.send_json(started)
             # 语音广播给所有渲染端：驱动量本来就是全局单例，音频若只回发话者，
             # 多端同看时就会出现"别人只见嘴动、不闻其声"。与 /chat 那条路一致走 _broadcast。
             audio = hub._last_tts                             # noqa: SLF001
@@ -103,6 +110,7 @@ async def ws_drive(ws: WebSocket) -> None:
                     "mime": "audio/wav", "duration_ms": int(dur_ms),
                     "sample_rate": api.DEFAULT_SAMPLE_RATE,
                     "expr": hub._expr,                    # noqa: SLF001
+                    **({"request_id": request_id} if request_id else {}),
                 })
         elif t == "audio":
             try:

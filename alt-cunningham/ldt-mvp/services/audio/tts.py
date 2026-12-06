@@ -653,6 +653,9 @@ class NexusFlowTTS(BaseTTS):
         self.timeout = float(timeout)
         self.log = log
         self.configured_voice = self.voice_model_id
+        # Stable output assets returned by NexusFlow. The product keeps these
+        # IDs (never a local path) so generated speech remains auditable.
+        self.last_asset_ids: list[str] = []
 
     def available(self) -> bool:
         return bool(
@@ -692,6 +695,7 @@ class NexusFlowTTS(BaseTTS):
 
         if not self.available():
             raise RuntimeError("NexusFlow voice IDs or credentials are not configured")
+        self.last_asset_ids = []
         speed = 1.0
         if prosody is not None:
             speed = _clamp(float(prosody.rate or 1.0), 0.75, 1.30)
@@ -727,6 +731,7 @@ class NexusFlowTTS(BaseTTS):
         asset_id = str(payload.get("asset_id") or "").strip()
         if not asset_id:
             raise RuntimeError("NexusFlow TTS response did not include asset_id")
+        self.last_asset_ids = [asset_id]
 
         asset_req = urllib.request.Request(
             self.base_url + "/v1/assets/" + asset_id,

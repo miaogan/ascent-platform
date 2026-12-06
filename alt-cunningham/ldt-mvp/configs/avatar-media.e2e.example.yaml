@@ -1,0 +1,29 @@
+dialogue:
+  memory_path: data/avatar-media-e2e/memory.db
+  tts_engine: nexusflow
+  tts_nexusflow_url: ${LDT_NEXUSFLOW_URL}
+  tts_nexusflow_token: ${LDT_NEXUSFLOW_TOKEN}
+  tts_nexusflow_voice_profile: ${LDT_NEXUSFLOW_PROFILE}
+  tts_nexusflow_voice_model: ${LDT_NEXUSFLOW_MODEL_VERSION}
+  tts_nexusflow_engine: voxcpm2
+  tts_nexusflow_product: alt_cunningham
+  tts_nexusflow_account: ${LDT_NEXUSFLOW_ACCOUNT}
+  tts_nexusflow_persona: ${LDT_NEXUSFLOW_PERSONA}
+  tts_nexusflow_project: ${LDT_NEXUSFLOW_PROJECT}
+  tts_nexusflow_timeout_s: 300
+  voice_ref_backend: nexusflow
+  voice_nexusflow_authorization_source: ${LDT_NEXUSFLOW_AUTHORIZATION}
+  expression_enabled: true
+  prosody_enabled: true
+
+reflect:
+  memory_path: data/avatar-media-e2e/memory.db
+
+compliance:
+  enabled: true
+  audio_announce: true
+  audio_announce_text: "本内容由人工智能生成合成，声音为虚拟合成，非真人。"
+
+control:
+  host: 127.0.0.1
+  port: 8765

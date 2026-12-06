@@ -77,6 +77,10 @@ Both product TTS entries now use the shared contract:
   references directly to stable assets and exposes the created Profile/version
   through the existing voice-model UI. The transcript and stable-ID mapping are
   the only local compatibility metadata.
+- Digital human `POST /avatar/media` composes shared VoxCPM2 output with
+  DriveHub durability, request-scoped `/ws/drive` frames and a playable media
+  preview. See
+  [avatar-media-output.md](../../alt-cunningham/ldt-mvp/docs/avatar-media-output.md).
 
 The defaults are part of the cutover: code-learning's CLI defaults to
 `nexusflow`, and the digital human defaults to `nexusflow` for both
