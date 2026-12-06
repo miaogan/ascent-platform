@@ -49,6 +49,7 @@ ROOT = HERE.parent.parent
 TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
 PLAN_DIR = HERE / 'out' / 'plans'
 AUDIO_DIR = HERE / 'out' / 'audio'
+DEFAULT_BACKEND = 'nexusflow'
 SAMPLE_RATE = 24000
 CHARS_PER_SECOND = 4.5
 
@@ -754,8 +755,8 @@ def recue_out(out_audio: Path, plans: list[dict]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description='口播稿合成（mock / VoxCPM2 / NexusFlow）')
-    parser.add_argument('--backend', choices=['mock', 'voxcpm', 'nexusflow'], default='mock')
+    parser = argparse.ArgumentParser(description='口播稿合成（NexusFlow / 本地 VoxCPM2 / mock）')
+    parser.add_argument('--backend', choices=['mock', 'voxcpm', 'nexusflow'], default=DEFAULT_BACKEND)
     parser.add_argument('--chapter', action='append', default=None, help='只跑指定章（可重复）')
     parser.add_argument('--limit-sections', type=int, default=0, help='每章最多跑几节（0 = 全部）')
     parser.add_argument('--out-audio', default=str(AUDIO_DIR), help='音频输出目录（A/B 对比时分开）')

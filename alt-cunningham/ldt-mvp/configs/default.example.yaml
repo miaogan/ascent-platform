@@ -112,7 +112,7 @@ dialogue:
   memory_token_budget: 400     # 记忆摘要段注入 prompt 的 token 硬上限
   system_prompt: "你是主播的数字分身，用第一人称、口语化、简短地回答。每次回答控制在 2 句话以内，不用列表和标题。"
   history_turns: 6
-  tts_engine: cosyvoice        # cosyvoice | kokoro | edge | gptsovits | nexusflow | none
+  tts_engine: nexusflow        # 共享 VoxCPM2 默认；cosyvoice 等仅作显式本地回滚
   # 三条路，按"要不要自己的音色"分叉：
   #   cosyvoice —— 零样本克隆，需要本人参考音 + 逐字稿（音色最像你）
   #   kokoro    —— **零素材**：模型自带预置音色，不要任何本人录音（音色不是你）
@@ -141,15 +141,16 @@ dialogue:
   tts_nexusflow_token: ""
   tts_nexusflow_voice_profile: ""
   tts_nexusflow_voice_model: ""
+  tts_nexusflow_engine: voxcpm2
   tts_nexusflow_product: alt_cunningham
   tts_nexusflow_account: ""
   tts_nexusflow_persona: ""
   tts_nexusflow_project: ""
   tts_nexusflow_persona_models: {}
   tts_nexusflow_timeout_s: 300
-  # local = bounded compatibility; nexusflow uploads persona references and
-  # creates shared Profile/version IDs. Authorization source is mandatory.
-  voice_ref_backend: local
+  # nexusflow uploads persona references and creates shared Profile/version IDs.
+  # local is the explicit rollback path. Authorization source is mandatory.
+  voice_ref_backend: nexusflow
   voice_nexusflow_authorization_source: ""
   tts_cosyvoice_root: ""
   vad_rms_threshold: 0.012

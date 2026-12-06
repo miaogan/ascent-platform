@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,6 +56,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+DEFAULT_SYNTH_BACKEND = 'nexusflow'
 sys.path.insert(0, str(HERE.parent / 'finetune'))
 from build_spoken_plan import to_plan
 from validate_spoken import validate
@@ -268,6 +270,19 @@ def _synth_cmd(args: argparse.Namespace, chapters: list[str], plans_dir: Path,
         cmd += ['--vox-cfg', str(args.vox_cfg)]
     if args.anchor_prev:
         cmd += ['--anchor-prev']
+    for flag, name in (
+        ('--nexusflow-url', 'nexusflow_url'),
+        ('--nexusflow-token', 'nexusflow_token'),
+        ('--nexusflow-voice-profile', 'nexusflow_voice_profile'),
+        ('--nexusflow-voice-model', 'nexusflow_voice_model'),
+        ('--nexusflow-product', 'nexusflow_product'),
+        ('--nexusflow-account', 'nexusflow_account'),
+        ('--nexusflow-persona', 'nexusflow_persona'),
+        ('--nexusflow-project', 'nexusflow_project'),
+    ):
+        value = getattr(args, name, '')
+        if value:
+            cmd += [flag, str(value)]
     return cmd
 
 
@@ -345,7 +360,15 @@ def _watch_tick(args: argparse.Namespace) -> None:
                                       vox_ref=args.vox_ref, vox_lora=args.vox_lora,
                                       only_form=args.only_form, only=None, force=False,
                                       batch_size=args.batch_size, vox_timesteps=args.vox_timesteps,
-                                      vox_cfg=args.vox_cfg, anchor_prev=args.anchor_prev)
+                                      vox_cfg=args.vox_cfg, anchor_prev=args.anchor_prev,
+                                      nexusflow_url=args.nexusflow_url,
+                                      nexusflow_token=args.nexusflow_token,
+                                      nexusflow_voice_profile=args.nexusflow_voice_profile,
+                                      nexusflow_voice_model=args.nexusflow_voice_model,
+                                      nexusflow_product=args.nexusflow_product,
+                                      nexusflow_account=args.nexusflow_account,
+                                      nexusflow_persona=args.nexusflow_persona,
+                                      nexusflow_project=args.nexusflow_project)
         stage_synth(synth_ns)
 
     # 3) 重建索引（含新章）
@@ -389,6 +412,17 @@ def stage_watch(args: argparse.Namespace) -> int:
     rounds = args.max_iterations if args.max_iterations > 0 else 10 ** 9
     if args.backend == 'voxcpm' and not args.vox_ref:
         sys.exit('watch 合成需要 --vox-ref（或 --backend mock 做链路验证）')
+    if args.backend == 'nexusflow':
+        missing = [
+            name for name, value in (
+                ('--nexusflow-url', args.nexusflow_url),
+                ('--nexusflow-token', args.nexusflow_token),
+                ('--nexusflow-voice-profile', args.nexusflow_voice_profile),
+                ('--nexusflow-voice-model', args.nexusflow_voice_model),
+            ) if not value
+        ]
+        if missing:
+            sys.exit('watch 的 nexusflow 后端缺少参数: ' + ', '.join(missing))
     for round_no in range(1, rounds + 1):
         print(f'\n===== watch 第 {round_no} 轮（{datetime.now().strftime("%H:%M:%S")}） =====')
         try:
@@ -481,7 +515,8 @@ def main() -> int:
     p_synth = sub.add_parser('synth', help='plans → 音频（须在 voxcpm venv 下跑）')
     p_synth.add_argument('--plans-dir', default='scripts/tts/out/plans_full')
     p_synth.add_argument('--out-audio', default='scripts/tts/out/audio_full')
-    p_synth.add_argument('--backend', default='voxcpm', choices=['voxcpm', 'mock'])
+    p_synth.add_argument('--backend', default=DEFAULT_SYNTH_BACKEND,
+                         choices=['nexusflow', 'voxcpm', 'mock'])
     p_synth.add_argument('--python', default=sys.executable, help='synthesize.py 用的解释器（合成须 voxcpm venv）')
     p_synth.add_argument('--vox-ref', default=None, help='参考音路径（voxcpm 必填）')
     p_synth.add_argument('--vox-lora', default=None)
@@ -495,6 +530,14 @@ def main() -> int:
     p_synth.add_argument('--vox-cfg', type=float, default=None, help='VoxCPM2 引导强度（默认 1.5）')
     p_synth.add_argument('--anchor-prev', action='store_true',
                          help='VoxCPM2：把上一句并进缓存当 continuation 锚（长文音色更稳）')
+    p_synth.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''))
+    p_synth.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''))
+    p_synth.add_argument('--nexusflow-voice-profile', default='')
+    p_synth.add_argument('--nexusflow-voice-model', default='')
+    p_synth.add_argument('--nexusflow-product', default='code_learning')
+    p_synth.add_argument('--nexusflow-account', default='')
+    p_synth.add_argument('--nexusflow-persona', default='')
+    p_synth.add_argument('--nexusflow-project', default='')
     p_synth.add_argument('--only-form', choices=['solo', 'duo', 'all'], default=None,
                          help='形态过滤（缺省不传 = synthesize 默认只跑 solo；对口章用 all）')
     p_synth.set_defaults(func=stage_synth)
@@ -517,7 +560,8 @@ def main() -> int:
     p_watch.add_argument('--title-source', default='scripts/finetune/out/spoken_drafts.jsonl')
     p_watch.add_argument('--plans-dir', default='scripts/tts/out/plans_full')
     p_watch.add_argument('--out-audio', default='scripts/tts/out/audio_full')
-    p_watch.add_argument('--backend', default='voxcpm', choices=['voxcpm', 'mock'])
+    p_watch.add_argument('--backend', default=DEFAULT_SYNTH_BACKEND,
+                         choices=['nexusflow', 'voxcpm', 'mock'])
     p_watch.add_argument('--python', default=sys.executable, help='synthesize.py 用的解释器')
     p_watch.add_argument('--vox-ref', default=None)
     p_watch.add_argument('--vox-lora', default=None)
@@ -527,6 +571,14 @@ def main() -> int:
     p_watch.add_argument('--vox-timesteps', type=int, default=None)
     p_watch.add_argument('--vox-cfg', type=float, default=None)
     p_watch.add_argument('--anchor-prev', action='store_true')
+    p_watch.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''))
+    p_watch.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''))
+    p_watch.add_argument('--nexusflow-voice-profile', default='')
+    p_watch.add_argument('--nexusflow-voice-model', default='')
+    p_watch.add_argument('--nexusflow-product', default='code_learning')
+    p_watch.add_argument('--nexusflow-account', default='')
+    p_watch.add_argument('--nexusflow-persona', default='')
+    p_watch.add_argument('--nexusflow-project', default='')
     p_watch.add_argument('--deploy-dir', default='audio', help='发布目录（仓库 audio/ 由 nginx 挂载）')
     p_watch.add_argument('--push', action='store_true', help='提交后推送 dev（触发 CI 上线）')
     p_watch.set_defaults(func=stage_watch)

@@ -44,6 +44,8 @@ def test_shared_reference_upload_creates_stable_mapping(monkeypatch, tmp_path):
     assert nexusflow_voice.load_mapping(tmp_path, "persona-1") == mapping
     assert not list((tmp_path / "data").rglob("*.wav"))
     assert [call[0] for call in calls] == ["POST", "POST", "POST", "POST"]
+    version_call = next(call for call in calls if call[1].endswith("/versions"))
+    assert version_call[2]["engine"] == "voxcpm2"
 
 
 def test_shared_reference_requires_authorization_source(monkeypatch, tmp_path):

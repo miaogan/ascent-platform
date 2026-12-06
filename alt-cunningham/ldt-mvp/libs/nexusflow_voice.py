@@ -19,7 +19,7 @@ _PERSONA_ID = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
 
 
 def enabled(dialogue: Any) -> bool:
-    return getattr(dialogue, "voice_ref_backend", "local") == "nexusflow"
+    return getattr(dialogue, "voice_ref_backend", "nexusflow") == "nexusflow"
 
 
 def _mapping_path(root: Path, persona_id: str) -> Path:
@@ -115,6 +115,13 @@ def upload_reference(
         getattr(dialogue, "tts_nexusflow_product", "alt_cunningham")
         or "alt_cunningham"
     )
+    engine = str(
+        getattr(dialogue, "tts_nexusflow_engine", "voxcpm2") or "voxcpm2"
+    ).strip().lower()
+    if engine not in {"voxcpm2", "cosyvoice", "rvc"}:
+        raise RuntimeError(
+            "dialogue.tts_nexusflow_engine must be voxcpm2, cosyvoice or rvc"
+        )
     profile = _json_request(
         "POST",
         base_url.rstrip("/") + "/v1/voices/profiles",
@@ -154,7 +161,7 @@ def upload_reference(
         + f"/v1/voices/profiles/{profile['voice_profile_id']}/versions",
         token,
         {
-            "engine": "cosyvoice",
+            "engine": engine,
             "mode": "zero_shot",
             "status": "ready",
             "metadata": {"source": "alt-cunningham persona reference"},

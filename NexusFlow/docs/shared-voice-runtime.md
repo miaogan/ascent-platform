@@ -78,6 +78,14 @@ Both product TTS entries now use the shared contract:
   through the existing voice-model UI. The transcript and stable-ID mapping are
   the only local compatibility metadata.
 
+The defaults are part of the cutover: code-learning's CLI defaults to
+`nexusflow`, and the digital human defaults to `nexusflow` for both
+`tts_engine` and `voice_ref_backend`. New digital-human references default to
+`tts_nexusflow_engine: voxcpm2`. Local rollback is explicit: set the digital
+human to `tts_engine: cosyvoice` and `voice_ref_backend: local`, or pass
+`--backend voxcpm` to code-learning. `--backend mock` is test-only and is never
+accepted as model evidence.
+
 The products retain their own orchestration. The compatibility paths below are
 not allowed to remain as a second long-term control plane. ERIS-26 tracks the
 cleanup work and acceptance criteria.

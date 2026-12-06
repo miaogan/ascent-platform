@@ -14,6 +14,10 @@ assert SPEC and SPEC.loader
 SPEC.loader.exec_module(synthesize)
 
 
+def test_shared_voice_is_the_default_backend():
+    assert synthesize.DEFAULT_BACKEND == "nexusflow"
+
+
 def _wav(sample_rate: int = 48000) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as handle:
