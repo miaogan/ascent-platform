@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Isolated Ascent voice engine worker.
 
 The Go speech service owns authorization, version resolution, quotas and audit.
