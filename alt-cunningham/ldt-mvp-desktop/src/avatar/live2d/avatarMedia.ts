@@ -1,5 +1,7 @@
 export interface VoiceModelBinding {
   model_id: string
+  account_id?: string | null
+  project_id?: string | null
   persona_id?: string | null
   state: string
   train_meta?: {
@@ -13,6 +15,8 @@ export interface AvatarMediaBinding {
   voice_profile_id: string
   voice_model_version_id: string
   reference_asset_id: string
+  account_id?: string
+  project_id?: string
   source_model_id: string
 }
 
@@ -63,6 +67,8 @@ export function resolveAvatarMediaBinding(
     voice_profile_id: String(meta.voice_profile_id),
     voice_model_version_id: String(meta.voice_model_version_id),
     reference_asset_id: String(meta.reference_asset_id),
+    account_id: String(selected.account_id || ''),
+    project_id: String(selected.project_id || ''),
     source_model_id: selected.model_id,
   }
 }

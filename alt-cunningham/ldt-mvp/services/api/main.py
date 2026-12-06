@@ -777,11 +777,16 @@ def _tts_status(cfg) -> dict:
         ok, why = edge_tts_readiness()
         return {"engine": "edge", "will_speak": ok, "loaded": False, "reason": why}
     if d.tts_engine == "nexusflow":
+        from libs import nexusflow_auth
         from services.audio.tts import nexusflow_readiness
 
+        try:
+            provider = nexusflow_auth.provider_from_dialogue(d)
+        except nexusflow_auth.NexusFlowAuthError as exc:
+            provider = str(exc)
         ok, why = nexusflow_readiness(
             getattr(d, "tts_nexusflow_url", ""),
-            getattr(d, "tts_nexusflow_token", ""),
+            provider,
             getattr(d, "tts_nexusflow_voice_profile", ""),
             getattr(d, "tts_nexusflow_voice_model", ""),
         )

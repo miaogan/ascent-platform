@@ -97,6 +97,12 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Props>(
         data-rendered-frames={metrics?.renderedFrames || 0}
         data-accepted-frames={metrics?.acceptedFrames || 0}
         data-stale-frames={metrics?.staleFrames || 0}
+        data-mouth-open={metrics?.lastParameters?.mouthOpen.toFixed(3) || ''}
+        data-eye-open={metrics?.lastParameters?.eyeLOpen.toFixed(3) || ''}
+        data-head-x={metrics?.lastParameters?.angleX.toFixed(3) || ''}
+        data-head-y={metrics?.lastParameters?.angleY.toFixed(3) || ''}
+        data-head-z={metrics?.lastParameters?.angleZ.toFixed(3) || ''}
+        data-breath={metrics?.lastParameters?.breath.toFixed(3) || ''}
         style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
       >
         <canvas

@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
+from libs import nexusflow_auth
 from libs.avatar_media import (
     AvatarMediaError,
     AvatarMediaInvalid,
@@ -56,19 +57,31 @@ def _store() -> AvatarMediaStore:
 def _make_tts(req: AvatarMediaRequest):
     d = api._state["config"].dialogue
     base_url = str(getattr(d, "tts_nexusflow_url", "") or "").strip()
-    token = str(getattr(d, "tts_nexusflow_token", "") or "").strip()
-    if not base_url or not token:
+    if not base_url:
         raise HTTPException(
             status_code=503,
-            detail="AVATAR_TTS_UNAVAILABLE: NexusFlow URL/token is not configured",
+            detail="AVATAR_TTS_UNAVAILABLE: NexusFlow URL is not configured",
+        )
+    try:
+        token_provider = nexusflow_auth.provider_from_dialogue(d)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AVATAR_TTS_UNAVAILABLE: {exc}",
+        ) from exc
+    configured, why = token_provider.configured()
+    if not configured:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AVATAR_TTS_UNAVAILABLE: {why}",
         )
     from services.audio.tts import NexusFlowTTS
 
     engine = NexusFlowTTS(
         base_url=base_url,
-        token=token,
         voice_profile_id=req.voice_profile_id,
         voice_model_id=req.voice_model_version_id,
+        token_provider=token_provider,
         product_id="alt_cunningham",
         account_id=req.account_id,
         persona_id=req.persona_id,

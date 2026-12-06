@@ -14,7 +14,7 @@ def test_shared_reference_upload_creates_stable_mapping(monkeypatch, tmp_path):
         lambda *_args: {"asset_id": "asset-ref-1"},
     )
 
-    def fake_json(method, url, token, payload=None, timeout=60.0):
+    def fake_json(method, url, provider, payload=None, timeout=60.0):
         calls.append((method, url, payload))
         if url.endswith("/v1/voices/profiles"):
             return {"profile": {"voice_profile_id": "profile-1"}}

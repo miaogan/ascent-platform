@@ -2,7 +2,14 @@ dialogue:
   memory_path: data/avatar-media-e2e/memory.db
   tts_engine: nexusflow
   tts_nexusflow_url: ${LDT_NEXUSFLOW_URL}
-  tts_nexusflow_token: ${LDT_NEXUSFLOW_TOKEN}
+  tts_nexusflow_auth_mode: ${LDT_NEXUSFLOW_AUTH_MODE}
+  tts_nexusflow_api_key_ref: ${LDT_NEXUSFLOW_API_KEY_REF}
+  tts_nexusflow_username_ref: ${LDT_NEXUSFLOW_USERNAME_REF}
+  tts_nexusflow_password_ref: ${LDT_NEXUSFLOW_PASSWORD_REF}
+  tts_nexusflow_tenant_id: ${LDT_NEXUSFLOW_TENANT_ID}
+  tts_nexusflow_local_secret_file: ${LDT_NEXUSFLOW_LOCAL_SECRET_FILE}
+  # Deprecated local debugging only; normal operation uses the refs above.
+  tts_nexusflow_token: ""
   tts_nexusflow_voice_profile: ${LDT_NEXUSFLOW_PROFILE}
   tts_nexusflow_voice_model: ${LDT_NEXUSFLOW_MODEL_VERSION}
   tts_nexusflow_engine: voxcpm2

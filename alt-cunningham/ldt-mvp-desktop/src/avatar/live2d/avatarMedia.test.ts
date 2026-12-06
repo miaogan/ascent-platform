@@ -7,6 +7,8 @@ import {
 
 const ready: VoiceModelBinding = {
   model_id: 'voice-1',
+  account_id: 'account-a',
+  project_id: 'project-a',
   persona_id: 'persona-a',
   state: 'ready',
   train_meta: {
@@ -22,6 +24,8 @@ describe('avatar media product contract', () => {
       voice_profile_id: 'profile-a',
       voice_model_version_id: 'version-a',
       reference_asset_id: 'ref-a',
+      account_id: 'account-a',
+      project_id: 'project-a',
       source_model_id: 'voice-1',
     })
     expect(

@@ -32,8 +32,8 @@ failure and frame failure all return an explicit error.
 
 `POST /avatar/media` requires `voice_profile_id`, `voice_model_version_id` and
 `reference_asset_id`, plus the NexusFlow account/persona/project scope. The URL
-and bearer token remain in the digital-human configuration and never enter the
-media record or public response.
+and credential references remain in the backend configuration and never enter
+the media record or public response.
 
 The record keeps the NexusFlow output `asset_id`, audio SHA-256, 48 kHz sample
 rate, duration, peak/RMS, frame count/rate, non-zero frame count, expression and
@@ -50,7 +50,24 @@ frames (20 ms target), with normal scheduler jitter.
 
 ## Configuration and verification
 
-`configs/avatar-media.e2e.example.yaml` documents the environment-backed runtime
+The backend owns a NexusFlow token provider. It accepts either a scoped API key
+or service-account credentials, resolves the configured Secret Store
+reference, performs login/refresh when needed, and keeps access and refresh
+tokens in process memory only. Supported references are:
+
+```text
+env:NAME
+file:/path/to/secret
+dotenv:/path/to/file.env#NAME
+```
+
+Set `tts_nexusflow_auth_mode` to `auto`, `api_key` or `service_account`.
+`auto` prefers a resolvable API key, then resolvable service-account credentials,
+then the explicit ignored local-development secret file. The local fallback
+defaults to `configs/secrets/nexusflow.local.env`, which is Git-ignored. Do not
+put an access token in YAML, browser storage, command-line arguments or logs.
+
+`configs/avatar-media.e2e.example.yaml` documents the reference-backed runtime
 configuration. Run the real proof with:
 
 ```powershell
@@ -58,12 +75,17 @@ python scripts/avatar_media_e2e.py `
   --gateway http://127.0.0.1:18080 `
   --digital-human http://127.0.0.1:8766 `
   --output-dir <evidence-dir> `
+  --auth-mode service_account `
+  --username-ref "dotenv:../../NexusFlow/deploy/.env#SEED_ADMIN_USERNAME" `
+  --password-ref "dotenv:../../NexusFlow/deploy/.env#SEED_ADMIN_PASSWORD" `
   --profile <profile-id> `
   --model-version <version-id> `
   --reference <reference-asset-id>
 ```
 
-The script connects the actual WebSocket first, calls the digital-human API,
+Alternatively pass `--auth-mode api_key --api-key-ref env:NAME`. The script never
+accepts a bearer token or password as a command-line value. It connects the
+actual WebSocket first, calls the digital-human API,
 downloads the persisted WAV/frames, captures the live drive frames, checks the
 NexusFlow audit delta and renders a parseable preview screenshot. A nonzero exit
 means at least one end-to-end check failed.

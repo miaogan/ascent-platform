@@ -86,6 +86,7 @@ export class Live2DRenderer {
   private lastAnimationTime: number | null = null
   private renderedFrames = 0
   private renderWindowStart = 0
+  private lastParameterDomUpdate = 0
   private renderFps = 0
   private acceptedFrames = 0
   private staleFrames = 0
@@ -263,6 +264,16 @@ export class Live2DRenderer {
     this.lastAnimationTime = now
     const target = mapDriveFrame(this.frame || {}, now / 1000, dt, this.idle)
     this.smoother.step(target, dt, true)
+    if (now - this.lastParameterDomUpdate >= 100) {
+      const snapshot = this.smoother.snapshot()
+      this.canvas.dataset.live2dMouthOpen = snapshot.mouthOpen.toFixed(3)
+      this.canvas.dataset.live2dEyeOpen = snapshot.eyeLOpen.toFixed(3)
+      this.canvas.dataset.live2dHeadX = snapshot.angleX.toFixed(3)
+      this.canvas.dataset.live2dHeadY = snapshot.angleY.toFixed(3)
+      this.canvas.dataset.live2dHeadZ = snapshot.angleZ.toFixed(3)
+      this.canvas.dataset.live2dBreath = snapshot.breath.toFixed(3)
+      this.lastParameterDomUpdate = now
+    }
     this.renderedFrames += 1
     if (now - this.renderWindowStart >= 1000) {
       this.renderFps =
@@ -310,6 +321,7 @@ export class Live2DRenderer {
       lastFrameTsMs: this.lastFrameTsMs,
       activeRequestId: this.gate.requestId,
       disposed: this.disposed,
+      lastParameters: this.smoother.snapshot(),
     }
   }
 

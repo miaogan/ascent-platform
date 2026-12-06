@@ -126,7 +126,8 @@ The real acceptance proof additionally requires:
 
 1. a running NexusFlow VoxCPM2 profile, published model version and authorized
    reference audio;
-2. the digital-human API with the ignored Live2D assets available;
+2. the digital-human API with the ignored Live2D assets available and a
+   resolvable NexusFlow API-key or service-account secret reference;
 3. a browser with WebGL;
 4. an actual `POST /avatar/media`, `/ws/drive` capture and screenshot/video
    showing this request's audio and frames.
@@ -144,6 +145,7 @@ python scripts/live2d_voxcpm2_e2e.py `
 It submits through the visible 2D-page media form, waits for the request-scoped
 frames, downloads the persisted WAV/frames, and saves three timed browser
 screenshots plus a machine-readable result. It exits nonzero unless all checks
-pass.
+pass. The backend mints and refreshes NexusFlow tokens in memory; no bearer
+token or password belongs in the browser, YAML, command-line arguments or logs.
 
 Unit and contract tests do not substitute for that GPU/model/browser E2E.

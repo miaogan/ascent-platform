@@ -996,6 +996,8 @@ export default function Vtuber2DPage() {
           text,
           expr: curEmo || undefined,
           persona_id: personaId || undefined,
+          account_id: binding.account_id || undefined,
+          project_id: binding.project_id || undefined,
           voice_profile_id: binding.voice_profile_id,
           voice_model_version_id: binding.voice_model_version_id,
           reference_asset_id: binding.reference_asset_id,
@@ -1199,8 +1201,8 @@ export default function Vtuber2DPage() {
           <div className="card">
             <h3>真实 VoxCPM2 媒体</h3>
             <form onSubmit={doSpeak} style={{ display: 'flex', gap: 8 }}>
-              <input className="input" value={speakBox} onChange={e => setSpeakBox(e.target.value)} placeholder="经共享 VoxCPM2 合成并持久化…" style={{ flex: 1 }} />
-              <button className="btn primary" type="submit" disabled={mediaBusy}>
+              <input className="input" data-testid="avatar-media-input" value={speakBox} onChange={e => setSpeakBox(e.target.value)} placeholder="经共享 VoxCPM2 合成并持久化…" style={{ flex: 1 }} />
+              <button className="btn primary" data-testid="avatar-media-submit" type="submit" disabled={mediaBusy}>
                 {mediaBusy ? '合成中…' : '合成'}
               </button>
               <button className="btn" type="button" onClick={doStopSpeak} title="立刻停止当前这句（同时清后端待播队列）">■ 停</button>

@@ -61,6 +61,7 @@ export interface Live2DMetrics {
   lastFrameTsMs: number | null
   activeRequestId: string
   disposed: boolean
+  lastParameters: Live2DParameterTargets | null
 }
 
 export interface Live2DRendererOptions {

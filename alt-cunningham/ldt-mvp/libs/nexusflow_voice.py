@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import json
 import re
-import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
+
+from libs import nexusflow_auth
 
 _PERSONA_ID = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
 
@@ -31,30 +31,28 @@ def _mapping_path(root: Path, persona_id: str) -> Path:
 def _request(
     method: str,
     url: str,
-    token: str,
+    provider: nexusflow_auth.NexusFlowTokenProvider,
     *,
     body: bytes | None = None,
     content_type: str = "",
     timeout: float = 60.0,
 ) -> bytes:
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
-    if content_type:
-        headers["Content-Type"] = content_type
-    request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(2000).decode("utf-8", "replace")
-        raise RuntimeError(f"NexusFlow voice API HTTP {exc.code}: {detail}") from exc
-    except OSError as exc:
-        raise RuntimeError(f"NexusFlow voice API is unavailable: {exc}") from exc
+        return provider.request(
+            method,
+            url,
+            body=body,
+            content_type=content_type,
+            timeout=timeout,
+        )
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def _json_request(
     method: str,
     url: str,
-    token: str,
+    provider: nexusflow_auth.NexusFlowTokenProvider,
     payload: dict[str, Any] | None = None,
     timeout: float = 60.0,
 ) -> dict[str, Any]:
@@ -64,7 +62,7 @@ def _json_request(
     raw = _request(
         method,
         url,
-        token,
+        provider,
         body=body,
         content_type="application/json" if body is not None else "",
         timeout=timeout,
@@ -73,7 +71,11 @@ def _json_request(
 
 
 def _upload_asset(
-    base_url: str, token: str, persona_id: str, raw: bytes, timeout: float
+    base_url: str,
+    provider: nexusflow_auth.NexusFlowTokenProvider,
+    persona_id: str,
+    raw: bytes,
+    timeout: float,
 ) -> dict[str, Any]:
     boundary = "----ascent-" + uuid.uuid4().hex
     filename = persona_id + "-reference.wav"
@@ -85,7 +87,7 @@ def _upload_asset(
     response = _request(
         "POST",
         base_url.rstrip("/") + "/v1/assets",
-        token,
+        provider,
         body=body,
         content_type=f"multipart/form-data; boundary={boundary}",
         timeout=timeout,
@@ -97,18 +99,21 @@ def upload_reference(
     root: Path, dialogue: Any, persona_id: str, raw: bytes
 ) -> dict[str, Any]:
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "")
-    token = str(getattr(dialogue, "tts_nexusflow_token", "") or "")
     authorization_source = str(
         getattr(dialogue, "voice_nexusflow_authorization_source", "") or ""
     ).strip()
-    if not base_url or not token:
-        raise RuntimeError("NexusFlow URL/token is not configured")
+    if not base_url:
+        raise RuntimeError("NexusFlow URL is not configured")
     if not authorization_source:
         raise RuntimeError(
             "dialogue.voice_nexusflow_authorization_source is required"
         )
+    try:
+        provider = nexusflow_auth.provider_from_dialogue(dialogue)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
     timeout = float(getattr(dialogue, "tts_nexusflow_timeout_s", 300.0) or 300.0)
-    asset = _upload_asset(base_url, token, persona_id, raw, timeout)
+    asset = _upload_asset(base_url, provider, persona_id, raw, timeout)
     account_id = str(getattr(dialogue, "tts_nexusflow_account", "") or "")
     project_id = str(getattr(dialogue, "tts_nexusflow_project", "") or "")
     product_id = str(
@@ -125,7 +130,7 @@ def upload_reference(
     profile = _json_request(
         "POST",
         base_url.rstrip("/") + "/v1/voices/profiles",
-        token,
+        provider,
         {
             "name": "Digital human " + persona_id,
             "description": "Migrated from digital-human persona reference",
@@ -145,7 +150,7 @@ def upload_reference(
         "POST",
         base_url.rstrip("/")
         + f"/v1/voices/profiles/{profile['voice_profile_id']}/grants",
-        token,
+        provider,
         {
             "product_id": product_id,
             "account_id": account_id,
@@ -159,7 +164,7 @@ def upload_reference(
         "POST",
         base_url.rstrip("/")
         + f"/v1/voices/profiles/{profile['voice_profile_id']}/versions",
-        token,
+        provider,
         {
             "engine": engine,
             "mode": "zero_shot",
@@ -174,7 +179,7 @@ def upload_reference(
         + f"/v1/voices/profiles/{profile['voice_profile_id']}/versions/"
         + version["voice_model_version_id"]
         + "/publish",
-        token,
+        provider,
         {},
         timeout,
     )["version"]
@@ -227,12 +232,15 @@ def get_reference(root: Path, dialogue: Any, persona_id: str) -> bytes:
     if not mapping:
         raise FileNotFoundError(persona_id)
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "").rstrip("/")
-    token = str(getattr(dialogue, "tts_nexusflow_token", "") or "")
     timeout = float(getattr(dialogue, "tts_nexusflow_timeout_s", 300.0) or 300.0)
+    try:
+        provider = nexusflow_auth.provider_from_dialogue(dialogue)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
     return _request(
         "GET",
         base_url + "/v1/assets/" + mapping["reference_asset_id"],
-        token,
+        provider,
         timeout=timeout,
     )
 
@@ -263,13 +271,16 @@ def audit(
     dialogue: Any, profile_id: str, limit: int = 100
 ) -> list[dict[str, Any]]:
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "").rstrip("/")
-    token = str(getattr(dialogue, "tts_nexusflow_token", "") or "")
     timeout = float(getattr(dialogue, "tts_nexusflow_timeout_s", 300.0) or 300.0)
+    try:
+        provider = nexusflow_auth.provider_from_dialogue(dialogue)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
     payload = _json_request(
         "GET",
         base_url
         + f"/v1/voices/audit?profile_id={profile_id}&limit={int(limit)}",
-        token,
+        provider,
         timeout=timeout,
     )
     events = payload.get("events") or []
@@ -278,12 +289,15 @@ def audit(
 
 def training_status(dialogue: Any, job_id: str) -> dict[str, Any]:
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "").rstrip("/")
-    token = str(getattr(dialogue, "tts_nexusflow_token", "") or "")
     timeout = float(getattr(dialogue, "tts_nexusflow_timeout_s", 300.0) or 300.0)
+    try:
+        provider = nexusflow_auth.provider_from_dialogue(dialogue)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
     return _json_request(
         "GET",
         base_url + "/v1/voices/training-jobs/" + job_id,
-        token,
+        provider,
         timeout=timeout,
     ).get("training_job") or {}
 
@@ -306,12 +320,15 @@ def synthesize_demo(
     dialogue: Any, mapping: dict[str, Any], text: str
 ) -> bytes:
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "").rstrip("/")
-    token = str(getattr(dialogue, "tts_nexusflow_token", "") or "")
     timeout = float(getattr(dialogue, "tts_nexusflow_timeout_s", 300.0) or 300.0)
+    try:
+        provider = nexusflow_auth.provider_from_dialogue(dialogue)
+    except nexusflow_auth.NexusFlowAuthError as exc:
+        raise RuntimeError(str(exc)) from exc
     output = _json_request(
         "POST",
         base_url + "/v1/audio/speech",
-        token,
+        provider,
         {
             "text": text,
             "voice_profile_id": mapping["voice_profile_id"],
@@ -328,6 +345,6 @@ def synthesize_demo(
     return _request(
         "GET",
         base_url + "/v1/assets/" + output["asset_id"],
-        token,
+        provider,
         timeout=timeout,
     )
