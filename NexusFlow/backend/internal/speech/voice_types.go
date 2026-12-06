@@ -51,6 +51,9 @@ const (
 	CodeVoiceInvalidReference     = "VOICE_INVALID_REFERENCE"
 	CodeVoiceInvalidTrainingState = "VOICE_INVALID_TRAINING_STATE"
 	CodeVoiceArtifactNotFound     = "VOICE_ARTIFACT_NOT_FOUND"
+	CodeVoiceEngineUnavailable    = "VOICE_ENGINE_UNAVAILABLE"
+	CodeVoiceEngineUnhealthy      = "VOICE_ENGINE_UNHEALTHY"
+	CodeVoiceEngineRejected       = "VOICE_ENGINE_REJECTED"
 )
 
 var voiceEngines = map[string]struct{}{
@@ -217,6 +220,10 @@ func VoiceProfileError(code, message string) *Error {
 		status = http.StatusForbidden
 	case CodeVoiceModelNotPublished, CodeVoiceInvalidState, CodeVoiceInvalidTrainingState:
 		status = http.StatusConflict
+	case CodeVoiceEngineUnavailable, CodeVoiceEngineUnhealthy:
+		status = http.StatusServiceUnavailable
+	case CodeVoiceEngineRejected:
+		status = http.StatusBadGateway
 	}
 	return APIError(code, message, false, status)
 }
@@ -270,7 +277,16 @@ func scopeFieldMatches(grantValue, requestValue string) bool {
 }
 
 func profileScopeMatches(profile VoiceProfile, scope VoiceScope) bool {
-	return scopeFieldMatches(scope.AccountID, profile.AccountID) &&
-		scopeFieldMatches(scope.PersonaID, profile.PersonaID) &&
-		scopeFieldMatches(scope.ProjectID, profile.ProjectID)
+	return profileScopeFieldMatches(profile.AccountID, scope.AccountID) &&
+		profileScopeFieldMatches(profile.PersonaID, scope.PersonaID) &&
+		profileScopeFieldMatches(profile.ProjectID, scope.ProjectID)
+}
+
+// profileScopeFieldMatches differs from scopeFieldMatches: a grant uses an
+// empty field as a tenant-wide wildcard, while a non-empty profile scope is a
+// hard constraint. An omitted request scope must never satisfy that constraint.
+func profileScopeFieldMatches(profileValue, requestValue string) bool {
+	profileValue = strings.TrimSpace(profileValue)
+	requestValue = strings.TrimSpace(requestValue)
+	return profileValue == "" || (requestValue != "" && profileValue == requestValue)
 }

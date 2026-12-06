@@ -25,6 +25,7 @@ type ServiceConfig struct {
 	MaxPending     int
 	Quota          RequestQuota
 	Voices         VoiceStore
+	Trainer        VoiceTrainer
 }
 
 type Service struct {
@@ -35,6 +36,7 @@ type Service struct {
 	governor       *Governor
 	quota          RequestQuota
 	voices         VoiceStore
+	trainer        VoiceTrainer
 	token          string
 	requestTimeout time.Duration
 	logger         *slog.Logger
@@ -63,6 +65,7 @@ func NewService(
 		governor:       NewGovernor(cfg.MaxConcurrency, cfg.MaxPending),
 		quota:          cfg.Quota,
 		voices:         cfg.Voices,
+		trainer:        cfg.Trainer,
 		token:          strings.TrimSpace(cfg.ServiceToken),
 		requestTimeout: cfg.RequestTimeout, logger: logger,
 	}
@@ -92,7 +95,7 @@ func (s *Service) Handler() http.Handler {
 	return mux
 }
 
-func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
+func (s *Service) health(w http.ResponseWriter, r *http.Request) {
 	asrReady := providerASRReady(s.provider)
 	ttsReady := providerTTSReady(s.provider)
 	ready := asrReady && ttsReady
@@ -100,7 +103,7 @@ func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
 	if !ready {
 		status = "degraded"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"status":          status,
 		"provider":        providerName(s.provider),
 		"ready":           ready,
@@ -111,7 +114,11 @@ func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
 		"voice_catalog":   "ready",
 		"max_concurrency": s.governor.maxActive,
 		"max_pending":     s.governor.maxPending,
-	})
+	}
+	if routed, ok := s.provider.(*RoutedProvider); ok && routed.Voice != nil {
+		payload["voice_engines"] = routed.Voice.Health(r.Context())
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Service) asr(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +322,10 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if selection.Profile.ID != "" {
-		voice = selection.Version.ID
+		voice = strings.TrimSpace(selection.Profile.Name)
+		if voice == "" {
+			voice = selection.Profile.ID
+		}
 	}
 	if !s.reserveQuota(w, r, meta, CapabilityTTS, started) {
 		return
@@ -400,9 +410,16 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 			Action:         "voice.tts." + ttsOperation(req),
 			Decision:       "allow",
 			Metadata: map[string]any{
-				"output_asset_id": output.ID,
-				"engine":          selection.Version.Engine,
-				"version":         selection.Version.Version,
+				"output_asset_id":    output.ID,
+				"engine":             selection.Version.Engine,
+				"version":            selection.Version.Version,
+				"reference_asset_id": selection.Profile.ReferenceAssetID,
+				"artifact_asset_id":  selection.Version.ArtifactAssetID,
+				"training_job_id":    selection.Version.TrainingJobID,
+				"product_id":         req.ProductID,
+				"account_id":         req.AccountID,
+				"persona_id":         req.PersonaID,
+				"project_id":         req.ProjectID,
 			},
 		})
 	}

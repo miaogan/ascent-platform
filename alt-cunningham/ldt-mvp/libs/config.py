@@ -178,6 +178,10 @@ class DialogueConfig:
     tts_nexusflow_project: str = ""
     tts_nexusflow_persona_models: dict = field(default_factory=dict)
     tts_nexusflow_timeout_s: float = 300.0
+    # Reference/voice-model control plane. "local" is the bounded compatibility
+    # path; "nexusflow" uploads references and creates shared Profile/version IDs.
+    voice_ref_backend: str = "local"
+    voice_nexusflow_authorization_source: str = ""
     # 按人格覆盖 Edge 源音色。硬规则：源音色必须与人格性别一致，
     # 不允许女声源转男声（或反向）——RVC 只换音色，不换性别。
     # 新增角色时在这里登记；未登记的会回落到 tts_voice。
@@ -422,6 +426,27 @@ class AppConfig:
                 "IMPLEMENTED=False）——配了它画面会是静止底图，日志里看不出问题。"
                 "请改用 wav2lip；真要实现请按顺序补齐上述三处，再把 IMPLEMENTED 改回 True。")
         _require(self.dialogue.tts_engine in ("cosyvoice", "kokoro", "edge", "gptsovits", "nexusflow", "none"), "dialogue.tts_engine 只能是 cosyvoice / kokoro / edge / gptsovits / nexusflow / none")
+        _require(
+            self.dialogue.voice_ref_backend in ("local", "nexusflow"),
+            "dialogue.voice_ref_backend 只能是 local / nexusflow",
+        )
+        if self.dialogue.voice_ref_backend == "nexusflow":
+            missing_voice = [
+                name
+                for name, value in (
+                    ("tts_nexusflow_url", self.dialogue.tts_nexusflow_url),
+                    ("tts_nexusflow_token", self.dialogue.tts_nexusflow_token),
+                    (
+                        "voice_nexusflow_authorization_source",
+                        self.dialogue.voice_nexusflow_authorization_source,
+                    ),
+                )
+                if not str(value or "").strip()
+            ]
+            _require(
+                not missing_voice,
+                "NexusFlow voice_ref_backend 缺少配置: " + ", ".join(missing_voice),
+            )
         if self.dialogue.tts_engine == "kokoro":
             # 只校验"形状"（zf_001 这种），不去抄一份音色全集——上游会加音色，
             # 本地抄一份迟早过期。真正的白名单在服务端（未知音色回 400）。

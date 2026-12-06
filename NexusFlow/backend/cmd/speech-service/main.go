@@ -68,12 +68,33 @@ func main() {
 	}
 	defer voiceStore.Close()
 
-	provider := speech.NewOpenAIProvider(speech.OpenAIConfig{
+	legacyProvider := speech.NewOpenAIProvider(speech.OpenAIConfig{
 		ASRBaseURL: cfg.SpeechASRBaseURL, ASRAPIKey: cfg.SpeechASRAPIKey,
 		TTSBaseURL: cfg.SpeechTTSBaseURL, TTSAPIKey: cfg.SpeechTTSAPIKey,
 		ASRModel: cfg.SpeechASRModel, TTSModel: cfg.SpeechTTSModel,
 		Timeout: cfg.SpeechProviderTimeout,
 	})
+	engineToken := cfg.SpeechVoiceEngineToken
+	if engineToken == "" {
+		engineToken = cfg.SpeechServiceToken
+	}
+	dispatcher := speech.NewVoiceDispatcher(
+		assetStore, objects, speech.VoiceDispatcherConfig{
+			Endpoints: map[string]speech.VoiceEngineEndpoint{
+				speech.VoiceEngineVoxCPM2: {
+					URL: cfg.SpeechVoiceVoxCPMURL, Token: engineToken,
+				},
+				speech.VoiceEngineCosyVoice: {
+					URL: cfg.SpeechVoiceCosyVoiceURL, Token: engineToken,
+				},
+				speech.VoiceEngineRVC: {
+					URL: cfg.SpeechVoiceRVCURL, Token: engineToken,
+				},
+			},
+			Timeout: cfg.SpeechVoiceEngineTimeout,
+		},
+	)
+	provider := &speech.RoutedProvider{Legacy: legacyProvider, Voice: dispatcher}
 	quota, err := speech.NewRequestQuota(
 		cfg.SpeechQuotaDriver, cfg.RedisAddr, cfg.SpeechQuotaPrefix,
 		cfg.SpeechMonthlyRequests,
@@ -91,6 +112,9 @@ func main() {
 		ServiceToken: cfg.SpeechServiceToken, RequestTimeout: cfg.SpeechRequestTimeout,
 		MaxConcurrency: cfg.SpeechMaxConcurrency, MaxPending: cfg.SpeechMaxPending,
 		Quota: quota, Voices: voiceStore,
+		Trainer: speech.NewHTTPVoiceTrainer(
+			cfg.SpeechVoiceTrainingURL, engineToken, cfg.SpeechVoiceTrainingTimeout,
+		),
 	})
 	if !provider.ASRReady() {
 		logger.Warn("ASR provider is not configured; ASR will fail closed")
@@ -100,7 +124,10 @@ func main() {
 	}
 	logger.Info("speech providers checked",
 		"asr_ready", provider.ASRReady(), "tts_ready", provider.TTSReady(),
-		"asr_model", cfg.SpeechASRModel, "tts_model", cfg.SpeechTTSModel,
+		"asr_model", provider.ASRModel(), "tts_model", provider.TTSModel(),
+		"voxcpm2_worker", dispatcher.Configured(speech.VoiceEngineVoxCPM2),
+		"cosyvoice_worker", dispatcher.Configured(speech.VoiceEngineCosyVoice),
+		"rvc_worker", dispatcher.Configured(speech.VoiceEngineRVC),
 		"max_concurrency", cfg.SpeechMaxConcurrency, "max_pending", cfg.SpeechMaxPending)
 
 	srv := &http.Server{

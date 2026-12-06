@@ -222,6 +222,100 @@ func TestSharedVoiceRejectsCrossTenantAndUnauthorizedProduct(t *testing.T) {
 	}
 }
 
+func TestVoiceProfileScopeMatrix(t *testing.T) {
+	provider := &fakeProvider{audio: []byte("RIFF\x00\x00\x00\x00WAVEshared")}
+	service, _, _ := newSpeechTestService(t, provider)
+	profile, _, version, _ := createVoiceFixture(t, service)
+
+	type scopeCase struct {
+		name      string
+		accountID string
+		personaID string
+		projectID string
+		allowed   bool
+	}
+	cases := []scopeCase{
+		{name: "exact account", accountID: "account-1", allowed: false},
+		{name: "exact persona", personaID: "persona-1", allowed: false},
+		{name: "exact project", projectID: "project-1", allowed: false},
+		{name: "account and persona", accountID: "account-1", personaID: "persona-1", allowed: false},
+		{name: "different account", accountID: "account-2", personaID: "persona-1", projectID: "project-1"},
+		{name: "different persona", accountID: "account-1", personaID: "persona-2", projectID: "project-1"},
+		{name: "different project", accountID: "account-1", personaID: "persona-1", projectID: "project-2"},
+		{name: "omitted account", personaID: "persona-1", projectID: "project-1"},
+		{name: "omitted persona", accountID: "account-1", projectID: "project-1"},
+		{name: "omitted project", accountID: "account-1", personaID: "persona-1"},
+		{name: "full exact scope", accountID: "account-1", personaID: "persona-1", projectID: "project-1", allowed: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := json.Marshal(TTSRequest{
+				Text: "scope matrix", VoiceProfileID: profile.ID,
+				VoiceModelVersionID: version.ID, ProductID: "code_learning",
+				AccountID: tc.accountID, PersonaID: tc.personaID, ProjectID: tc.projectID,
+				Format: "wav",
+			})
+			rec := voiceCall(t, service, http.MethodPost, "/v1/tts", "t1", string(body))
+			if tc.allowed {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("allowed scope = %d %s", rec.Code, rec.Body.String())
+				}
+				return
+			}
+			if rec.Code != http.StatusForbidden ||
+				!bytes.Contains(rec.Body.Bytes(), []byte(CodeVoiceScopeForbidden)) {
+				t.Fatalf("denied scope = %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTenantWideGrantStillRequiresProfileScope(t *testing.T) {
+	provider := &fakeProvider{audio: []byte("RIFF\x00\x00\x00\x00WAVEshared")}
+	service, _, _ := newSpeechTestService(t, provider)
+	profile, _, version, _ := createVoiceFixture(t, service)
+
+	tenantWideGrant, _ := json.Marshal(CreateVoiceGrantRequest{
+		ProductID: "alt_cunningham",
+	})
+	rec := voiceCall(
+		t, service, http.MethodPost,
+		"/v1/voices/profiles/"+profile.ID+"/grants", "t1", string(tenantWideGrant),
+	)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("tenant-wide grant = %d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, tt := range []struct {
+		name      string
+		accountID string
+		personaID string
+		projectID string
+		code      int
+	}{
+		{name: "omitted profile scope", code: http.StatusForbidden},
+		{name: "wrong profile scope", accountID: "account-1", personaID: "persona-2", projectID: "project-1", code: http.StatusForbidden},
+		{name: "matching profile scope", accountID: "account-1", personaID: "persona-1", projectID: "project-1", code: http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body, _ := json.Marshal(TTSRequest{
+				Text: "tenant-wide grant", VoiceProfileID: profile.ID,
+				VoiceModelVersionID: version.ID, ProductID: "alt_cunningham",
+				AccountID: tt.accountID, PersonaID: tt.personaID, ProjectID: tt.projectID,
+				Format: "wav",
+			})
+			rec := voiceCall(t, service, http.MethodPost, "/v1/tts", "t1", string(body))
+			if rec.Code != tt.code {
+				t.Fatalf("tts = %d %s, want %d", rec.Code, rec.Body.String(), tt.code)
+			}
+			if tt.code == http.StatusForbidden &&
+				!bytes.Contains(rec.Body.Bytes(), []byte(CodeVoiceScopeForbidden)) {
+				t.Fatalf("scope error = %s", rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestSharedVoicePreviewUsesPreviewGrant(t *testing.T) {
 	provider := &fakeProvider{audio: []byte("RIFF\x00\x00\x00\x00WAVEshared")}
 	service, _, _ := newSpeechTestService(t, provider)

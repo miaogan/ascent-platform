@@ -35,6 +35,9 @@ calls platform APIs; platform services do not import learner application code.
 - Local lip-sync, avatar drive, singing and realtime interaction pipelines. Voice
   cloning and TTS authorization/inference call the NexusFlow shared voice boundary;
   legacy local TTS engines remain only as a time-bounded compatibility path.
+- With `dialogue.voice_ref_backend: nexusflow`, persona references and voice-model
+  operations use stable shared IDs; only the stable-ID/transcript mapping remains
+  product-local.
 - Persona-domain data, relationship state, authorization records, and AIGC labels.
 - The imported baseline still contains pre-integration model and memory adapters;
   ERIS-8 replaces portable AI and memory through NexusFlow while retaining the media
@@ -58,6 +61,8 @@ flowchart TB
   Gateway --> Speech[Speech Service]
   Speech --> VoiceDB[(Voice / Asset Metadata)]
   Speech --> Objects[(Objects / S3 / MinIO)]
+  Speech --> VoiceWorkers[VoxCPM2 / CosyVoice / RVC workers]
+  VoiceWorkers --> GPU[(GPU model runtime)]
   Ingest --> Rabbit[(RabbitMQ)]
   Rabbit --> Worker[Processing Worker]
   Worker --> Llama[LlamaIndex]

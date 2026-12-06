@@ -10,6 +10,7 @@ around the questions needed to run, review, and release Ascent:
 | Digital-human NexusFlow integration | [Alt Cunningham integration](alt-cunningham-nexusflow-integration.md) |
 | Offline ASR/TTS capability and failure contract | [Speech capabilities](../NexusFlow/docs/speech-capabilities.md) |
 | Shared voice profiles, consent, versions and migration | [Shared voice foundation](../NexusFlow/docs/shared-voice-foundation.md) |
+| Shared voice engine dispatch and real runtime evidence | [Shared voice runtime](../NexusFlow/docs/shared-voice-runtime.md) |
 | Digital-human import and exclusions | [Import provenance](../alt-cunningham/docs/import-provenance.md) |
 | Single-node and HA operation | [Deployment](deployment.md) |
 | Multi-replica verification | [HA verification](ha.md) |

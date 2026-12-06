@@ -147,6 +147,10 @@ dialogue:
   tts_nexusflow_project: ""
   tts_nexusflow_persona_models: {}
   tts_nexusflow_timeout_s: 300
+  # local = bounded compatibility; nexusflow uploads persona references and
+  # creates shared Profile/version IDs. Authorization source is mandatory.
+  voice_ref_backend: local
+  voice_nexusflow_authorization_source: ""
   tts_cosyvoice_root: ""
   vad_rms_threshold: 0.012
   vad_silence_ms: 450

@@ -41,7 +41,8 @@ import sys
 import wave
 from datetime import datetime
 from pathlib import Path
-from urllib import error as urllib_error, request as urllib_request
+from urllib import error as urllib_error
+from urllib import request as urllib_request
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -830,6 +831,13 @@ def main() -> int:
         return recue_out(out_audio, plans)
     out_audio.mkdir(parents=True, exist_ok=True)
     if args.backend == 'voxcpm':
+        print(
+            '[deprecated] local VoxCPM2 execution is a compatibility path; '
+            'use --backend nexusflow with stable profile/version IDs '
+            '(cleanup deadline: Ascent 1.0, ERIS-26).',
+            file=sys.stderr,
+            flush=True,
+        )
         ref = args.vox_ref
         if not ref:
             sys.exit('--backend voxcpm 需要 --vox-ref（建议 dataset/slices/ep3-0386.wav）')

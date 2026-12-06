@@ -544,6 +544,11 @@ func (s *Service) createVoiceTrainingJob(w http.ResponseWriter, r *http.Request)
 		writeSpeechError(w, Unavailable("voice training job could not be stored"), meta.TraceID)
 		return
 	}
+	saved, dispatchErr := s.dispatchVoiceTraining(meta, saved)
+	if dispatchErr != nil {
+		writeSpeechError(w, dispatchErr, meta.TraceID)
+		return
+	}
 	s.auditVoice(r.Context(), meta, VoiceAuditEvent{
 		ProfileID: profile.ID,
 		Action:    "voice.training.create",
@@ -556,6 +561,13 @@ func (s *Service) createVoiceTrainingJob(w http.ResponseWriter, r *http.Request)
 func (s *Service) updateVoiceTrainingJob(w http.ResponseWriter, r *http.Request) {
 	meta, ok := s.authorize(w, r)
 	if !ok {
+		return
+	}
+	if s.trainer != nil {
+		writeSpeechError(w, VoiceProfileError(
+			CodeVoiceInvalidTrainingState,
+			"training state is controlled by the configured worker",
+		), meta.TraceID)
 		return
 	}
 	job, err := s.voices.GetTrainingJob(r.Context(), meta.TenantID, r.PathValue("id"))
