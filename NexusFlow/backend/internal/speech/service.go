@@ -24,6 +24,7 @@ type ServiceConfig struct {
 	MaxConcurrency int
 	MaxPending     int
 	Quota          RequestQuota
+	Voices         VoiceStore
 }
 
 type Service struct {
@@ -33,6 +34,7 @@ type Service struct {
 	capabilities   capability.Store
 	governor       *Governor
 	quota          RequestQuota
+	voices         VoiceStore
 	token          string
 	requestTimeout time.Duration
 	logger         *slog.Logger
@@ -52,11 +54,15 @@ func NewService(
 	if cfg.Quota == nil {
 		cfg.Quota = UnlimitedQuota{}
 	}
+	if cfg.Voices == nil {
+		cfg.Voices = NewMemoryVoiceStore()
+	}
 	return &Service{
 		assets: assets, objects: objects, provider: provider,
 		capabilities:   capabilities,
 		governor:       NewGovernor(cfg.MaxConcurrency, cfg.MaxPending),
 		quota:          cfg.Quota,
+		voices:         cfg.Voices,
 		token:          strings.TrimSpace(cfg.ServiceToken),
 		requestTimeout: cfg.RequestTimeout, logger: logger,
 	}
@@ -68,6 +74,21 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET /metrics", metrics.Handler())
 	mux.HandleFunc("POST /v1/asr", s.asr)
 	mux.HandleFunc("POST /v1/tts", s.tts)
+	mux.HandleFunc("POST /v1/voices/profiles", s.createVoiceProfile)
+	mux.HandleFunc("GET /v1/voices/profiles", s.listVoiceProfiles)
+	mux.HandleFunc("GET /v1/voices/profiles/{id}", s.getVoiceProfile)
+	mux.HandleFunc("PUT /v1/voices/profiles/{id}/authorization", s.updateVoiceAuthorization)
+	mux.HandleFunc("POST /v1/voices/profiles/{id}/grants", s.createVoiceGrant)
+	mux.HandleFunc("POST /v1/voices/profiles/{id}/versions", s.createVoiceModelVersion)
+	mux.HandleFunc("GET /v1/voices/profiles/{id}/versions", s.listVoiceModelVersions)
+	mux.HandleFunc(
+		"POST /v1/voices/profiles/{id}/versions/{versionID}/publish",
+		s.publishVoiceModelVersion,
+	)
+	mux.HandleFunc("POST /v1/voices/profiles/{id}/training-jobs", s.createVoiceTrainingJob)
+	mux.HandleFunc("GET /v1/voices/training-jobs/{id}", s.getVoiceTrainingJob)
+	mux.HandleFunc("PATCH /v1/voices/training-jobs/{id}", s.updateVoiceTrainingJob)
+	mux.HandleFunc("GET /v1/voices/audit", s.listVoiceAudit)
 	return mux
 }
 
@@ -87,6 +108,7 @@ func (s *Service) health(w http.ResponseWriter, _ *http.Request) {
 		"tts_ready":       ttsReady,
 		"asr_model":       providerASRModel(s.provider),
 		"tts_model":       providerTTSModel(s.provider),
+		"voice_catalog":   "ready",
 		"max_concurrency": s.governor.maxActive,
 		"max_pending":     s.governor.maxPending,
 	})
@@ -284,6 +306,17 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 	if voice == "" {
 		voice = "alloy"
 	}
+	selection, err := s.resolveVoice(r.Context(), meta, req)
+	if err != nil {
+		s.auditVoiceDenied(r.Context(), meta, req, err)
+		s.recordResult(meta, CapabilityTTS, "", started, speechErrorStatusOrBadRequest(err),
+			speechErrorCodeOrInvalid(err), BillingUnitCharacter, 0)
+		writeSpeechError(w, err, meta.TraceID)
+		return
+	}
+	if selection.Profile.ID != "" {
+		voice = selection.Version.ID
+	}
 	if !s.reserveQuota(w, r, meta, CapabilityTTS, started) {
 		return
 	}
@@ -311,6 +344,17 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 
 	synth, err := s.provider.Synthesize(ctx, SynthesisInput{
 		Text: req.Text, Voice: voice, Format: format, Speed: req.Speed, Meta: meta,
+		VoiceProfileID:      selection.Profile.ID,
+		VoiceModelVersionID: selection.Version.ID,
+		VoiceModelVersion:   selection.Version.Version,
+		VoiceEngine:         selection.Version.Engine,
+		ReferenceAssetID:    selection.Profile.ReferenceAssetID,
+		ArtifactAssetID:     selection.Version.ArtifactAssetID,
+		ProductID:           req.ProductID,
+		Operation:           ttsOperation(req),
+		Scope: VoiceScope{
+			AccountID: req.AccountID, PersonaID: req.PersonaID, ProjectID: req.ProjectID,
+		},
 	})
 	if err != nil {
 		httpStatus, code := speechErrorStatus(err)
@@ -348,6 +392,20 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	units := int64(len([]rune(req.Text)))
+	if selection.Profile.ID != "" {
+		s.auditVoice(r.Context(), meta, VoiceAuditEvent{
+			ProfileID:      selection.Profile.ID,
+			ModelVersionID: selection.Version.ID,
+			ProductID:      req.ProductID,
+			Action:         "voice.tts." + ttsOperation(req),
+			Decision:       "allow",
+			Metadata: map[string]any{
+				"output_asset_id": output.ID,
+				"engine":          selection.Version.Engine,
+				"version":         selection.Version.Version,
+			},
+		})
+	}
 	s.record(meta, capability.Call{
 		Capability: CapabilityTTS, Route: "offline", Model: s.provider.TTSModel(),
 		Status: "success", HTTPStatus: http.StatusOK,
@@ -356,11 +414,31 @@ func (s *Service) tts(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusOK, TTSResponse{
 		AssetID: output.ID, ContentType: output.ContentType, SizeBytes: output.SizeBytes,
-		Model: s.provider.TTSModel(), Voice: voice, Provider: s.provider.Name(),
-		Device:    synth.Device,
-		LatencyMS: time.Since(started).Milliseconds(), BillableUnits: units,
+		Model: s.provider.TTSModel(), Voice: voice,
+		VoiceProfileID:      selection.Profile.ID,
+		VoiceModelVersionID: selection.Version.ID,
+		VoiceModelVersion:   selection.Version.Version,
+		Provider:            s.provider.Name(),
+		Device:              synth.Device,
+		LatencyMS:           time.Since(started).Milliseconds(), BillableUnits: units,
 		BillingUnit: BillingUnitCharacter, TraceID: meta.TraceID,
 	})
+}
+
+func speechErrorStatusOrBadRequest(err error) int {
+	status, _ := speechErrorStatus(err)
+	if status == http.StatusServiceUnavailable {
+		return http.StatusBadRequest
+	}
+	return status
+}
+
+func speechErrorCodeOrInvalid(err error) string {
+	var speechErr *Error
+	if errors.As(err, &speechErr) {
+		return speechErr.Code
+	}
+	return CodeInvalidRequest
 }
 
 func (s *Service) authorize(w http.ResponseWriter, r *http.Request) (Meta, bool) {

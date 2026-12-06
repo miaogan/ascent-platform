@@ -74,6 +74,9 @@ business E2E paths through one edge.
   Kokoro WAV through the native `tts -> asr` workflow into faster-whisper
   `large-v3-turbo` on CUDA; setup and limits are in
   [Local speech](NexusFlow/docs/local-faster-whisper-asr.md).
+- Shared voice profiles, consent and product grants, versioned model artifacts,
+  training jobs, cross-product inference and audit via
+  [Shared voice foundation](NexusFlow/docs/shared-voice-foundation.md).
 - The current test evidence is summarized in [Testing](docs/testing.md).
 
 ### Not yet production-validated

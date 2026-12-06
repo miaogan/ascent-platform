@@ -23,12 +23,18 @@ calls platform APIs; platform services do not import learner application code.
 - Qdrant retrieval, sparse/BM25 fusion, reranking, parent context expansion, and RAG.
 - Agent Hub, workflow engine, local/remote sandbox adapters, and the management
   console.
+- Shared voice foundation: tenant-scoped reference assets, voice profiles and
+  consent, product grants, model versions, training jobs, offline inference, quota
+  and append-only audit. See
+  [Shared voice foundation](../NexusFlow/docs/shared-voice-foundation.md).
 
 ### alt-cunningham
 
 - Digital-human backend, desktop client, realtime avatar drive, capture, and media
   synchronization.
-- Local ASR, TTS, lip-sync, voice, and singing pipelines.
+- Local lip-sync, avatar drive, singing and realtime interaction pipelines. Voice
+  cloning and TTS authorization/inference call the NexusFlow shared voice boundary;
+  legacy local TTS engines remain only as a time-bounded compatibility path.
 - Persona-domain data, relationship state, authorization records, and AIGC labels.
 - The imported baseline still contains pre-integration model and memory adapters;
   ERIS-8 replaces portable AI and memory through NexusFlow while retaining the media
@@ -49,6 +55,9 @@ flowchart TB
   Gateway --> Sandbox[Sandbox Execution]
   Gateway --> Ingest[Ingestion Service]
   Gateway --> Hub[Agent Hub]
+  Gateway --> Speech[Speech Service]
+  Speech --> VoiceDB[(Voice / Asset Metadata)]
+  Speech --> Objects[(Objects / S3 / MinIO)]
   Ingest --> Rabbit[(RabbitMQ)]
   Rabbit --> Worker[Processing Worker]
   Worker --> Llama[LlamaIndex]
@@ -57,10 +66,11 @@ flowchart TB
   Backend --> PG[(PostgreSQL)]
   Auth --> PG
   Gateway --> Redis[(Redis)]
-  Worker --> Objects[(Objects / S3 / MinIO)]
+  Worker --> Objects
   Human[Digital-human client] --> HumanAPI[alt-cunningham API]
   HumanAPI --> Gateway
   HumanAPI --> Media[Local media pipeline]
+  LearnerTTS[code_learning TTS batch] --> Gateway
 ```
 
 The single-node profile uses one instance of each application service. The local HA

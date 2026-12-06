@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
@@ -40,6 +41,7 @@ import sys
 import wave
 from datetime import datetime
 from pathlib import Path
+from urllib import error as urllib_error, request as urllib_request
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -193,7 +195,7 @@ def split_lines(pcm: bytes, n_lines: int, sr: int = SAMPLE_RATE,
     chosen = sorted(gaps[: n_lines - 1], key=lambda g: g[0])
     bounds = [first]
     prev = first
-    for start_i, end_i, _ in chosen:
+    for _start_i, end_i, _ in chosen:
         cut = max(prev + 1, int(end_i * 10) - 40)
         cut = min(cut, total_ms - 1)
         if cut <= prev:
@@ -220,7 +222,7 @@ def build_cues(units: list[dict], spans: list[tuple[int, int]],
     缺省时退回按字数比例（mock 后端就走这条）。
     """
     cues: list[dict] = []
-    for index, (unit, (start, duration)) in enumerate(zip(units, spans)):
+    for index, (unit, (start, duration)) in enumerate(zip(units, spans, strict=False)):
         lines = unit['lines']
         if line_spans is not None and index < len(line_spans) \
                 and len(line_spans[index]) == len(lines):
@@ -231,10 +233,10 @@ def build_cues(units: list[dict], spans: list[tuple[int, int]],
             bounds = []
             for line in lines:
                 share = len(line) / total_chars
-                length = max(1, int(round(duration * share)))
+                length = max(1, round(duration * share))
                 bounds.append((cursor, cursor + length))
                 cursor += length
-        for (seg_start, seg_end), line in zip(bounds, lines):
+        for (seg_start, seg_end), line in zip(bounds, lines, strict=False):
             cues.append(
                 {
                     'startMs': int(seg_start),
@@ -279,7 +281,7 @@ class VoxCPM2Backend:
         try:
             from voxcpm import VoxCPM
             from voxcpm.model.utils import next_and_close
-        except Exception as exc:  # pragma: no cover
+        except Exception as exc:  # noqa: BLE001  # pragma: no cover
             sys.exit(
                 f'VoxCPM 依赖未就绪（{exc}）。\n'
                 f'  请用专用环境运行：{TTS_ROOT / "venv_voxcpm" / "Scripts" / "python.exe"}'
@@ -347,6 +349,151 @@ class VoxCPM2Backend:
             audio = audio * (0.99 / peak)
         pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype('<i2').tobytes()
         return pcm, int(len(audio) / self.sample_rate * 1000)
+
+
+class NexusFlowVoiceBackend:
+    """Product adapter for the shared Ascent voice contract.
+
+    code_learning keeps its script, emotion, pause and timeline orchestration.
+    Voice resolution, consent checks, tenant isolation, model versions and
+    inference now happen in NexusFlow. The adapter consumes only stable IDs and
+    converts the returned audio asset to the 24 kHz PCM shape this pipeline
+    already understands.
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        token: str,
+        voice_profile_id: str,
+        voice_model_id: str,
+        product_id: str = "code_learning",
+        account_id: str = "",
+        persona_id: str = "",
+        project_id: str = "",
+        timeout_s: float = 300.0,
+    ) -> None:
+        self.base_url = (base_url or "").rstrip("/")
+        self.token = (token or "").strip()
+        self.voice_profile_id = (voice_profile_id or "").strip()
+        self.voice_model_id = (voice_model_id or "").strip()
+        self.product_id = (product_id or "code_learning").strip()
+        self.account_id = (account_id or "").strip()
+        self.persona_id = (persona_id or "").strip()
+        self.project_id = (project_id or "").strip()
+        self.timeout_s = float(timeout_s)
+        self.sample_rate = SAMPLE_RATE
+        if not all((self.base_url, self.token, self.voice_profile_id, self.voice_model_id)):
+            raise ValueError(
+                "NexusFlow backend requires base_url, token, voice_profile_id and voice_model_id"
+            )
+
+    def synthesize(self, unit: dict) -> tuple[bytes, int]:
+        body = {
+            "text": unit_text(unit),
+            "voice_profile_id": self.voice_profile_id,
+            "voice_model_version_id": self.voice_model_id,
+            "product_id": self.product_id,
+            "account_id": self.account_id,
+            "persona_id": self.persona_id,
+            "project_id": self.project_id,
+            "format": "wav",
+        }
+        payload = _voice_http_json(
+            self.base_url + "/v1/audio/speech",
+            self.token,
+            body,
+            self.timeout_s,
+        )
+        asset_id = str(payload.get("asset_id") or "").strip()
+        if not asset_id:
+            raise RuntimeError("NexusFlow TTS response did not include asset_id")
+        wav = _voice_http_bytes(
+            self.base_url + "/v1/assets/" + asset_id,
+            self.token,
+            self.timeout_s,
+        )
+        pcm = _wav_to_pcm16(wav, target_rate=self.sample_rate)
+        return pcm, int(len(pcm) / 2 / self.sample_rate * 1000)
+
+
+def _voice_http_json(url: str, token: str, body: dict, timeout_s: float) -> dict:
+    req = urllib_request.Request(
+        url,
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib_request.urlopen(req, timeout=timeout_s) as response:
+            data = response.read()
+    except urllib_error.HTTPError as exc:
+        detail = exc.read()[:500].decode("utf-8", "replace")
+        raise RuntimeError(f"NexusFlow TTS failed HTTP {exc.code}: {detail}") from exc
+    except (urllib_error.URLError, OSError) as exc:
+        raise RuntimeError(f"NexusFlow TTS is unavailable: {exc}") from exc
+    try:
+        parsed = json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("NexusFlow TTS returned invalid JSON") from exc
+    if not isinstance(parsed, dict):
+        raise TypeError("NexusFlow TTS returned an invalid body")
+    return parsed
+
+
+def _voice_http_bytes(url: str, token: str, timeout_s: float) -> bytes:
+    req = urllib_request.Request(
+        url,
+        headers={"Authorization": "Bearer " + token, "Accept": "audio/wav"},
+        method="GET",
+    )
+    try:
+        with urllib_request.urlopen(req, timeout=timeout_s) as response:
+            return response.read()
+    except urllib_error.HTTPError as exc:
+        detail = exc.read()[:500].decode("utf-8", "replace")
+        raise RuntimeError(f"NexusFlow asset download failed HTTP {exc.code}: {detail}") from exc
+    except (urllib_error.URLError, OSError) as exc:
+        raise RuntimeError(f"NexusFlow asset download failed: {exc}") from exc
+
+
+def _wav_to_pcm16(raw: bytes, *, target_rate: int) -> bytes:
+    import numpy as np
+
+    try:
+        with wave.open(io.BytesIO(raw), "rb") as handle:
+            channels = handle.getnchannels()
+            width = handle.getsampwidth()
+            source_rate = handle.getframerate()
+            frames = handle.readframes(handle.getnframes())
+    except (wave.Error, EOFError) as exc:
+        raise RuntimeError("NexusFlow returned an invalid WAV asset") from exc
+    if width == 1:
+        audio = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    elif width == 2:
+        audio = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
+    elif width == 3:
+        data = np.frombuffer(frames, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+        signed = data[:, 0] | (data[:, 1] << 8) | (data[:, 2] << 16)
+        signed = np.where(signed & 0x800000, signed - 0x1000000, signed)
+        audio = signed.astype(np.float32) / 8388608.0
+    elif width == 4:
+        audio = np.frombuffer(frames, dtype="<i4").astype(np.float32) / 2147483648.0
+    else:
+        raise RuntimeError(f"unsupported WAV sample width: {width}")
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1)
+    if source_rate != target_rate and audio.size:
+        count = max(1, round(audio.size * target_rate / source_rate))
+        source_axis = np.arange(audio.size, dtype=np.float64)
+        target_axis = np.linspace(0, audio.size - 1, count)
+        audio = np.interp(target_axis, source_axis, audio).astype(np.float32)
+    return (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
 
 
 # ---------------------------------------------------------------- 写盘与质检
@@ -448,7 +595,7 @@ def normalize_loudness(pcm: bytes, target_lufs: float = -22.0,
         if loudness == float('-inf') or np.isnan(loudness):
             raise ValueError('silence')
         audio = pyln.normalize.loudness(audio, loudness, target_lufs)
-    except Exception:
+    except Exception:  # noqa: BLE001
         peak = float(np.max(np.abs(audio))) or 1.0
         audio = audio / peak * 0.89
 
@@ -461,7 +608,7 @@ def normalize_loudness(pcm: bytes, target_lufs: float = -22.0,
     if meter is not None:
         try:
             final = float(meter.integrated_loudness(audio))
-        except Exception:
+        except Exception:  # noqa: BLE001
             final = float('nan')
     audio = np.clip(audio, -1.0, 1.0)
     return (audio * 32767).astype('<i2').tobytes(), final
@@ -589,7 +736,7 @@ def recue_out(out_audio: Path, plans: list[dict]) -> int:
 
             spans: list[tuple[int, int]] = []
             line_spans: list[list[tuple[int, int]]] = []
-            for (start, duration), unit in zip(unit_spans, units):
+            for (start, duration), unit in zip(unit_spans, units, strict=False):
                 spans.append((int(start), int(duration)))
                 a = int(start * sr / 1000)
                 b = a + int(duration * sr / 1000)
@@ -606,8 +753,8 @@ def recue_out(out_audio: Path, plans: list[dict]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description='口播稿合成（mock / VoxCPM2）')
-    parser.add_argument('--backend', choices=['mock', 'voxcpm'], default='mock')
+    parser = argparse.ArgumentParser(description='口播稿合成（mock / VoxCPM2 / NexusFlow）')
+    parser.add_argument('--backend', choices=['mock', 'voxcpm', 'nexusflow'], default='mock')
     parser.add_argument('--chapter', action='append', default=None, help='只跑指定章（可重复）')
     parser.add_argument('--limit-sections', type=int, default=0, help='每章最多跑几节（0 = 全部）')
     parser.add_argument('--out-audio', default=str(AUDIO_DIR), help='音频输出目录（A/B 对比时分开）')
@@ -645,6 +792,18 @@ def main() -> int:
                         help='可选：LoRA checkpoint 目录（含 lora_config.json + lora_weights.safetensors）')
     parser.add_argument('--anchor-prev', action='store_true',
                         help='VoxCPM2：把上一句并进缓存当 continuation 锚（长文音色更稳）')
+    parser.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''),
+                        help='共享语音网关地址，如 http://127.0.0.1:8080')
+    parser.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''),
+                        help='NexusFlow 用户访问令牌（不要写入仓库）')
+    parser.add_argument('--nexusflow-voice-profile', default='',
+                        help='共享声线 Profile ID')
+    parser.add_argument('--nexusflow-voice-model', default='',
+                        help='已发布的共享模型版本 ID')
+    parser.add_argument('--nexusflow-product', default='code_learning')
+    parser.add_argument('--nexusflow-account', default='')
+    parser.add_argument('--nexusflow-persona', default='')
+    parser.add_argument('--nexusflow-project', default='')
     parser.add_argument('--recue-only', action='store_true',
                         help='只按音频重算句级 cue，不重新合成（时间轴里需有 unitSpans）')
     args = parser.parse_args()
@@ -680,6 +839,20 @@ def main() -> int:
             seed=args.tts_seed or None, anchor_prev=args.anchor_prev,
             lora_ckpt=args.vox_lora,
         )
+    elif args.backend == 'nexusflow':
+        try:
+            backend = NexusFlowVoiceBackend(
+                base_url=args.nexusflow_url,
+                token=args.nexusflow_token,
+                voice_profile_id=args.nexusflow_voice_profile,
+                voice_model_id=args.nexusflow_voice_model,
+                product_id=args.nexusflow_product,
+                account_id=args.nexusflow_account,
+                persona_id=args.nexusflow_persona,
+                project_id=args.nexusflow_project,
+            )
+        except ValueError as exc:
+            sys.exit(str(exc))
     else:
         backend = None
     sample_rate = int(getattr(backend, 'sample_rate', SAMPLE_RATE))
@@ -793,7 +966,7 @@ def main() -> int:
                     'estimateMs': section['estimateMs'],
                     'peak': peak_of(pcm),
                     'silenceRatio': round(silence_ratio(pcm), 3),
-                    'loudnessLufs': round(loudness, 1) if loudness == loudness else None,
+                    'loudnessLufs': round(loudness, 1) if not math.isnan(loudness) else None,
                     'trimmedMs': trimmed_ms,
                     'overlaps': overlap_count,
                     'punchHolds': punch_holds,
@@ -805,11 +978,22 @@ def main() -> int:
                 + (f' · 包袱留白 {punch_holds} 处' if punch_holds else '')
                 + (f' · 抢话 {overlap_count} 处' if overlap_count else '')
             )
+        manifest_voice = dict(plan['voice'])
+        if isinstance(backend, NexusFlowVoiceBackend):
+            manifest_voice.update({
+                'provider': 'nexusflow',
+                'voice_profile_id': backend.voice_profile_id,
+                'voice_model_version_id': backend.voice_model_id,
+                'product_id': backend.product_id,
+                'account_id': backend.account_id,
+                'persona_id': backend.persona_id,
+                'project_id': backend.project_id,
+            })
         (chapter_dir / 'manifest.json').write_text(
             json.dumps({'chapterId': plan['chapterId'],
                         'title': str(plan.get('title') or plan['chapterId']),
                         'form': form,
-                        'sampleRate': sample_rate, 'voice': plan['voice'],
+                        'sampleRate': sample_rate, 'voice': manifest_voice,
                         # AI 生成标识（RELEASE-DATA-SOP 合规红线 #4，隐式标识）：
                         # 播放器缺省也按 true 兜底，但工具链显式写出才算完整。
                         'aiGenerated': True, 'tracks': tracks},

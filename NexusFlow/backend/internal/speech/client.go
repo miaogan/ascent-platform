@@ -47,20 +47,32 @@ func (c *Client) Synthesize(
 func (c *Client) call(
 	ctx context.Context, meta Meta, path string, input, output any,
 ) error {
+	return c.callMethod(ctx, http.MethodPost, meta, path, input, output)
+}
+
+func (c *Client) callMethod(
+	ctx context.Context, method string, meta Meta, path string, input, output any,
+) error {
 	if c.baseURL == "" || c.token == "" {
 		return Unavailable("speech service target or token is not configured")
 	}
-	body, err := json.Marshal(input)
-	if err != nil {
-		return fmt.Errorf("speech client: encode request: %w", err)
+	var body []byte
+	var err error
+	if input != nil {
+		body, err = json.Marshal(input)
+		if err != nil {
+			return fmt.Errorf("speech client: encode request: %w", err)
+		}
 	}
 	req, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body),
+		ctx, method, c.baseURL+path, bytes.NewReader(body),
 	)
 	if err != nil {
 		return fmt.Errorf("speech client: build request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if input != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("x-tenant-id", meta.TenantID)
 	req.Header.Set("x-user-id", meta.UserID)
@@ -92,3 +104,137 @@ func (c *Client) call(
 }
 
 func (c *Client) Ready() bool { return c.baseURL != "" && c.token != "" }
+
+func (c *Client) CreateVoiceProfile(
+	ctx context.Context, meta Meta, req CreateVoiceProfileRequest,
+) (VoiceProfile, error) {
+	var out struct {
+		Profile VoiceProfile `json:"profile"`
+	}
+	err := c.call(ctx, meta, "/v1/voices/profiles", req, &out)
+	return out.Profile, err
+}
+
+func (c *Client) ListVoiceProfiles(ctx context.Context, meta Meta) ([]VoiceProfile, error) {
+	var out struct {
+		Profiles []VoiceProfile `json:"profiles"`
+	}
+	err := c.callMethod(ctx, http.MethodGet, meta, "/v1/voices/profiles", nil, &out)
+	return out.Profiles, err
+}
+
+func (c *Client) GetVoiceProfile(
+	ctx context.Context, meta Meta, id string,
+) (VoiceProfile, []ProductGrant, []VoiceModelVersion, error) {
+	var out struct {
+		Profile  VoiceProfile        `json:"profile"`
+		Grants   []ProductGrant      `json:"grants"`
+		Versions []VoiceModelVersion `json:"versions"`
+	}
+	err := c.callMethod(ctx, http.MethodGet, meta, "/v1/voices/profiles/"+id, nil, &out)
+	return out.Profile, out.Grants, out.Versions, err
+}
+
+func (c *Client) CreateVoiceGrant(
+	ctx context.Context, meta Meta, profileID string, req CreateVoiceGrantRequest,
+) (ProductGrant, error) {
+	var out struct {
+		Grant ProductGrant `json:"grant"`
+	}
+	err := c.call(ctx, meta, "/v1/voices/profiles/"+profileID+"/grants", req, &out)
+	return out.Grant, err
+}
+
+func (c *Client) UpdateVoiceAuthorization(
+	ctx context.Context, meta Meta, profileID string, authorization VoiceAuthorization,
+) (VoiceProfile, error) {
+	var out struct {
+		Profile VoiceProfile `json:"profile"`
+	}
+	err := c.callMethod(
+		ctx, http.MethodPut, meta,
+		"/v1/voices/profiles/"+profileID+"/authorization", authorization, &out,
+	)
+	return out.Profile, err
+}
+
+func (c *Client) CreateVoiceModelVersion(
+	ctx context.Context, meta Meta, profileID string, req CreateVoiceModelRequest,
+) (VoiceModelVersion, error) {
+	var out struct {
+		Version VoiceModelVersion `json:"version"`
+	}
+	err := c.call(ctx, meta, "/v1/voices/profiles/"+profileID+"/versions", req, &out)
+	return out.Version, err
+}
+
+func (c *Client) ListVoiceModelVersions(
+	ctx context.Context, meta Meta, profileID string,
+) ([]VoiceModelVersion, error) {
+	var out struct {
+		Versions []VoiceModelVersion `json:"versions"`
+	}
+	err := c.callMethod(
+		ctx, http.MethodGet, meta, "/v1/voices/profiles/"+profileID+"/versions", nil, &out,
+	)
+	return out.Versions, err
+}
+
+func (c *Client) PublishVoiceModelVersion(
+	ctx context.Context, meta Meta, profileID, versionID string,
+) (VoiceModelVersion, error) {
+	var out struct {
+		Version VoiceModelVersion `json:"version"`
+	}
+	path := "/v1/voices/profiles/" + profileID + "/versions/" + versionID + "/publish"
+	err := c.call(ctx, meta, path, struct{}{}, &out)
+	return out.Version, err
+}
+
+func (c *Client) CreateVoiceTrainingJob(
+	ctx context.Context, meta Meta, profileID string, req CreateVoiceTrainingJobRequest,
+) (TrainingJob, error) {
+	var out struct {
+		Job TrainingJob `json:"training_job"`
+	}
+	err := c.call(ctx, meta, "/v1/voices/profiles/"+profileID+"/training-jobs", req, &out)
+	return out.Job, err
+}
+
+func (c *Client) UpdateVoiceTrainingJob(
+	ctx context.Context, meta Meta, jobID string, req UpdateVoiceTrainingJobRequest,
+) (TrainingJob, error) {
+	var out struct {
+		Job TrainingJob `json:"training_job"`
+	}
+	err := c.callMethod(
+		ctx, http.MethodPatch, meta, "/v1/voices/training-jobs/"+jobID, req, &out,
+	)
+	return out.Job, err
+}
+
+func (c *Client) GetVoiceTrainingJob(
+	ctx context.Context, meta Meta, jobID string,
+) (TrainingJob, error) {
+	var out struct {
+		Job TrainingJob `json:"training_job"`
+	}
+	err := c.callMethod(
+		ctx, http.MethodGet, meta, "/v1/voices/training-jobs/"+jobID, nil, &out,
+	)
+	return out.Job, err
+}
+
+func (c *Client) ListVoiceAudit(
+	ctx context.Context, meta Meta, profileID string, limit int,
+) ([]VoiceAuditEvent, error) {
+	path := "/v1/voices/audit?limit=" + fmt.Sprint(limit)
+	if profileID != "" {
+		path += "&profile_id=" + profileID
+	}
+	var out struct {
+		Events []VoiceAuditEvent `json:"events"`
+	}
+	err := c.callMethod(ctx, http.MethodGet, meta, path, nil, &out)
+	return out.Events, err
+}

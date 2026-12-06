@@ -80,6 +80,7 @@ const Wildcard = "*"
 // from these; the catalogue itself is not user-editable.
 var Permissions = []Permission{
 	{"speech:use", "Offline speech transcription and synthesis"},
+	{"voice:manage", "Manage voice profiles, model versions, grants and audits"},
 	{"user:read", "查看用户"},
 	{"user:write", "创建与修改用户"},
 	{"user:delete", "删除用户"},
@@ -118,7 +119,7 @@ func BuiltinRoles() []Role {
 			Name: RoleEditor,
 			Permissions: []string{
 				"file:read", "file:write", "file:delete", "kb:read", "kb:write",
-				"task:read", "task:write", "speech:use",
+				"task:read", "task:write", "speech:use", "voice:manage",
 				"search:use", "sandbox:execute", "workflow:run",
 				"trace:read", "guardrail:read", "user:read", "role:read", "usage:read",
 			},

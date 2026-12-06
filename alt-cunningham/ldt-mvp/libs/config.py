@@ -152,7 +152,7 @@ class DialogueConfig:
         "每次回答控制在 2 句话以内，不用列表和标题。"
     )
     history_turns: int = 6
-    # cosyvoice | kokoro | edge | gptsovits | none
+    # cosyvoice | kokoro | edge | gptsovits | nexusflow | none
     # cosyvoice 装不上时会自动退到 edge（见 services/audio/tts.build_tts）；
     # kokoro 服务没起时同样退到 edge，不会哑掉。
     tts_engine: str = "cosyvoice"
@@ -166,6 +166,18 @@ class DialogueConfig:
     # 拿它喂 Kokoro 会被服务端拒（见 KokoroTTS.set_voice）。
     tts_kokoro_voice: str = "zf_001"
     tts_kokoro_speed: float = 1.0
+    # 共享语音底座（Ascent/NexusFlow）。产品只保存稳定 ID，不依赖本机路径；
+    # 授权、租户隔离、模型版本、试听/推理与生成音频资产均由共享层管理。
+    tts_nexusflow_url: str = ""
+    tts_nexusflow_token: str = ""
+    tts_nexusflow_voice_profile: str = ""
+    tts_nexusflow_voice_model: str = ""
+    tts_nexusflow_product: str = "alt_cunningham"
+    tts_nexusflow_account: str = ""
+    tts_nexusflow_persona: str = ""
+    tts_nexusflow_project: str = ""
+    tts_nexusflow_persona_models: dict = field(default_factory=dict)
+    tts_nexusflow_timeout_s: float = 300.0
     # 按人格覆盖 Edge 源音色。硬规则：源音色必须与人格性别一致，
     # 不允许女声源转男声（或反向）——RVC 只换音色，不换性别。
     # 新增角色时在这里登记；未登记的会回落到 tts_voice。
@@ -409,7 +421,7 @@ class AppConfig:
                 "avatar.engine=musetalk 尚未实现（services/avatar/musetalk.py 里 "
                 "IMPLEMENTED=False）——配了它画面会是静止底图，日志里看不出问题。"
                 "请改用 wav2lip；真要实现请按顺序补齐上述三处，再把 IMPLEMENTED 改回 True。")
-        _require(self.dialogue.tts_engine in ("cosyvoice", "kokoro", "edge", "gptsovits", "none"), "dialogue.tts_engine 只能是 cosyvoice / kokoro / edge / gptsovits / none")
+        _require(self.dialogue.tts_engine in ("cosyvoice", "kokoro", "edge", "gptsovits", "nexusflow", "none"), "dialogue.tts_engine 只能是 cosyvoice / kokoro / edge / gptsovits / nexusflow / none")
         if self.dialogue.tts_engine == "kokoro":
             # 只校验"形状"（zf_001 这种），不去抄一份音色全集——上游会加音色，
             # 本地抄一份迟早过期。真正的白名单在服务端（未知音色回 400）。

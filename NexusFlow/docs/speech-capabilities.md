@@ -3,6 +3,10 @@
 NexusFlow 现在提供稳定的离线 ASR/TTS 能力。应用侧通过 `asset_id` 和受认证接口调用，
 工作流通过原生 `asr` / `tts` 节点调用；两者都不直接连接模型、GPU 或本地 ASR/TTS 适配器。
 
+声线克隆、参考音授权、模型版本、训练任务和跨产品 grant 的共享契约见
+[共享语音底座](./shared-voice-foundation.md)。通用 `voice` 字段继续兼容旧调用；
+共享路径只接受稳定的 `voice_profile_id` + `voice_model_version_id` + `product_id`。
+
 ## 能力边界
 
 - 支持离线/批量音频转写与文本合成。

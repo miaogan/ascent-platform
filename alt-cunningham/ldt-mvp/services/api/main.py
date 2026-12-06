@@ -735,6 +735,16 @@ def _tts_status(cfg) -> dict:
         from services.audio.tts import edge_tts_readiness
         ok, why = edge_tts_readiness()
         return {"engine": "edge", "will_speak": ok, "loaded": False, "reason": why}
+    if d.tts_engine == "nexusflow":
+        from services.audio.tts import nexusflow_readiness
+
+        ok, why = nexusflow_readiness(
+            getattr(d, "tts_nexusflow_url", ""),
+            getattr(d, "tts_nexusflow_token", ""),
+            getattr(d, "tts_nexusflow_voice_profile", ""),
+            getattr(d, "tts_nexusflow_voice_model", ""),
+        )
+        return {"engine": "nexusflow", "will_speak": ok, "loaded": False, "reason": why}
     if d.tts_engine == "gptsovits":
         import os
         ok = os.path.isfile(d.tts_prompt_wav or "")
@@ -938,6 +948,11 @@ def _sync_tts_prompt(tts, persona_id: str | None = None) -> None:
     现场选人：persona_id 显式给了就切它的音色；None 回退当前激活人格（缺省兜底）。
     只在引擎支持 set_prompt（CosyVoiceTTS）且参考音变了时才切——避免每句重设。
     """
+    # 共享语音适配器按人格选择稳定模型版本；这发生在 legacy set_voice 之前。
+    set_persona = getattr(tts, "set_persona", None)
+    if callable(set_persona):
+        set_persona(persona_id or _active_persona_id())
+
     # Edge 这类单音色引擎没有 set_prompt，但必须按人格换「源音色」：
     # 源音色性别与人格不一致 = 跨性别变声（禁止），所以未登记也回落到默认音色。
     set_voice = getattr(tts, "set_voice", None)

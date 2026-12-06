@@ -57,6 +57,16 @@ func main() {
 		capabilityStore = capability.NewMemoryStore(cfg.CapabilityRetentionDays)
 	}
 	defer capabilityStore.Close()
+	voiceStore, err := speech.NewVoiceStore(cfg.AssetDriver, cfg.AssetDatabaseURL)
+	if err != nil {
+		if cfg.IsProd() {
+			logger.Error("init voice store", "error", err)
+			os.Exit(1)
+		}
+		logger.Warn("voice store unavailable, falling back to memory", "error", err)
+		voiceStore = speech.NewMemoryVoiceStore()
+	}
+	defer voiceStore.Close()
 
 	provider := speech.NewOpenAIProvider(speech.OpenAIConfig{
 		ASRBaseURL: cfg.SpeechASRBaseURL, ASRAPIKey: cfg.SpeechASRAPIKey,
@@ -80,7 +90,7 @@ func main() {
 	service := speech.NewService(assetStore, objects, provider, capabilityStore, logger, speech.ServiceConfig{
 		ServiceToken: cfg.SpeechServiceToken, RequestTimeout: cfg.SpeechRequestTimeout,
 		MaxConcurrency: cfg.SpeechMaxConcurrency, MaxPending: cfg.SpeechMaxPending,
-		Quota: quota,
+		Quota: quota, Voices: voiceStore,
 	})
 	if !provider.ASRReady() {
 		logger.Warn("ASR provider is not configured; ASR will fail closed")

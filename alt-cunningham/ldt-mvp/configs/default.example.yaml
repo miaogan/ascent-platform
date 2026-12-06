@@ -112,7 +112,7 @@ dialogue:
   memory_token_budget: 400     # 记忆摘要段注入 prompt 的 token 硬上限
   system_prompt: "你是主播的数字分身，用第一人称、口语化、简短地回答。每次回答控制在 2 句话以内，不用列表和标题。"
   history_turns: 6
-  tts_engine: cosyvoice        # cosyvoice | kokoro | edge | gptsovits | none
+  tts_engine: cosyvoice        # cosyvoice | kokoro | edge | gptsovits | nexusflow | none
   # 三条路，按"要不要自己的音色"分叉：
   #   cosyvoice —— 零样本克隆，需要本人参考音 + 逐字稿（音色最像你）
   #   kokoro    —— **零素材**：模型自带预置音色，不要任何本人录音（音色不是你）
@@ -136,6 +136,17 @@ dialogue:
   # 按人格区分音色请配 tts_persona_voice，值同样填 Kokoro 音色 id。
   tts_kokoro_voice: zf_001
   tts_kokoro_speed: 1.0
+  # 共享语音底座：产品只引用稳定 ID，不保存参考音/模型本机路径。
+  tts_nexusflow_url: ""
+  tts_nexusflow_token: ""
+  tts_nexusflow_voice_profile: ""
+  tts_nexusflow_voice_model: ""
+  tts_nexusflow_product: alt_cunningham
+  tts_nexusflow_account: ""
+  tts_nexusflow_persona: ""
+  tts_nexusflow_project: ""
+  tts_nexusflow_persona_models: {}
+  tts_nexusflow_timeout_s: 300
   tts_cosyvoice_root: ""
   vad_rms_threshold: 0.012
   vad_silence_ms: 450
