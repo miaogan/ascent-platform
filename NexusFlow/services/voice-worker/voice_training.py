@@ -15,6 +15,7 @@ import queue
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import threading
 import time
@@ -37,6 +38,20 @@ STEP_RE = re.compile(
     r"(?:^|\s)(?:global_)?step\s*(?::|=|\s)\s*(?P<step>\d+)", re.IGNORECASE
 )
 _GPU_EXECUTION_LOCK = threading.Lock()
+_BASE_MODEL_CACHE_LOCK = threading.Lock()
+_BASE_MODEL_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+SAFETENSORS_MAX_HEADER_BYTES = 16 * 1024 * 1024
+SAFETENSORS_DTYPE_BYTES = {
+    "F64": 8,
+    "F32": 4,
+    "F16": 2,
+    "BF16": 2,
+}
+NUMPY_FLOAT_DTYPES = {
+    "F64": "<f8",
+    "F32": "<f4",
+    "F16": "<f2",
+}
 
 
 class TrainingExecutionError(Exception):
@@ -139,6 +154,176 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _safetensors_entries(path: Path) -> tuple[dict[str, dict[str, Any]], int]:
+    file_size = path.stat().st_size
+    with path.open("rb") as stream:
+        prefix = stream.read(8)
+        if len(prefix) != 8:
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                "LoRA checkpoint is not a valid safetensors file",
+            )
+        header_size = struct.unpack("<Q", prefix)[0]
+        if header_size <= 0 or header_size > SAFETENSORS_MAX_HEADER_BYTES:
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                "LoRA checkpoint has an invalid safetensors header size",
+            )
+        raw_header = stream.read(header_size)
+    if len(raw_header) != header_size:
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint has a truncated safetensors header",
+        )
+    try:
+        header = json.loads(raw_header.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint has malformed safetensors metadata",
+        ) from exc
+    if not isinstance(header, dict):
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint safetensors header must be an object",
+        )
+    payload_start = 8 + header_size
+    payload_size = file_size - payload_start
+    entries: dict[str, dict[str, Any]] = {}
+    for name, info in header.items():
+        if name == "__metadata__":
+            continue
+        if not isinstance(info, dict):
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                f"LoRA tensor {name} has invalid metadata",
+            )
+        dtype = str(info.get("dtype") or "")
+        dtype_size = SAFETENSORS_DTYPE_BYTES.get(dtype)
+        if dtype_size is None:
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                f"LoRA tensor {name} uses unsupported dtype {dtype or '(empty)'}",
+            )
+        shape = info.get("shape")
+        offsets = info.get("data_offsets")
+        if (
+            not isinstance(shape, list)
+            or any(not isinstance(value, int) or value < 0 for value in shape)
+            or not isinstance(offsets, list)
+            or len(offsets) != 2
+            or any(not isinstance(value, int) for value in offsets)
+        ):
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                f"LoRA tensor {name} has invalid shape or offsets",
+            )
+        start, end = offsets
+        expected = dtype_size
+        for dimension in shape:
+            expected *= dimension
+        if start < 0 or end < start or end > payload_size or end - start != expected:
+            raise TrainingExecutionError(
+                "VOICE_TRAINING_INVALID_CHECKPOINT",
+                f"LoRA tensor {name} has inconsistent storage bounds",
+            )
+        entries[name] = {
+            "dtype": dtype,
+            "shape": shape,
+            "offset": payload_start + start,
+            "size": end - start,
+        }
+    return entries, payload_start
+
+
+def _decode_lora_tensor(raw: bytes, dtype: str) -> Any:
+    import numpy as np
+
+    if dtype == "BF16":
+        bits = np.frombuffer(raw, dtype="<u2").astype(np.uint32)
+        values = (bits << 16).view(np.float32)
+    else:
+        values = np.frombuffer(raw, dtype=NUMPY_FLOAT_DTYPES[dtype])
+    values = np.asarray(values, dtype=np.float32)
+    if not bool(np.all(np.isfinite(values))):
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint contains non-finite weights",
+        )
+    return values
+
+
+def _validate_lora_weights(weights: Path) -> dict[str, Any]:
+    """Reject a structurally valid LoRA checkpoint that did not train.
+
+    VoxCPM2 initializes every lora_B matrix to exact zero. Its forward path is
+    ``base + scale * B(A(x))``; if B remains zero, the adapter is functionally
+    identical to the base model even though the checkpoint and optimizer files
+    are well formed. This gate runs before inference and artifact collection, so
+    a no-op adapter can never become publishable model evidence.
+    """
+    import numpy as np
+
+    entries, _ = _safetensors_entries(weights)
+    a_entries = sorted(
+        (name, info) for name, info in entries.items() if name.endswith(".lora_A")
+    )
+    b_entries = sorted(
+        (name, info) for name, info in entries.items() if name.endswith(".lora_B")
+    )
+    if not a_entries or not b_entries or len(a_entries) != len(b_entries):
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint must contain paired lora_A and lora_B tensors",
+        )
+
+    a_nonzero = 0
+    b_nonzero = 0
+    b_abs_max = 0.0
+    b_square_sum = 0.0
+    fingerprint = hashlib.sha256()
+    with weights.open("rb") as stream:
+        for name, info in a_entries:
+            stream.seek(info["offset"])
+            values = _decode_lora_tensor(stream.read(info["size"]), info["dtype"])
+            a_nonzero += int(np.count_nonzero(values))
+        for name, info in b_entries:
+            stream.seek(info["offset"])
+            raw = stream.read(info["size"])
+            values = _decode_lora_tensor(raw, info["dtype"])
+            b_nonzero += int(np.count_nonzero(values))
+            if values.size:
+                b_abs_max = max(b_abs_max, float(np.max(np.abs(values))))
+                b_square_sum += float(np.sum(np.square(values), dtype=np.float64))
+            fingerprint.update(name.encode("utf-8"))
+            fingerprint.update(b"\0")
+            fingerprint.update(raw)
+    if a_nonzero == 0:
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_INVALID_CHECKPOINT",
+            "LoRA checkpoint has no non-zero lora_A weights",
+        )
+    if b_nonzero == 0 or b_abs_max == 0.0 or b_square_sum == 0.0:
+        raise TrainingExecutionError(
+            "VOICE_TRAINING_LORA_NOT_UPDATED",
+            "all lora_B tensors are zero; the adapter is still at its initial "
+            "state and produced no functional LoRA update",
+        )
+    return {
+        "valid": True,
+        "tensor_count": len(entries),
+        "lora_a_tensors": len(a_entries),
+        "lora_b_tensors": len(b_entries),
+        "lora_a_nonzero_elements": a_nonzero,
+        "lora_b_nonzero_elements": b_nonzero,
+        "lora_b_abs_max": b_abs_max,
+        "lora_b_l2_norm": b_square_sum**0.5,
+        "lora_b_sha256": fingerprint.hexdigest(),
+        "initial_lora_b_abs_max": 0.0,
+        "changed_from_initialization": True,
+    }
+
+
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -146,6 +331,58 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     os.replace(temporary, path)
+
+
+def _base_model_metadata(model_dir: Path) -> dict[str, Any]:
+    """Fingerprint the immutable base files once, ahead of artifact collection.
+
+    Reading the 4.5 GiB base checkpoint inside the final archive step can make
+    the worker's status endpoint slow enough for callers to open a capability
+    circuit. Training starts a daemon prewarm so this work overlaps the real
+    dataset/training/inference phases and later jobs reuse the fingerprint.
+    """
+    weights = [
+        item
+        for item in (model_dir / "model.safetensors", model_dir / "audiovae.pth")
+        if item.is_file()
+    ]
+    files = ([model_dir / "config.json"] if (model_dir / "config.json").is_file() else []) + weights
+    signature = tuple(
+        (str(item.resolve()), item.stat().st_size, item.stat().st_mtime_ns)
+        for item in files
+    )
+    cache_key = (str(model_dir.resolve()), signature)
+    with _BASE_MODEL_CACHE_LOCK:
+        cached = _BASE_MODEL_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        payload = {
+            "name": model_dir.name,
+            "config_sha256": (
+                _sha256_file(model_dir / "config.json")
+                if (model_dir / "config.json").is_file()
+                else ""
+            ),
+            "weights": [
+                {
+                    "name": item.name,
+                    "size_bytes": item.stat().st_size,
+                    "sha256": _sha256_file(item),
+                }
+                for item in weights
+            ],
+        }
+        _BASE_MODEL_CACHE[cache_key] = payload
+        return payload
+
+
+def _prewarm_base_model_metadata(model_dir: Path) -> None:
+    try:
+        _base_model_metadata(model_dir)
+    except Exception:  # noqa: BLE001, S110
+        # The archive path retries under the same lock and reports a useful
+        # training error if the base model remains unreadable.
+        pass
 
 
 def _int_param(
@@ -423,6 +660,12 @@ class TrainingExecutor:
                     "VOICE_TRAINING_CANCELLED", "training was cancelled"
                 )
             runtime = self._runtime_environment()
+            threading.Thread(
+                target=_prewarm_base_model_metadata,
+                args=(Path(self.cfg.voxcpm_model_dir),),
+                name=f"voice-base-model-hash-{request.job_id}",
+                daemon=True,
+            ).start()
             reference = input_dir / ("reference" + request.reference_suffix)
             reference.write_bytes(request.reference_data)
             lines: list[str] = []
@@ -543,11 +786,15 @@ class TrainingExecutor:
                 target_steps=steps,
             )
 
-            checkpoint = self._checkpoint(output_dir)
+            checkpoint, checkpoint_metrics = self._checkpoint(output_dir)
             self.update(
                 status="running",
                 progress=86,
-                metrics={"dataset": stats, **train_metrics},
+                metrics={
+                    "dataset": stats,
+                    **train_metrics,
+                    "checkpoint": checkpoint_metrics,
+                },
                 output_dir=str(output_dir),
             )
             eval_dir = output_dir / "eval"
@@ -597,6 +844,7 @@ class TrainingExecutor:
                 dataset_dir=dataset_dir,
                 output_dir=output_dir,
                 checkpoint=checkpoint,
+                checkpoint_metrics=checkpoint_metrics,
                 log_path=log_path,
                 train_metrics=train_metrics,
                 eval_metrics=eval_metrics,
@@ -608,6 +856,7 @@ class TrainingExecutor:
                 **train_metrics,
                 "eval": eval_metrics,
                 "inference": inference,
+                "checkpoint": checkpoint_metrics,
                 "runtime": runtime,
                 **artifact_metrics,
             }
@@ -787,7 +1036,7 @@ class TrainingExecutor:
                 del rows[:-200]
             metrics["latest"] = found
 
-    def _checkpoint(self, output_dir: Path) -> Path:
+    def _checkpoint(self, output_dir: Path) -> tuple[Path, dict[str, Any]]:
         candidates = (
             output_dir / "checkpoints" / "latest",
             output_dir / "checkpoints",
@@ -796,13 +1045,13 @@ class TrainingExecutor:
             config = candidate / "lora_config.json"
             weights = candidate / "lora_weights.safetensors"
             if config.is_file() and weights.is_file() and weights.stat().st_size > 1024:
-                return candidate
+                return candidate, _validate_lora_weights(weights)
         step_dirs = sorted((output_dir / "checkpoints").glob("step_*"))
         for candidate in reversed(step_dirs):
             config = candidate / "lora_config.json"
             weights = candidate / "lora_weights.safetensors"
             if config.is_file() and weights.is_file() and weights.stat().st_size > 1024:
-                return candidate
+                return candidate, _validate_lora_weights(weights)
         raise TrainingExecutionError(
             "VOICE_TRAINING_EMPTY_ARTIFACT",
             "training exited successfully but no complete LoRA checkpoint was saved",
@@ -882,6 +1131,7 @@ class TrainingExecutor:
         dataset_dir: Path,
         output_dir: Path,
         checkpoint: Path,
+        checkpoint_metrics: dict[str, Any],
         log_path: Path,
         train_metrics: dict[str, Any],
         eval_metrics: dict[str, Any],
@@ -889,26 +1139,7 @@ class TrainingExecutor:
         runtime: dict[str, Any],
     ) -> tuple[Path, dict[str, Any]]:
         model_dir = Path(self.cfg.voxcpm_model_dir)
-        base_model = {
-            "name": model_dir.name,
-            "config_sha256": (
-                _sha256_file(model_dir / "config.json")
-                if (model_dir / "config.json").is_file()
-                else ""
-            ),
-            "weights": [
-                {
-                    "name": item.name,
-                    "size_bytes": item.stat().st_size,
-                    "sha256": _sha256_file(item),
-                }
-                for item in (
-                    model_dir / "model.safetensors",
-                    model_dir / "audiovae.pth",
-                )
-                if item.is_file()
-            ],
-        }
+        base_model = _base_model_metadata(model_dir)
         metrics_path = root / "metrics.json"
         _atomic_json(
             metrics_path,
@@ -924,6 +1155,7 @@ class TrainingExecutor:
                     (dataset_dir / "stats.json").read_text(encoding="utf-8")
                 ),
                 "training": train_metrics,
+                "checkpoint": checkpoint_metrics,
                 "evaluation": eval_metrics,
                 "inference": inference,
                 "runtime": runtime,

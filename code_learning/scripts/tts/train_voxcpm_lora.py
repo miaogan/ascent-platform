@@ -32,6 +32,20 @@ REPO = TTS_ROOT / "VoxCPM-main"
 DEFAULT_MODEL = TTS_ROOT / "VoxCPM" / "pretrained_models"
 
 
+def short_run_warmup_steps(steps: int) -> int:
+    """Keep at least the last optimizer step at a non-zero learning rate.
+
+    The official trainer's LambdaLR starts at step zero. A five-step warmup on a
+    one-step smoke therefore leaves the only optimizer update at lr=0, advances
+    AdamW state, and saves lora_B at its all-zero initialization. Capping warmup
+    at ``steps - 1`` preserves normal warmup for longer runs while ensuring every
+    requested short run performs a real weight update.
+    """
+    if steps <= 1:
+        return 0
+    return min(max(5, steps // 20), steps - 1)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description='VoxCPM2 LoRA 微调')
     ap.add_argument('--dataset', required=True, help='build_voxcpm_dataset.py 的输出目录')
@@ -87,7 +101,8 @@ def main() -> int:
         'learning_rate': args.lr,
         'weight_decay': 0.01,
         # 小步数冒烟/短训时固定 50 步 warmup 会吃掉 1/3 训练（lr 还没升起来就结束了）
-        'warmup_steps': max(5, args.steps // 20),
+        # 单步训练必须把 warmup 降到 0，否则唯一一次 optimizer step 使用 lr=0。
+        'warmup_steps': short_run_warmup_steps(args.steps),
         'max_steps': args.steps,
         'max_batch_tokens': args.max_batch_tokens,
         'max_grad_norm': 1.0,

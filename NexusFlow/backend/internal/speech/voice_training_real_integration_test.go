@@ -175,6 +175,13 @@ func TestRealVoxCPMTrainingProductChain(t *testing.T) {
 			t.Fatalf("training terminal state = %+v", job)
 		}
 	}
+	checkpoint, _ := job.Metrics["checkpoint"].(map[string]any)
+	if checkpoint["valid"] != true || checkpoint["changed_from_initialization"] != true {
+		t.Fatalf("training checkpoint has no functional LoRA update: %+v", checkpoint)
+	}
+	if norm, _ := checkpoint["lora_b_l2_norm"].(float64); norm <= 0 {
+		t.Fatalf("training checkpoint lora_B norm = %v", norm)
+	}
 	artifactID, _ := job.Metrics["artifact_asset_id"].(string)
 	artifactSHA, _ := job.Metrics["artifact_sha256"].(string)
 	if artifactID == "" || artifactSHA == "" {

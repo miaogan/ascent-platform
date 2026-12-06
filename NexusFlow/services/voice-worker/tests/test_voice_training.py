@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import importlib.util
 import io
+import json
 import math
+import struct
 import sys
 import tempfile
 import threading
@@ -60,6 +63,26 @@ def metadata(**overrides):
     return value
 
 
+def write_lora_weights(path: Path, b_value: float) -> None:
+    tensors = {
+        "layer.lora_A": (1.0, -0.5),
+        "layer.lora_B": (b_value, -b_value),
+    }
+    payload = bytearray()
+    header = {}
+    for name, values in tensors.items():
+        start = len(payload)
+        payload.extend(struct.pack("<2f", *values))
+        header[name] = {
+            "dtype": "F32",
+            "shape": [1, 2],
+            "data_offsets": [start, len(payload)],
+        }
+    raw_header = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    raw_header = raw_header.ljust(2048, b" ")
+    path.write_bytes(struct.pack("<Q", len(raw_header)) + raw_header + payload)
+
+
 class TrainingRequestTests(unittest.TestCase):
     def test_reference_only_is_rejected(self):
         with self.assertRaises(TrainingExecutionError) as raised:
@@ -99,7 +122,9 @@ class TrainingRequestTests(unittest.TestCase):
 
 
 class TrainingExecutorContractTests(unittest.TestCase):
-    def _write_scripts(self, root: Path) -> tuple[Path, Path, Path]:
+    def _write_scripts(
+        self, root: Path, b_value: float = 0.25
+    ) -> tuple[Path, Path, Path]:
         dataset = root / "fake_dataset.py"
         dataset.write_text(
             """
@@ -115,16 +140,34 @@ print("dataset ready")
         train = root / "fake_train.py"
         train.write_text(
             """
-import pathlib, sys
+import json, pathlib, struct, sys
 args = sys.argv
 out = pathlib.Path(args[args.index("--out") + 1])
 ckpt = out / "checkpoints" / "latest"
 ckpt.mkdir(parents=True)
 (ckpt / "lora_config.json").write_text('{"lora_config":{"r":2,"alpha":2}}', encoding="utf-8")
-(ckpt / "lora_weights.safetensors").write_bytes(b"x" * 2048)
+tensors = {
+    "layer.lora_A": (1.0, -0.5),
+    "layer.lora_B": (B_VALUE, -B_VALUE),
+}
+payload = bytearray()
+header = {}
+for name, values in tensors.items():
+    start = len(payload)
+    payload.extend(struct.pack("<2f", *values))
+    header[name] = {
+        "dtype": "F32",
+        "shape": [1, 2],
+        "data_offsets": [start, len(payload)],
+    }
+raw_header = json.dumps(header, separators=(",", ":")).encode("utf-8")
+raw_header = raw_header.ljust(2048, b" ")
+(ckpt / "lora_weights.safetensors").write_bytes(
+    struct.pack("<Q", len(raw_header)) + raw_header + payload
+)
 print("step=0 loss/diff=1.250000 lr=0.000100")
 print("step=1 loss/diff=1.100000 lr=0.000090")
-""",
+""".replace("B_VALUE", repr(b_value)),
             encoding="utf-8",
         )
         evaluate = root / "fake_eval.py"
@@ -277,6 +320,87 @@ print("lora loaded")
             with self.assertRaises(TrainingExecutionError) as raised:
                 executor._checkpoint(root / "output")
             self.assertEqual(raised.exception.code, "VOICE_TRAINING_EMPTY_ARTIFACT")
+
+    def test_zero_lora_b_checkpoint_is_rejected_before_archive(self):
+        with tempfile.TemporaryDirectory(prefix="eris30-training-zero-b-") as temp:
+            root = Path(temp)
+            dataset, train, evaluate = self._write_scripts(root, b_value=0.0)
+            cfg = TrainingConfig(
+                training_dir=str(root / "jobs"),
+                voxcpm_python=sys.executable,
+                voxcpm_repo=str(root),
+                voxcpm_model_dir=str(root / "model"),
+                dataset_script=str(dataset),
+                train_script=str(train),
+                eval_script=str(evaluate),
+                idle_timeout_s=5,
+                total_timeout_s=30,
+                queue_timeout_s=5,
+                exit_timeout_s=5,
+            )
+            (root / "model").mkdir()
+            files = {
+                "reference": ("ref.wav", wav_bytes()),
+                "sample_0000": ("sample.wav", wav_bytes()),
+            }
+            request = parse_training_request(metadata(), files)
+            states = []
+            executor = TrainingExecutor(
+                cfg, lambda **changes: states.append(changes), threading.Event()
+            )
+            with self.assertRaises(TrainingExecutionError) as raised:
+                executor.run(request, files)
+            self.assertEqual(
+                raised.exception.code, "VOICE_TRAINING_LORA_NOT_UPDATED"
+            )
+            self.assertFalse(any(item.get("status") == "succeeded" for item in states))
+            output = root / "jobs" / request.job_id / "output"
+            self.assertFalse((output / "eval").exists())
+            self.assertFalse(
+                (root / "jobs" / request.job_id / "artifact.zip").exists()
+            )
+
+    def test_nonzero_lora_b_is_recorded_in_checkpoint_metrics(self):
+        with tempfile.TemporaryDirectory(prefix="eris30-training-valid-b-") as temp:
+            root = Path(temp)
+            checkpoint = root / "checkpoints" / "latest"
+            checkpoint.mkdir(parents=True)
+            (checkpoint / "lora_config.json").write_text("{}", encoding="utf-8")
+            write_lora_weights(checkpoint / "lora_weights.safetensors", 0.25)
+            executor = TrainingExecutor(
+                TrainingConfig(
+                    training_dir=str(root),
+                    voxcpm_python=sys.executable,
+                    voxcpm_repo=str(root),
+                    voxcpm_model_dir=str(root),
+                    dataset_script="unused",
+                    train_script="unused",
+                    eval_script="unused",
+                ),
+                lambda **changes: None,
+                threading.Event(),
+            )
+            _, metrics = executor._checkpoint(root)
+            self.assertTrue(metrics["changed_from_initialization"])
+            self.assertGreater(metrics["lora_b_l2_norm"], 0)
+            self.assertEqual(metrics["initial_lora_b_abs_max"], 0.0)
+
+    def test_one_step_wrapper_does_not_warm_up_past_the_only_update(self):
+        wrapper = (
+            Path(__file__).resolve().parents[4]
+            / "code_learning"
+            / "scripts"
+            / "tts"
+            / "train_voxcpm_lora.py"
+        )
+        spec = importlib.util.spec_from_file_location("train_voxcpm_lora", wrapper)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.short_run_warmup_steps(1), 0)
+        self.assertEqual(module.short_run_warmup_steps(2), 1)
+        self.assertEqual(module.short_run_warmup_steps(1500), 75)
 
 
 if __name__ == "__main__":
