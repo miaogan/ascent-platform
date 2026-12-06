@@ -1,8 +1,10 @@
 # Shared Voice Workbench
 
 NexusFlow's management console exposes the shared voice lifecycle at
-`/voice-workbench`. The page requires `voice:manage`; product callers continue
+`/voice-workbench`. Management requires `voice:manage`; product callers continue
 to use `speech:use` with stable Profile, model-version, artifact and grant IDs.
+Users with only `speech:use` receive a sanitized authorized-preview surface with
+no reference hashes, consent metadata, artifact catalog or management actions.
 
 ## Workflow
 
@@ -34,6 +36,7 @@ to use `speech:use` with stable Profile, model-version, artifact and grant IDs.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/v1/voices/capabilities` | Framework availability and parameter JSON schemas |
+| `GET` | `/v1/voices/available` | Sanitized published voices authorized for one product and scope (`speech:use`) |
 | `GET` | `/v1/voices/artifacts` | Version/training artifact catalog with SHA-256 and completeness |
 | `GET` | `/v1/voices/training-jobs` | Recoverable task center; optional `profile_id` |
 | `GET` | `/v1/voices/training-jobs/:id/log` | Persisted status timeline and error summary |
