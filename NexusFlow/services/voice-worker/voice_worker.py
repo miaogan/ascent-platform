@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
 from voice_training import (
     TrainingConfig,
     TrainingExecutionError,
