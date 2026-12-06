@@ -11,12 +11,14 @@ export default function VersionDetail({
   loading,
   error,
   stale,
+  onRetry,
 }: {
   version: PersonaVersion | null
   base: PersonaVersion | null
   loading: boolean
   error: string | null
   stale: boolean
+  onRetry: () => void
 }) {
   const diff = useMemo(
     () => version ? versionDiff(version, base) : '',
@@ -33,6 +35,9 @@ export default function VersionDetail({
           <div className="persona-neutral tall">
             <strong>{error ? '版本详情读取失败' : '选择一个版本'}</strong>
             <span>{error || '左侧时间线保存了可审计的基线、发布和回滚记录。'}</span>
+            {error && (
+              <button type="button" className="btn" onClick={onRetry}>重新读取详情</button>
+            )}
           </div>
         )}
       </section>
@@ -54,7 +59,12 @@ export default function VersionDetail({
           {stale && <span className="persona-status status-stale">stale · 刷新失败</span>}
         </div>
       </div>
-      {error && <div className="persona-module-error" role="alert">{error}</div>}
+      {error && (
+        <div className="persona-module-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={onRetry}>重新读取详情</button>
+        </div>
+      )}
       <PersonaSections sections={version.six_sections} changes={changes} />
       <div className="persona-diff-heading">
         <h3>统一 Diff</h3>

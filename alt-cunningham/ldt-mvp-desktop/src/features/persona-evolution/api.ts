@@ -12,6 +12,15 @@ import type {
 
 const RETRYABLE_READ_STATUSES = new Set([502, 503, 504])
 const WRITE_TIMEOUT_MS = 20_000
+export const READ_TIMEOUT_MS = 10_000
+export const READ_RETRY_DELAY_MS = 250
+
+export class ReadTimeoutError extends Error {
+  constructor(public cause?: unknown) {
+    super(`读请求超时（${READ_TIMEOUT_MS / 1000} 秒），自动重试已停止，请重新读取。`)
+    this.name = 'ReadTimeoutError'
+  }
+}
 
 export class AmbiguousWriteError extends Error {
   constructor(
@@ -33,6 +42,7 @@ export function isAbortError(error: unknown): boolean {
 
 export function isRetryableReadError(error: unknown): boolean {
   if (isAbortError(error)) return false
+  if (error instanceof ReadTimeoutError) return true
   if (!(error instanceof ApiError)) return true
   return RETRYABLE_READ_STATUSES.has(error.status)
 }
@@ -47,22 +57,72 @@ function scopeQuery(scope: ScopeSelection): string {
   return query.toString()
 }
 
-async function readWithRetry<T>(
-  path: string,
-  signal: AbortSignal,
-): Promise<T> {
+function abortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError')
+}
+
+function waitForReadRetry(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(abortError())
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, READ_RETRY_DELAY_MS)
+    const onAbort = () => {
+      window.clearTimeout(timer)
+      reject(abortError())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+async function readOnce<T>(path: string, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) throw abortError()
+  const controller = new AbortController()
+  let timedOut = false
+  let rejectCancellation: (reason: unknown) => void = () => undefined
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    rejectCancellation = reject
+  })
+  const onAbort = () => {
+    controller.abort()
+    rejectCancellation(abortError())
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  let rejectDeadline: (reason: unknown) => void = () => undefined
+  const deadline = new Promise<never>((_resolve, reject) => {
+    rejectDeadline = reject
+  })
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+    rejectDeadline(new ReadTimeoutError())
+  }, READ_TIMEOUT_MS)
   try {
-    return await apiRequest<T>(path, { signal })
+    return await Promise.race([
+      apiRequest<T>(path, { signal: controller.signal }),
+      deadline,
+      cancelled,
+    ])
+  } catch (error) {
+    if (signal.aborted) throw abortError()
+    if (timedOut) {
+      throw error instanceof ReadTimeoutError ? error : new ReadTimeoutError(error)
+    }
+    throw error
+  } finally {
+    window.clearTimeout(timer)
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+async function readWithRetry<T>(path: string, signal: AbortSignal): Promise<T> {
+  try {
+    return await readOnce<T>(path, signal)
   } catch (error) {
     if (signal.aborted || !isRetryableReadError(error)) throw error
-    await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(resolve, 250)
-      signal.addEventListener('abort', () => {
-        window.clearTimeout(timer)
-        reject(new DOMException('Aborted', 'AbortError'))
-      }, { once: true })
-    })
-    return apiRequest<T>(path, { signal })
+    await waitForReadRetry(signal)
+    return readOnce<T>(path, signal)
   }
 }
 

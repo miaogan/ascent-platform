@@ -686,6 +686,10 @@
   color: var(--fg-1);
 }
 
+.persona-module-error .btn {
+  flex: none;
+}
+
 .persona-decision {
   position: sticky;
   bottom: 0;

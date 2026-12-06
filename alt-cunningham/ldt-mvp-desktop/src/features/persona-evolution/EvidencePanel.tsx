@@ -59,6 +59,7 @@ export default function EvidencePanel({
   boundaries,
   loading,
   error,
+  onRetry,
 }: {
   evidence: EvolutionEvidence | null
   inlineItems: EvolutionEvidenceItem[]
@@ -67,6 +68,7 @@ export default function EvidencePanel({
   boundaries?: Record<string, unknown>
   loading: boolean
   error: string | null
+  onRetry: () => void
 }) {
   const items = evidence?.items?.length ? evidence.items : inlineItems
   return (
@@ -83,7 +85,12 @@ export default function EvidencePanel({
           <span /><span /><span className="tall" />
         </div>
       )}
-      {!loading && error && <div className="persona-module-error" role="alert">{error}</div>}
+      {!loading && error && (
+        <div className="persona-module-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={onRetry}>重新读取证据</button>
+        </div>
+      )}
       {!loading && !error && items.length === 0 && (
         <div className="persona-neutral">
           <strong>无证据依据</strong>

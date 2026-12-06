@@ -12,12 +12,14 @@ export default function ReviewWorkbench({
   error,
   stale,
   conflict,
+  onRetry,
 }: {
   draft: PersonaDraft | null
   loading: boolean
   error: string | null
   stale: boolean
   conflict: string
+  onRetry: () => void
 }) {
   const changes = useMemo(
     () => sectionChangesFromYaml(draft?.old_yaml || '', draft?.new_yaml || ''),
@@ -30,6 +32,9 @@ export default function ReviewWorkbench({
           <div className="persona-neutral tall">
             <strong>{error ? '草稿详情读取失败' : '没有选中的草稿'}</strong>
             <span>{error || '草稿发布前不会改变当前人格。'}</span>
+            {error && (
+              <button type="button" className="btn" onClick={onRetry}>重新读取详情</button>
+            )}
           </div>
         )}
       </section>
@@ -55,6 +60,9 @@ export default function ReviewWorkbench({
             <strong>{conflict ? '草稿冲突' : '刷新失败'}</strong>
             <span>{conflict || error}</span>
           </div>
+          {error && !conflict && (
+            <button type="button" className="btn" onClick={onRetry}>重新读取详情</button>
+          )}
         </div>
       )}
       <PersonaSections sections={draft.six_sections} changes={changes} />

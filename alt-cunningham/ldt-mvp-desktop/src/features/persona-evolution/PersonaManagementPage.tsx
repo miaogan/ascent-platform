@@ -1130,6 +1130,7 @@ export default function PersonaManagementPage() {
           stale={versions.stale}
           onSelectVersion={selectVersion}
           onSelectDraft={selectDraft}
+          onRetry={() => { void refreshAll() }}
         />
         {detail.kind === 'draft' ? (
           <ReviewWorkbench
@@ -1138,6 +1139,7 @@ export default function PersonaManagementPage() {
             error={detail.error}
             stale={conflict ? true : detail.stale}
             conflict={conflict}
+            onRetry={() => { void refreshAll() }}
           />
         ) : (
           <VersionDetail
@@ -1146,6 +1148,7 @@ export default function PersonaManagementPage() {
             loading={detail.status === 'loading' || detail.status === 'refreshing'}
             error={detail.error}
             stale={detail.stale}
+            onRetry={() => { void refreshAll() }}
           />
         )}
         <EvidencePanel
@@ -1156,6 +1159,7 @@ export default function PersonaManagementPage() {
           boundaries={selectedDraft?.privacy_boundaries}
           loading={evidence.status === 'loading' || evidence.status === 'refreshing'}
           error={evidence.error}
+          onRetry={() => { void refreshAll() }}
         />
       </div>
       <DecisionBar

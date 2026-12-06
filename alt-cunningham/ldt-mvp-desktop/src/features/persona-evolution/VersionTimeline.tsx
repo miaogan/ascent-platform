@@ -33,6 +33,7 @@ export default function VersionTimeline({
   stale,
   onSelectVersion,
   onSelectDraft,
+  onRetry,
 }: {
   versions: PersonaVersion[]
   drafts: PersonaDraft[]
@@ -43,6 +44,7 @@ export default function VersionTimeline({
   stale: boolean
   onSelectVersion: (id: string) => void
   onSelectDraft: (id: string) => void
+  onRetry: () => void
 }) {
   const [filter, setFilter] = useState<VersionFilter>('all')
   const shown = useMemo(
@@ -62,7 +64,12 @@ export default function VersionTimeline({
           <span className="persona-count">{versions.length}</span>
         </div>
       </div>
-      {error && <div className="persona-module-error" role="alert">{error}</div>}
+      {error && (
+        <div className="persona-module-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={onRetry}>重新读取台账</button>
+        </div>
+      )}
       <fieldset className="persona-filter">
         <legend className="sr-only">版本状态筛选</legend>
         {FILTERS.map((item) => (

@@ -13,6 +13,7 @@ const {
   listTeams: vi.fn(),
   featureApi: {
     AmbiguousWriteError: class AmbiguousWriteError extends Error {},
+    ReadTimeoutError: class ReadTimeoutError extends Error {},
     getDraft: vi.fn(),
     getEvidence: vi.fn(),
     getVersion: vi.fn(),
@@ -205,7 +206,7 @@ describe('PersonaManagementPage', () => {
   it('preserves loaded data, marks stale, and disables writes after a refresh failure', async () => {
     featureApi.listVersions
       .mockResolvedValueOnce({ versions: [version()], count: 1 })
-      .mockRejectedValueOnce(new Error('refresh timed out'))
+      .mockRejectedValueOnce(new featureApi.ReadTimeoutError('read timed out'))
     renderPage('/persona-management?persona=alt&team=_default&profile=private&shareable=false&draft=drf-1')
     expect(await screen.findByRole('heading', { name: /草稿审阅/ })).toBeInTheDocument()
     const publish = screen.getByRole('button', { name: '发布此草稿' })
@@ -214,8 +215,31 @@ describe('PersonaManagementPage', () => {
       expect(screen.getAllByText('stale').length).toBeGreaterThan(0)
       expect(publish).toBeDisabled()
     })
-    expect(screen.getByText('refresh timed out')).toBeInTheDocument()
+    expect(screen.getByText('read timed out')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /草稿审阅/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重新读取台账' }))
+    await waitFor(() => {
+      expect(screen.queryAllByText('stale')).toHaveLength(0)
+      expect(publish).toBeEnabled()
+    })
+  })
+
+  it('turns an initial read timeout into a persistent module error with manual reread', async () => {
+    featureApi.listVersions.mockRejectedValueOnce(
+      new featureApi.ReadTimeoutError('读请求超时（10 秒），自动重试已停止，请重新读取。'),
+    )
+    featureApi.listDrafts.mockRejectedValueOnce(
+      new featureApi.ReadTimeoutError('读请求超时（10 秒），自动重试已停止，请重新读取。'),
+    )
+    renderPage('/persona-management?persona=alt&team=_default&profile=private&shareable=false')
+
+    expect(await screen.findByText(/读请求超时/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载人格管理控制台')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重新读取台账' }))
+    expect(await screen.findByRole('heading', { name: /版本详情/ })).toBeInTheDocument()
+    expect(screen.queryByText(/读请求超时/)).not.toBeInTheDocument()
   })
 
   it('keeps the diff and note while disabling publishing after a stale-base conflict', async () => {
@@ -442,6 +466,39 @@ describe('PersonaManagementPage', () => {
     resolveAlt?.({ versions: [{ ...version(), version_id: 'stale-alt' }], count: 1 })
     await waitFor(() => {
       expect(screen.queryByText('stale-alt')).not.toBeInTheDocument()
+      expect(screen.getByText('persona_id: beta')).toBeInTheDocument()
+    })
+  })
+
+  it('discards a late timeout error from the previous persona scope', async () => {
+    let rejectAlt: ((reason: unknown) => void) | undefined
+    listPersonas.mockResolvedValue({ personas: ['alt', 'beta'], active: 'alt' })
+    listTeams.mockResolvedValue({ teams: { _default: ['alt', 'beta'] } })
+    featureApi.listVersions.mockImplementation((scope) =>
+      scope.persona_id === 'alt'
+        ? new Promise((_resolve, reject) => { rejectAlt = reject })
+        : Promise.resolve({
+          versions: [{ ...version(), scope: { ...version().scope, persona_id: 'beta' } }],
+          count: 1,
+        })
+    )
+    featureApi.listDrafts.mockResolvedValue({ drafts: [], count: 0 })
+    featureApi.getVersion.mockResolvedValue({
+      ...version(),
+      scope: { ...version().scope, persona_id: 'beta' },
+    })
+    renderPage('/persona-management?persona=alt&team=_default&profile=private&shareable=false')
+    await screen.findByRole('combobox', { name: '人格' })
+    fireEvent.change(screen.getByRole('combobox', { name: '人格' }), {
+      target: { value: 'beta' },
+    })
+    await waitFor(() => {
+      expect(screen.getByText('persona_id: beta')).toBeInTheDocument()
+    })
+
+    rejectAlt?.(new featureApi.ReadTimeoutError('late old-scope timeout'))
+    await waitFor(() => {
+      expect(screen.queryByText('late old-scope timeout')).not.toBeInTheDocument()
       expect(screen.getByText('persona_id: beta')).toBeInTheDocument()
     })
   })

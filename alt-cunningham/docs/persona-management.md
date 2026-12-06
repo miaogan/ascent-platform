@@ -34,7 +34,9 @@ belong to the previous scope.
   the selected target. Existing history is never rewritten.
 - Ambiguous writes (timeout, broken connection, or 5xx) enter `unknown`. They
   never auto-retry and expose only explicit reconciliation and leaving the page.
-- Read requests retry once only for network errors and `502/503/504`.
+- Every evolution read has a 10-second client deadline. A deadline aborts the
+  transport and is retried once, just like a network error or `502/503/504`.
+  `403`, `404`, `422`, and ordinary cancellation are never retried.
 
 The API has no independent active-version pointer in this release. The UI
 therefore labels the newest ledger record as “台账最新版本” rather than claiming
@@ -50,6 +52,9 @@ it proves the current active persona.
   remains usable.
 - Module refresh failures preserve the last successful data, mark it `stale`,
   and disable publish and rollback.
+- Initial read timeouts leave the affected module in a persistent error state
+  with an explicit re-read action. A later scope switch still discards the old
+  deadline or its late failure.
 - A stale draft base conflict preserves the Diff and note, marks the draft
   `stale`, and never offers a “publish anyway” action.
 
@@ -64,5 +69,6 @@ npm run build
 ```
 
 The component suite includes controlled-delay and error responses for loading,
-empty, cancellation, 403, 404, stale refresh, stale-base conflict, duplicate
+hung reads, retry recovery, retry exhaustion, cancellation, empty data, 403,
+404, stale refresh, late old-scope failures, stale-base conflict, duplicate
 submission, ledger changes, and ambiguous publish/rollback reconciliation.
