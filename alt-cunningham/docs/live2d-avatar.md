@@ -98,6 +98,10 @@ Current limitations:
 
 ## Verification levels
 
+The captured ready, explicit rollback, WebGL failure and model-missing
+scenarios are documented with screenshots in
+[`live2d-scenarios.md`](live2d-scenarios.md).
+
 Run focused frontend checks without claiming real-model success:
 
 ```powershell

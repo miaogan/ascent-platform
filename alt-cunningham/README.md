@@ -102,7 +102,9 @@ existing local development adapters until ERIS-8 replaces them through the
 NexusFlow client.
 
 Live2D technical validation and its separate model/SDK license boundary are
-documented in [docs/live2d-avatar.md](docs/live2d-avatar.md).
+documented in [docs/live2d-avatar.md](docs/live2d-avatar.md). Browser
+screenshots for the ready, rollback, WebGL and missing-model states are in
+[docs/live2d-scenarios.md](docs/live2d-scenarios.md).
 
 ## Tests
 
@@ -132,6 +134,7 @@ python scripts/check-naming.py
 - [Persona management console](docs/persona-management.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)
+- [Live2D browser scenarios](docs/live2d-scenarios.md)
 - [Backend guide](ldt-mvp/README.md)
 
 All person, voice, persona, and third-party character assets remain local,
