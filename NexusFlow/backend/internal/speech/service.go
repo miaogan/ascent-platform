@@ -80,16 +80,29 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/voices/profiles", s.createVoiceProfile)
 	mux.HandleFunc("GET /v1/voices/profiles", s.listVoiceProfiles)
 	mux.HandleFunc("GET /v1/voices/profiles/{id}", s.getVoiceProfile)
+	mux.HandleFunc("GET /v1/voices/capabilities", s.voiceCapabilities)
+	mux.HandleFunc("GET /v1/voices/artifacts", s.listVoiceArtifacts)
+	mux.HandleFunc("GET /v1/voices/available", s.listAuthorizedVoices)
 	mux.HandleFunc("PUT /v1/voices/profiles/{id}/authorization", s.updateVoiceAuthorization)
 	mux.HandleFunc("POST /v1/voices/profiles/{id}/grants", s.createVoiceGrant)
+	mux.HandleFunc("DELETE /v1/voices/profiles/{id}/grants/{grantID}", s.revokeVoiceGrant)
 	mux.HandleFunc("POST /v1/voices/profiles/{id}/versions", s.createVoiceModelVersion)
 	mux.HandleFunc("GET /v1/voices/profiles/{id}/versions", s.listVoiceModelVersions)
 	mux.HandleFunc(
 		"POST /v1/voices/profiles/{id}/versions/{versionID}/publish",
 		s.publishVoiceModelVersion,
 	)
+	mux.HandleFunc(
+		"POST /v1/voices/profiles/{id}/versions/{versionID}/rollback",
+		s.rollbackVoiceModelVersion,
+	)
+	mux.HandleFunc("POST /v1/voices/profiles/{id}/archive", s.archiveVoiceProfile)
+	mux.HandleFunc("POST /v1/voices/profiles/{id}/restore", s.restoreVoiceProfile)
 	mux.HandleFunc("POST /v1/voices/profiles/{id}/training-jobs", s.createVoiceTrainingJob)
+	mux.HandleFunc("GET /v1/voices/training-jobs", s.listVoiceTrainingJobs)
 	mux.HandleFunc("GET /v1/voices/training-jobs/{id}", s.getVoiceTrainingJob)
+	mux.HandleFunc("GET /v1/voices/training-jobs/{id}/log", s.getVoiceTrainingLog)
+	mux.HandleFunc("POST /v1/voices/training-jobs/{id}/cancel", s.cancelVoiceTrainingJob)
 	mux.HandleFunc("PATCH /v1/voices/training-jobs/{id}", s.updateVoiceTrainingJob)
 	mux.HandleFunc("GET /v1/voices/audit", s.listVoiceAudit)
 	return mux

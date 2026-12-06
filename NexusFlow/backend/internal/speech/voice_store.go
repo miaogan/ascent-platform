@@ -18,9 +18,13 @@ type VoiceStore interface {
 		ctx context.Context, tenantID, id string, authorization VoiceAuthorization,
 		updatedAt time.Time,
 	) (VoiceProfile, error)
+	SetProfileState(
+		ctx context.Context, tenantID, id, state string, updatedAt time.Time,
+	) (VoiceProfile, error)
 
 	CreateGrant(ctx context.Context, grant ProductGrant) (ProductGrant, error)
 	ListGrants(ctx context.Context, tenantID, profileID string) ([]ProductGrant, error)
+	DeleteGrant(ctx context.Context, tenantID, profileID, grantID string) error
 
 	CreateVersion(ctx context.Context, version VoiceModelVersion) (VoiceModelVersion, error)
 	GetVersion(ctx context.Context, tenantID, profileID, id string) (VoiceModelVersion, error)
@@ -29,6 +33,9 @@ type VoiceStore interface {
 
 	CreateTrainingJob(ctx context.Context, job TrainingJob) (TrainingJob, error)
 	GetTrainingJob(ctx context.Context, tenantID, id string) (TrainingJob, error)
+	ListTrainingJobs(
+		ctx context.Context, tenantID, profileID string,
+	) ([]TrainingJob, error)
 	UpdateTrainingJob(ctx context.Context, job TrainingJob) (TrainingJob, error)
 
 	RecordAudit(ctx context.Context, event VoiceAuditEvent) error
@@ -107,6 +114,22 @@ func (s *MemoryVoiceStore) UpdateAuthorization(
 	return cloneProfile(profile), nil
 }
 
+func (s *MemoryVoiceStore) SetProfileState(
+	_ context.Context, tenantID, id, state string, updatedAt time.Time,
+) (VoiceProfile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := voiceProfileKey(tenantID, id)
+	profile, ok := s.profiles[key]
+	if !ok {
+		return VoiceProfile{}, ErrVoiceNotFound
+	}
+	profile.State = state
+	profile.UpdatedAt = updatedAt
+	s.profiles[key] = cloneProfile(profile)
+	return cloneProfile(profile), nil
+}
+
 func (s *MemoryVoiceStore) CreateGrant(_ context.Context, grant ProductGrant) (ProductGrant, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -124,6 +147,23 @@ func (s *MemoryVoiceStore) ListGrants(_ context.Context, tenantID, profileID str
 		out[i] = cloneGrant(items[i])
 	}
 	return out, nil
+}
+
+func (s *MemoryVoiceStore) DeleteGrant(
+	_ context.Context, tenantID, profileID, grantID string,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := voiceProfileKey(tenantID, profileID)
+	items := s.grants[key]
+	for index, grant := range items {
+		if grant.ID != grantID {
+			continue
+		}
+		s.grants[key] = append(items[:index:index], items[index+1:]...)
+		return nil
+	}
+	return ErrVoiceNotFound
 }
 
 func (s *MemoryVoiceStore) CreateVersion(_ context.Context, version VoiceModelVersion) (VoiceModelVersion, error) {
@@ -214,6 +254,22 @@ func (s *MemoryVoiceStore) GetTrainingJob(_ context.Context, tenantID, id string
 		return TrainingJob{}, ErrVoiceNotFound
 	}
 	return cloneJob(job), nil
+}
+
+func (s *MemoryVoiceStore) ListTrainingJobs(
+	_ context.Context, tenantID, profileID string,
+) ([]TrainingJob, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]TrainingJob, 0)
+	for _, job := range s.jobs {
+		if job.TenantID != tenantID || (profileID != "" && job.ProfileID != profileID) {
+			continue
+		}
+		out = append(out, cloneJob(job))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
 }
 
 func (s *MemoryVoiceStore) UpdateTrainingJob(_ context.Context, job TrainingJob) (TrainingJob, error) {

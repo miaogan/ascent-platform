@@ -104,6 +104,36 @@ func (g *Gateway) listVoiceProfiles(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"profiles": profiles})
 }
 
+func (g *Gateway) voiceCapabilities(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	caps, err := g.speech.VoiceCapabilities(c.Request.Context(), gatewaySpeechMeta(c))
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, caps)
+}
+
+func (g *Gateway) listAuthorizedVoices(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	voices, err := g.speech.ListAuthorizedVoices(
+		c.Request.Context(), gatewaySpeechMeta(c),
+		strings.TrimSpace(c.Query("product_id")),
+		strings.TrimSpace(c.Query("account_id")),
+		strings.TrimSpace(c.Query("persona_id")),
+		strings.TrimSpace(c.Query("project_id")),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"voices": voices})
+}
+
 func (g *Gateway) getVoiceProfile(c *gin.Context) {
 	if g.speechVoiceUnavailable(c) {
 		return
@@ -158,6 +188,19 @@ func (g *Gateway) createVoiceGrant(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"grant": grant})
 }
 
+func (g *Gateway) revokeVoiceGrant(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	if err := g.speech.RevokeVoiceGrant(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"), c.Param("grantId"),
+	); err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (g *Gateway) createVoiceModelVersion(c *gin.Context) {
 	if g.speechVoiceUnavailable(c) {
 		return
@@ -203,6 +246,58 @@ func (g *Gateway) publishVoiceModelVersion(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"version": version})
+}
+
+func (g *Gateway) rollbackVoiceModelVersion(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	var request speech.RollbackVoiceRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": speech.Invalid("invalid JSON request")})
+		return
+	}
+	version, err := g.speech.RollbackVoiceModelVersion(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"), c.Param("versionId"), request,
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"version": version})
+}
+
+func (g *Gateway) archiveVoiceProfile(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	var request speech.ArchiveVoiceRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": speech.Invalid("invalid JSON request")})
+		return
+	}
+	profile, archive, err := g.speech.ArchiveVoiceProfile(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"), request,
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"profile": profile, "archive": archive})
+}
+
+func (g *Gateway) restoreVoiceProfile(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	profile, err := g.speech.RestoreVoiceProfile(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"profile": profile, "restored": true})
 }
 
 func (g *Gateway) createVoiceTrainingJob(c *gin.Context) {
@@ -255,6 +350,62 @@ func (g *Gateway) getVoiceTrainingJob(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"training_job": job})
+}
+
+func (g *Gateway) listVoiceTrainingJobs(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	jobs, err := g.speech.ListVoiceTrainingJobs(
+		c.Request.Context(), gatewaySpeechMeta(c), strings.TrimSpace(c.Query("profile_id")),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"training_jobs": jobs})
+}
+
+func (g *Gateway) getVoiceTrainingLog(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	log, err := g.speech.GetVoiceTrainingLog(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"training_log": log})
+}
+
+func (g *Gateway) cancelVoiceTrainingJob(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	job, err := g.speech.CancelVoiceTrainingJob(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"training_job": job, "cancellation_requested": true})
+}
+
+func (g *Gateway) listVoiceArtifacts(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	artifacts, err := g.speech.ListVoiceArtifacts(
+		c.Request.Context(), gatewaySpeechMeta(c), strings.TrimSpace(c.Query("profile_id")),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"artifacts": artifacts})
 }
 
 func (g *Gateway) listVoiceAudit(c *gin.Context) {

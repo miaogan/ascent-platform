@@ -3,6 +3,7 @@ import type {
   APIKeyListResponse,
   AuditEvent,
   AuthUser,
+  AuthorizedVoice,
   ChatResponse,
   Citation,
   Connector,
@@ -47,6 +48,17 @@ import type {
   UsageResponse,
   UserListResponse,
   ValidationResult,
+  VoiceArchivedRecord,
+  VoiceArtifact,
+  VoiceAsset,
+  VoiceAuditEvent,
+  VoiceCapabilityResponse,
+  VoiceModelVersion,
+  VoiceProfile,
+  VoiceProfileDetail,
+  VoiceProductGrant,
+  VoiceTrainingJob,
+  VoiceTrainingLog,
   WebhookDelivery,
   WebhookSubscription,
   WorkflowDefinition,
@@ -206,15 +218,35 @@ async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const detail = await response.text();
     let message = detail || `HTTP ${response.status}`;
+    let code = "";
+    let retryable = false;
     try {
       const parsed = JSON.parse(detail);
-      if (parsed?.error) message = parsed.error;
+      const error = parsed?.error;
+      if (typeof error === "string") {
+        message = error;
+      } else if (error && typeof error === "object") {
+        if (typeof error.message === "string" && error.message) message = error.message;
+        if (typeof error.code === "string") code = error.code;
+        retryable = Boolean(error.retryable);
+      }
     } catch {
       /* keep raw text */
     }
-    throw new Error(message);
+    const failure = new Error(message) as APIRequestError;
+    failure.status = response.status;
+    failure.code = code;
+    failure.retryable = retryable;
+    throw failure;
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export class APIRequestError extends Error {
+  status = 0;
+  code = "";
+  retryable = false;
 }
 
 // Endpoints that must not trigger a refresh/retry loop.
@@ -316,6 +348,373 @@ export async function uploadFile(
     body: form,
   });
   return parse<UploadResult>(response);
+}
+
+async function uploadVoiceBinary<T>(
+  path: string,
+  file: File,
+  field = "file",
+  signal?: AbortSignal,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append(field, file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${GATEWAY_BASE}${path}`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || !onProgress) return;
+      onProgress(Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100))));
+    };
+    xhr.onerror = () => reject(new Error("network request failed"));
+    xhr.onabort = () => reject(new DOMException("upload cancelled", "AbortError"));
+    xhr.onload = () => {
+      const payload = xhr.response;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve(payload as T);
+        return;
+      }
+      const error = payload?.error;
+      const failure = new APIRequestError(
+        (error && typeof error.message === "string" && error.message) ||
+          `HTTP ${xhr.status}`,
+      );
+      failure.status = xhr.status;
+      failure.code =
+        error && typeof error === "object" && typeof error.code === "string"
+          ? error.code
+          : "";
+      failure.retryable = Boolean(error && error.retryable);
+      reject(failure);
+    };
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    if (signal?.aborted) {
+      xhr.abort();
+      return;
+    }
+    xhr.send(form);
+  });
+}
+
+/**
+ * Upload one stable voice input asset. XHR is intentional: fetch has no
+ * portable browser upload-progress signal, and the workbench must show real
+ * progress rather than fake ticks.
+ */
+export async function uploadVoiceAsset(
+  file: File,
+  signal?: AbortSignal,
+  onProgress?: (percent: number) => void,
+): Promise<{ asset: VoiceAsset; download_url: string }> {
+  return uploadVoiceBinary<{ asset: VoiceAsset; download_url: string }>(
+    "/v1/assets",
+    file,
+    "file",
+    signal,
+    onProgress,
+  );
+}
+
+export async function uploadVoiceArtifact(
+  file: File,
+  signal?: AbortSignal,
+  onProgress?: (percent: number) => void,
+): Promise<{ artifact: VoiceAsset }> {
+  return uploadVoiceBinary<{ artifact: VoiceAsset }>(
+    "/v1/voices/artifacts",
+    file,
+    "file",
+    signal,
+    onProgress,
+  );
+}
+
+export async function fetchVoiceAssetBlob(assetID: string): Promise<Blob> {
+  const response = await fetch(
+    `${GATEWAY_BASE}/v1/assets/${encodeURIComponent(assetID)}`,
+    { headers: new Headers(authHeaders()), credentials: "same-origin" },
+  );
+  if (!response.ok) {
+    let message = `asset download failed: HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.error?.message === "string") message = body.error.message;
+    } catch {
+      /* keep stable fallback */
+    }
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
+export async function listVoiceProfiles(): Promise<{ profiles: VoiceProfile[] }> {
+  return request<{ profiles: VoiceProfile[] }>(`${GATEWAY_BASE}/v1/voices/profiles`);
+}
+
+export async function listAuthorizedVoices(input: {
+  product_id: string;
+  account_id?: string;
+  persona_id?: string;
+  project_id?: string;
+}): Promise<{ voices: AuthorizedVoice[] }> {
+  const params = new URLSearchParams({ product_id: input.product_id });
+  if (input.account_id) params.set("account_id", input.account_id);
+  if (input.persona_id) params.set("persona_id", input.persona_id);
+  if (input.project_id) params.set("project_id", input.project_id);
+  return request<{ voices: AuthorizedVoice[] }>(
+    `${GATEWAY_BASE}/v1/voices/available?${params.toString()}`,
+  );
+}
+
+export async function getVoiceProfile(id: string): Promise<VoiceProfileDetail> {
+  return request<VoiceProfileDetail>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(id)}`,
+  );
+}
+
+export interface CreateVoiceProfileInput {
+  name: string;
+  description?: string;
+  account_id?: string;
+  persona_id?: string;
+  project_id?: string;
+  reference_asset_id: string;
+  reference_source: string;
+  authorization: {
+    status: string;
+    source: string;
+    evidence_asset_id?: string;
+    expires_at?: string | null;
+  };
+}
+
+export async function createVoiceProfile(
+  input: CreateVoiceProfileInput,
+): Promise<VoiceProfile> {
+  const response = await request<{ profile: VoiceProfile }>(
+    `${GATEWAY_BASE}/v1/voices/profiles`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+  return response.profile;
+}
+
+export async function updateVoiceAuthorization(
+  profileID: string,
+  authorization: CreateVoiceProfileInput["authorization"],
+): Promise<VoiceProfile> {
+  const response = await request<{ profile: VoiceProfile }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/authorization`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(authorization),
+    },
+  );
+  return response.profile;
+}
+
+export async function createVoiceGrant(
+  profileID: string,
+  input: {
+    product_id: string;
+    account_id?: string;
+    persona_id?: string;
+    project_id?: string;
+    permissions: string[];
+    expires_at?: string | null;
+  },
+): Promise<VoiceProductGrant> {
+  const response = await request<{ grant: VoiceProductGrant }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/grants`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+  return response.grant;
+}
+
+export async function revokeVoiceGrant(
+  profileID: string,
+  grantID: string,
+): Promise<void> {
+  await request<void>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/grants/${encodeURIComponent(grantID)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function createVoiceVersion(
+  profileID: string,
+  input: {
+    engine: string;
+    mode: string;
+    artifact_asset_id?: string;
+    training_job_id?: string;
+    status?: string;
+    quality?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<VoiceModelVersion> {
+  const response = await request<{ version: VoiceModelVersion }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/versions`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+  return response.version;
+}
+
+export async function publishVoiceVersion(
+  profileID: string,
+  versionID: string,
+): Promise<VoiceModelVersion> {
+  const response = await request<{ version: VoiceModelVersion }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/versions/${encodeURIComponent(versionID)}/publish`,
+    { method: "POST" },
+  );
+  return response.version;
+}
+
+export async function rollbackVoiceVersion(
+  profileID: string,
+  versionID: string,
+  reason: string,
+): Promise<VoiceModelVersion> {
+  const response = await request<{ version: VoiceModelVersion }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/versions/${encodeURIComponent(versionID)}/rollback`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  return response.version;
+}
+
+export async function createVoiceTrainingJob(
+  profileID: string,
+  input: {
+    engine: string;
+    executor: string;
+    config?: Record<string, unknown>;
+  },
+): Promise<VoiceTrainingJob> {
+  const response = await request<{ training_job: VoiceTrainingJob }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/training-jobs`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+  return response.training_job;
+}
+
+export async function listVoiceTrainingJobs(
+  profileID?: string,
+): Promise<{ training_jobs: VoiceTrainingJob[] }> {
+  const suffix = profileID ? `?profile_id=${encodeURIComponent(profileID)}` : "";
+  return request<{ training_jobs: VoiceTrainingJob[] }>(
+    `${GATEWAY_BASE}/v1/voices/training-jobs${suffix}`,
+  );
+}
+
+export async function getVoiceTrainingLog(jobID: string): Promise<VoiceTrainingLog> {
+  const response = await request<{ training_log: VoiceTrainingLog }>(
+    `${GATEWAY_BASE}/v1/voices/training-jobs/${encodeURIComponent(jobID)}/log`,
+  );
+  return response.training_log;
+}
+
+export async function cancelVoiceTrainingJob(jobID: string): Promise<VoiceTrainingJob> {
+  const response = await request<{ training_job: VoiceTrainingJob }>(
+    `${GATEWAY_BASE}/v1/voices/training-jobs/${encodeURIComponent(jobID)}/cancel`,
+    { method: "POST" },
+  );
+  return response.training_job;
+}
+
+export async function listVoiceArtifacts(
+  profileID?: string,
+): Promise<{ artifacts: VoiceArtifact[] }> {
+  const suffix = profileID ? `?profile_id=${encodeURIComponent(profileID)}` : "";
+  return request<{ artifacts: VoiceArtifact[] }>(
+    `${GATEWAY_BASE}/v1/voices/artifacts${suffix}`,
+  );
+}
+
+export async function getVoiceCapabilities(): Promise<VoiceCapabilityResponse> {
+  return request<VoiceCapabilityResponse>(`${GATEWAY_BASE}/v1/voices/capabilities`);
+}
+
+export async function archiveVoiceProfile(
+  profileID: string,
+  reason: string,
+): Promise<{ profile: VoiceProfile; archive: VoiceArchivedRecord }> {
+  return request<{ profile: VoiceProfile; archive: VoiceArchivedRecord }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/archive`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
+  );
+}
+
+export async function restoreVoiceProfile(profileID: string): Promise<VoiceProfile> {
+  const response = await request<{ profile: VoiceProfile }>(
+    `${GATEWAY_BASE}/v1/voices/profiles/${encodeURIComponent(profileID)}/restore`,
+    { method: "POST" },
+  );
+  return response.profile;
+}
+
+export async function listVoiceAudit(
+  profileID: string,
+  limit = 100,
+): Promise<{ events: VoiceAuditEvent[] }> {
+  const params = new URLSearchParams({
+    profile_id: profileID,
+    limit: String(limit),
+  });
+  return request<{ events: VoiceAuditEvent[] }>(
+    `${GATEWAY_BASE}/v1/voices/audit?${params.toString()}`,
+  );
+}
+
+export async function previewVoice(
+  input: {
+    text: string;
+    voice_profile_id: string;
+    voice_model_version_id: string;
+    product_id: string;
+    account_id?: string;
+    persona_id?: string;
+    project_id?: string;
+    format?: string;
+    speed?: number;
+  },
+): Promise<{ asset_id: string; content_type: string; size_bytes: number }> {
+  return request<{ asset_id: string; content_type: string; size_bytes: number }>(
+    `${GATEWAY_BASE}/v1/audio/speech`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, operation: "preview" }),
+    },
+  );
 }
 
 export async function listTasks(

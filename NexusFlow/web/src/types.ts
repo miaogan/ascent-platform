@@ -840,4 +840,219 @@ export interface FeedbackEntry {
   updated_at: string;
 }
 
+// ---------- Shared voice workbench ----------
+
+export interface VoiceAuthorization {
+  status: "documented" | "verified" | "revoked" | string;
+  source: string;
+  evidence_asset_id?: string;
+  expires_at?: string | null;
+}
+
+export interface VoiceProfile {
+  voice_profile_id: string;
+  tenant_id: string;
+  owner_id: string;
+  account_id?: string;
+  persona_id?: string;
+  project_id?: string;
+  name: string;
+  description?: string;
+  reference_asset_id: string;
+  reference_content_type: string;
+  reference_sha256: string;
+  reference_duration_ms?: number;
+  reference_source: string;
+  authorization: VoiceAuthorization;
+  state: "active" | "archived" | string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VoiceProductGrant {
+  grant_id: string;
+  tenant_id: string;
+  voice_profile_id: string;
+  product_id: string;
+  scope: {
+    account_id?: string;
+    persona_id?: string;
+    project_id?: string;
+  };
+  permissions: string[];
+  expires_at?: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface VoiceModelVersion {
+  voice_model_version_id: string;
+  tenant_id: string;
+  voice_profile_id: string;
+  version: number;
+  engine: string;
+  mode: "zero_shot" | "imported" | "trained" | string;
+  artifact_asset_id?: string;
+  training_job_id?: string;
+  status: "draft" | "ready" | "published" | "retired" | string;
+  quality?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+  created_by: string;
+  created_at: string;
+  published_at?: string | null;
+  published_by?: string;
+}
+
+export interface VoiceTrainingJob {
+  training_job_id: string;
+  tenant_id: string;
+  voice_profile_id: string;
+  engine: string;
+  executor: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;
+  progress: number;
+  error_code?: string;
+  error?: string;
+  config?: Record<string, unknown>;
+  metrics?: Record<string, unknown>;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface VoiceAuditEvent {
+  audit_id: string;
+  tenant_id: string;
+  voice_profile_id?: string;
+  voice_model_version_id?: string;
+  product_id?: string;
+  action: string;
+  actor_id: string;
+  trace_id?: string;
+  decision: string;
+  error_code?: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface VoiceArtifact {
+  asset_id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+  voice_profile_id: string;
+  voice_model_version_id?: string;
+  version?: number;
+  training_job_id?: string;
+  engine?: string;
+  mode?: string;
+  completeness: "complete" | "incomplete" | "missing" | string;
+  problem?: string;
+}
+
+export interface VoiceTrainingLog {
+  training_job_id: string;
+  status: string;
+  progress: number;
+  executor: string;
+  error_code?: string;
+  error?: string;
+  summary: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  updated_at: string;
+  events: VoiceAuditEvent[];
+}
+
+export interface AuthorizedVoice {
+  voice_profile_id: string;
+  voice_model_version_id: string;
+  version: number;
+  name: string;
+  description?: string;
+  engine: string;
+  account_id?: string;
+  persona_id?: string;
+  project_id?: string;
+  product_id: string;
+  published_at?: string | null;
+}
+
+export interface VoiceParameterProperty {
+  type: "number" | "integer" | "string" | "boolean" | string;
+  title: string;
+  description?: string;
+  default?: unknown;
+  minimum?: number;
+  maximum?: number;
+  enum?: string[];
+}
+
+export interface VoiceParameterSchema {
+  type: "object";
+  required?: string[];
+  properties: Record<string, VoiceParameterProperty>;
+}
+
+export interface VoiceModeCapability {
+  available: boolean;
+  reason?: string;
+  parameters: VoiceParameterSchema;
+}
+
+export interface VoiceEngineCapability {
+  engine: string;
+  label: string;
+  primary: boolean;
+  advanced: boolean;
+  device?: string;
+  modes: Record<string, VoiceModeCapability>;
+}
+
+export interface VoiceCapabilityResponse {
+  default_engine: string;
+  engines: VoiceEngineCapability[];
+}
+
+export interface VoiceAsset {
+  asset_id: string;
+  tenant_id: string;
+  owner_id: string;
+  kind: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface VoiceProfileDetail {
+  profile: VoiceProfile;
+  grants: VoiceProductGrant[];
+  versions: VoiceModelVersion[];
+}
+
+export interface VoiceArchivedRecord {
+  archive_id: string;
+  voice_profile_id: string;
+  reason: string;
+  authorization: VoiceAuthorization;
+  reference_asset_id: string;
+  reference_source: string;
+  account_id?: string;
+  persona_id?: string;
+  project_id?: string;
+  artifact_ids: string[];
+  model_version_ids: string[];
+  grant_ids: string[];
+  training_job_ids: string[];
+  created_by: string;
+  created_at: string;
+  restore_rule: string;
+}
+
 export type { Edge };

@@ -258,6 +258,25 @@ func (s *PostgresVoiceStore) UpdateAuthorization(
 	return s.GetProfile(ctx, tenantID, id)
 }
 
+func (s *PostgresVoiceStore) SetProfileState(
+	ctx context.Context, tenantID, id, state string, updatedAt time.Time,
+) (VoiceProfile, error) {
+	const statement = `UPDATE voice_profiles SET state=$1, updated_at=$2
+		WHERE tenant_id=$3 AND id=$4`
+	result, err := s.db.ExecContext(ctx, statement, state, updatedAt, tenantID, id)
+	if err != nil {
+		return VoiceProfile{}, fmt.Errorf("voice: update profile state: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return VoiceProfile{}, fmt.Errorf("voice: profile state rows: %w", err)
+	}
+	if affected == 0 {
+		return VoiceProfile{}, ErrVoiceNotFound
+	}
+	return s.GetProfile(ctx, tenantID, id)
+}
+
 func (s *PostgresVoiceStore) CreateGrant(ctx context.Context, g ProductGrant) (ProductGrant, error) {
 	permissions, _ := json.Marshal(g.Permissions)
 	const statement = `INSERT INTO voice_product_grants (
@@ -302,6 +321,27 @@ func (s *PostgresVoiceStore) ListGrants(
 		out = append(out, g)
 	}
 	return out, rows.Err()
+}
+
+func (s *PostgresVoiceStore) DeleteGrant(
+	ctx context.Context, tenantID, profileID, grantID string,
+) error {
+	result, err := s.db.ExecContext(ctx,
+		`DELETE FROM voice_product_grants
+		 WHERE tenant_id=$1 AND profile_id=$2 AND id=$3`,
+		tenantID, profileID, grantID,
+	)
+	if err != nil {
+		return fmt.Errorf("voice: delete grant: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("voice: delete grant rows: %w", err)
+	}
+	if affected == 0 {
+		return ErrVoiceNotFound
+	}
+	return nil
 }
 
 func (s *PostgresVoiceStore) CreateVersion(
@@ -489,6 +529,38 @@ func (s *PostgresVoiceStore) GetTrainingJob(
 	decodeMap(config, &j.Config)
 	decodeMap(metrics, &j.Metrics)
 	return j, nil
+}
+
+func (s *PostgresVoiceStore) ListTrainingJobs(
+	ctx context.Context, tenantID, profileID string,
+) ([]TrainingJob, error) {
+	const query = `SELECT id, tenant_id, profile_id, engine, executor, status,
+		progress, error_code, error, config, metrics, created_by, created_at,
+		updated_at, started_at, finished_at
+		FROM voice_training_jobs
+		WHERE tenant_id=$1 AND ($2='' OR profile_id=$2)
+		ORDER BY created_at DESC`
+	rows, err := s.db.QueryContext(ctx, query, tenantID, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("voice: list training jobs: %w", err)
+	}
+	defer rows.Close()
+	out := make([]TrainingJob, 0)
+	for rows.Next() {
+		var j TrainingJob
+		var config, metrics []byte
+		if err := rows.Scan(
+			&j.ID, &j.TenantID, &j.ProfileID, &j.Engine, &j.Executor, &j.Status,
+			&j.Progress, &j.ErrorCode, &j.Error, &config, &metrics, &j.CreatedBy,
+			&j.CreatedAt, &j.UpdatedAt, &j.StartedAt, &j.FinishedAt,
+		); err != nil {
+			return nil, fmt.Errorf("voice: scan training job: %w", err)
+		}
+		decodeMap(config, &j.Config)
+		decodeMap(metrics, &j.Metrics)
+		out = append(out, j)
+	}
+	return out, rows.Err()
 }
 
 func (s *PostgresVoiceStore) UpdateTrainingJob(ctx context.Context, j TrainingJob) (TrainingJob, error) {

@@ -32,6 +32,10 @@ type VoiceTrainer interface {
 	Artifact(ctx context.Context, jobID string) (io.ReadCloser, int64, error)
 }
 
+type VoiceTrainingCanceller interface {
+	Cancel(ctx context.Context, jobID string) error
+}
+
 type HTTPVoiceTrainer struct {
 	baseURL string
 	token   string
@@ -151,10 +155,38 @@ func (t *HTTPVoiceTrainer) Artifact(
 	return resp.Body, resp.ContentLength, nil
 }
 
+func (t *HTTPVoiceTrainer) Cancel(ctx context.Context, jobID string) error {
+	target, err := url.JoinPath(t.baseURL, "v1", "training-jobs", jobID, "cancel")
+	if err != nil {
+		return Unavailable("voice training cancel URL is invalid")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, nil)
+	if err != nil {
+		return err
+	}
+	t.authorize(req)
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return VoiceProfileError(
+			CodeVoiceEngineUnavailable, "voice training dispatcher is unavailable",
+		)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK &&
+		resp.StatusCode != http.StatusNoContent {
+		return decodeEngineError(resp, "voice training")
+	}
+	return nil
+}
+
 func (t *HTTPVoiceTrainer) authorize(req *http.Request) {
 	if t.token != "" {
 		req.Header.Set("Authorization", "Bearer "+t.token)
 	}
+}
+
+func (t *HTTPVoiceTrainer) Ready() bool {
+	return t != nil && strings.TrimSpace(t.baseURL) != ""
 }
 
 func (s *Service) dispatchVoiceTraining(meta Meta, job TrainingJob) (TrainingJob, error) {
@@ -294,3 +326,4 @@ func (s *Service) finishRemoteTraining(job TrainingJob, status RemoteTrainingSta
 }
 
 var _ VoiceTrainer = (*HTTPVoiceTrainer)(nil)
+var _ VoiceTrainingCanceller = (*HTTPVoiceTrainer)(nil)
