@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -80,12 +81,20 @@ def _capture_preview(
     media_id: str,
     output: Path,
 ) -> dict[str, Any]:
-    edge_candidates = [
+    edge_candidates: list[str] = [
         os.environ.get("EDGE_PATH", ""),
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        shutil.which("msedge") or "",
+        shutil.which("microsoft-edge") or "",
     ]
-    edge = next((item for item in edge_candidates if item and Path(item).is_file()), "")
+    for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES"):
+        root = os.environ.get(env_name, "").strip()
+        if root:
+            edge_candidates.append(
+                str(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+            )
+    edge = next(
+        (item for item in edge_candidates if item and Path(item).is_file()), ""
+    )
     if not edge:
         return {
             "status": "blocked",
