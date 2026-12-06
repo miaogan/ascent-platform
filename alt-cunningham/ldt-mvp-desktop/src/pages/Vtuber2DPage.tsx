@@ -6,6 +6,25 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import PersonaPicker, { usePersonaSelection } from '../components/PersonaPicker'
 import AiLabel from '../components/AiLabel'
 import { listAscendedPersonas, ttsStop, authHeaders } from '../api'
+import {
+  Live2DStage,
+  type Live2DStageHandle,
+} from '../avatar/live2d/Live2DStage'
+import {
+  avatarMediaUrl,
+  resolveAvatarMediaBinding,
+  type AvatarMediaRecord,
+  type VoiceModelBinding,
+} from '../avatar/live2d/avatarMedia'
+import { RequestFrameGate } from '../avatar/live2d/frameGate'
+import {
+  live2DConfiguredEnabled,
+  selectedLive2DModel,
+} from '../avatar/live2d/manifest'
+import type {
+  Live2DMetrics,
+  Live2DStatus,
+} from '../avatar/live2d/types'
 
 const clamp01 = (x: any) => { x = Number(x); return x < 0 ? 0 : x > 1 ? 1 : (Number.isFinite(x) ? x : 0) }
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x)
@@ -185,6 +204,8 @@ const DEMO_SCRIPT = [
 
 export default function Vtuber2DPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const live2dRef = useRef<Live2DStageHandle>(null)
+  const live2dModel = useRef(selectedLive2DModel()).current
   const [linked, setLinked] = useState(false)
   const [linkLabel, setLinkLabel] = useState('未连接')
   const [rateBadge, setRateBadge] = useState('— Hz')
@@ -205,9 +226,23 @@ export default function Vtuber2DPage() {
   const [cbSmooth, setCbSmooth] = useState(true)
   const [cbDebug, setCbDebug] = useState(false)
   const [cbMirror, setCbMirror] = useState(true)
-  const [log, setLog] = useState<string[]>([])
+  const [log, setLog] = useState<Array<{ id: number; text: string }>>([])
   const [kv, setKv] = useState<Array<[string, string]>>([])
   const [curEmo, setCurEmo] = useState('neutral')
+  const [live2dOn, setLive2dOn] = useState(() => {
+    const requested = new URLSearchParams(location.search).get('avatar')
+    if (requested === 'placeholder') return false
+    if (requested === 'live2d') return true
+    const stored = localStorage.getItem('ldt_live2d_avatar')
+    return stored === null ? live2DConfiguredEnabled() : stored === 'on'
+  })
+  const [live2dStatus, setLive2dStatus] = useState<Live2DStatus>({
+    phase: 'idle',
+    modelId: live2dModel.id,
+  })
+  const [renderMetrics, setRenderMetrics] = useState<Live2DMetrics | null>(null)
+  const [mediaRecord, setMediaRecord] = useState<AvatarMediaRecord | null>(null)
+  const [mediaBusy, setMediaBusy] = useState(false)
 
   const rt = useRef<any>({
     ws: null, API_BASE: '', mic: null, rateHz: 50, reconnecting: false,
@@ -228,10 +263,19 @@ export default function Vtuber2DPage() {
     // 不用重建 canvas / 不用重跑动画循环。
     PAL: buildPalette(''),
     pid: '',          // 当前人格 id（绘制循环据此决定画立绘还是画色块）
+    frameGate: new RequestFrameGate(),
+    staleFrames: 0,
+    mediaAbort: null as AbortController | null,
+    mediaGeneration: 0,
+    logSequence: 0,
   })
 
   const pushLog = useCallback((msg: string) => {
-    setLog(l => [new Date().toLocaleTimeString() + '  ' + msg, ...l].slice(0, 40))
+    const id = ++rt.current.logSequence
+    setLog(l => [
+      { id, text: new Date().toLocaleTimeString() + '  ' + msg },
+      ...l,
+    ].slice(0, 40))
   }, [])
 
   const pickApi = useCallback(async (): Promise<string> => {
@@ -295,19 +339,42 @@ export default function Vtuber2DPage() {
 
   const handleDrive = useCallback((m: any) => {
     const r = rt.current
+    live2dRef.current?.handleMessage(m)
     if (m.type === 'hello') {
       r.rateHz = m.rate_hz || 50
       setRateBadge(r.rateHz + ' Hz' + (m.viseme ? ' · viseme 开' : ''))
       pushLog(`握手：${r.rateHz}Hz${m.viseme ? ' · viseme 开' : ''}${m.a2d ? ' · 2D 参数开' : ''}`)
       return
     }
+    if (m.type === 'started') {
+      const requestId = String(m.request_id || m.media_id || m.utterance_id || '')
+      if (requestId) r.frameGate.start(requestId)
+      if (m.request_id || m.media_id) {
+        setMediaRecord(current => ({
+          media_id: String(m.media_id || m.request_id),
+          request_id: requestId,
+          duration_ms: Number(m.duration_ms || 0),
+          preview_url: current?.preview_url || '',
+          frames_url: current?.frames_url || '',
+          audio_url: current?.audio_url || '',
+          source_asset_ids: current?.source_asset_ids || [],
+        }))
+      }
+      setRateBadge(r.rateHz + ' Hz · 本句 ' + Math.round(m.duration_ms || 0) + ' ms')
+      return
+    }
     if (m.type === 'drive') {
+      const accepted = r.frameGate.accept(m)
+      if (!accepted.accepted) {
+        r.staleFrames += 1
+        return
+      }
       r.T.mouth = clamp01(m.mouth); r.T.blink = clamp01(m.blink)
       r.T.energy = clamp01(m.energy); r.T.expr = m.expr || 'neutral'
       r.T.source = m.source || 'idle'
       r.T.visemes = (m.visemes && Object.keys(m.visemes).length) ? m.visemes : null
       r.T.a2d = m.a2d || null
-      if (r.T.source === 'audio') setSrcBadge({ text: '口型：真实音频', cls: 'badge ok' })
+      if (r.T.source === 'audio' || r.T.source === 'tts') setSrcBadge({ text: '口型：真实 VoxCPM2 音频', cls: 'badge ok' })
       else if (r.T.source === 'synthetic') setSrcBadge({ text: '口型：合成兜底（非真实）', cls: 'badge warn' })
       else setSrcBadge({ text: '口型：静默', cls: 'badge' })
       setExprBadge('表情：' + (r.T.expr || 'neutral'))
@@ -315,6 +382,11 @@ export default function Vtuber2DPage() {
       return
     }
     if (m.type === 'say' && m.audio_b64) {
+      const sayRequestId = String(m.request_id || m.media_id || '')
+      if (r.frameGate.requestId && sayRequestId && sayRequestId !== r.frameGate.requestId) {
+        r.staleFrames += 1
+        return
+      }
       // 开口瞬间同步换脸，和音频同一拍（与直播间一致）
       if (m.expr) { r.T.expr = m.expr; setCurEmo(m.expr); setExprBadge('表情：' + m.expr) }
       playAudio(m.audio_b64)
@@ -323,11 +395,11 @@ export default function Vtuber2DPage() {
     }
     if (m.type === 'stop') {
       // 房管/管理员点了「停」：立刻收声 + 闭嘴
+      r.frameGate.finish(String(m.request_id || ''))
       stopAudio()
       pushLog('收到 stop：已停止说话')
       return
     }
-    if (m.type === 'started') { setRateBadge(r.rateHz + ' Hz · 本句 ' + Math.round(m.duration_ms || 0) + ' ms'); return }
     if (m.type === 'error') pushLog('服务端报错：' + m.detail)
   }, [pushLog, playAudio, stopAudio])
 
@@ -374,8 +446,8 @@ export default function Vtuber2DPage() {
 
     const smooth = (dt: number) => {
       const on = cbSmooth
-      const K = (tau: number) => (on ? 1 - Math.exp(-dt / tau) : 1)
-      const kFast = K(0.05), kMid = K(0.10), kSlow = K(0.30)
+      const blend = (tau: number) => (on ? 1 - Math.exp(-dt / tau) : 1)
+      const kFast = blend(0.05), kMid = blend(0.10), kSlow = blend(0.30)
       const S = r.S, T = r.T
       S.mouth = lerp(S.mouth, T.mouth, kFast)
       S.blink = lerp(S.blink, T.blink, kFast)
@@ -731,7 +803,7 @@ export default function Vtuber2DPage() {
       ctx.fillStyle = 'rgba(20,16,32,.72)'
       ctx.fillRect(10, 10, w, lines.length * 15 + 10)
       ctx.fillStyle = '#d8f5e6'
-      lines.forEach((l, i) => ctx.fillText(l, 18, 26 + i * 15))
+      lines.forEach((l, i) => { ctx.fillText(l, 18, 26 + i * 15) })
       ctx.restore()
     }
 
@@ -782,6 +854,9 @@ export default function Vtuber2DPage() {
     connectDrive()
     return () => {
       try { rt.current.ws?.close() } catch { /* ignore */ }
+      rt.current.mediaAbort?.abort()
+      rt.current.mediaAbort = null
+      rt.current.frameGate.reset()
       // 切走页面时把在播的语音掐掉并释放 AudioContext，避免后台继续出声
       stopAudio()
       try { rt.current.audioCtx?.close() } catch { /* ignore */ }
@@ -884,17 +959,80 @@ export default function Vtuber2DPage() {
     } finally { setChatBox('') }
   }
 
-  const doSpeak = (e: React.FormEvent) => {
+  const doSpeak = async (e: React.FormEvent) => {
     e.preventDefault()
-    const t = speakBox.trim(); if (!t) return
-    // 带 persona_id：后端才会切到这个人格的 TTS 参考音（否则永远全局那份音色）
-    wsSend({ type: 'speak', text: t, persona_id: personaId || undefined }); setSpeakBox('')
+    const text = speakBox.trim()
+    if (!text || mediaBusy) return
+    setMediaBusy(true)
+    const generation = rt.current.mediaGeneration + 1
+    rt.current.mediaGeneration = generation
+    rt.current.mediaAbort?.abort()
+    const controller = new AbortController()
+    rt.current.mediaAbort = controller
+    const base = rt.current.API_BASE || await pickApi()
+    rt.current.API_BASE = base
+    try {
+      const modelQuery = personaId ? `?persona_id=${encodeURIComponent(personaId)}` : ''
+      const modelsResponse = await fetch(avatarMediaUrl(base, `/voice/model/list${modelQuery}`), {
+        cache: 'no-store',
+        headers: authHeaders(),
+      })
+      const modelsBody = await modelsResponse.json().catch(() => ({}))
+      if (!modelsResponse.ok) {
+        throw new Error(modelsBody?.detail || `读取音色模型失败（HTTP ${modelsResponse.status}）`)
+      }
+      const binding = resolveAvatarMediaBinding(
+        (modelsBody.models || []) as VoiceModelBinding[],
+        personaId || undefined,
+      )
+      if (!binding) {
+        throw new Error('当前人格没有 ready/published 的共享 VoxCPM2 Profile、版本和参考音绑定')
+      }
+      const response = await fetch(avatarMediaUrl(base, '/avatar/media'), {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        signal: controller.signal,
+        body: JSON.stringify({
+          text,
+          expr: curEmo || undefined,
+          persona_id: personaId || undefined,
+          voice_profile_id: binding.voice_profile_id,
+          voice_model_version_id: binding.voice_model_version_id,
+          reference_asset_id: binding.reference_asset_id,
+        }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (generation !== rt.current.mediaGeneration) return
+      if (!response.ok) {
+        throw new Error(body?.detail || `真实 VoxCPM2 媒体生成失败（HTTP ${response.status}）`)
+      }
+      const record = body as AvatarMediaRecord
+      setMediaRecord(record)
+      setSpeakBox('')
+      pushLog(
+        `真实 VoxCPM2 已持久化 · ${Math.round(record.duration_ms)} ms · ${record.media_id}`
+        + ` · ${binding.source_model_id}`,
+      )
+    } catch (error: any) {
+      if (generation === rt.current.mediaGeneration && error?.name !== 'AbortError') {
+        pushLog('Live2D 媒体合成失败：' + (error?.message || error))
+      }
+    } finally {
+      if (generation === rt.current.mediaGeneration) {
+        setMediaBusy(false)
+        rt.current.mediaAbort = null
+      }
+    }
   }
 
   const doIdle = () => { stopMic(); wsSend({ type: 'speak', text: '' }) }
 
   // 停止说话：本地立刻收声（不等广播），同时通知后端清队列 + 广播 stop。
   const doStopSpeak = () => {
+    rt.current.mediaGeneration += 1
+    rt.current.mediaAbort?.abort()
+    rt.current.mediaAbort = null
+    setMediaBusy(false)
     stopAudio()
     ttsStop().catch(() => { /* 离线时只做本地收声 */ })
     pushLog('已停止说话')
@@ -903,7 +1041,10 @@ export default function Vtuber2DPage() {
   const stopMic = () => {
     const r = rt.current
     if (!r.mic) return
-    try { r.mic.stream.getTracks().forEach((t: any) => t.stop()); r.mic.actx.close() } catch { /* ignore */ }
+    try {
+      r.mic.stream.getTracks().forEach((t: any) => { t.stop() })
+      r.mic.actx.close()
+    } catch { /* ignore */ }
     r.mic = null
     setMicOn(false)
   }
@@ -952,21 +1093,69 @@ export default function Vtuber2DPage() {
     pushLog('手动设定表情 → ' + EMO_CN[emo])
   }
 
+  const live2dLabel = !live2dOn
+    ? '回滚：占位诊断'
+    : live2dStatus.phase === 'ready'
+      ? 'Live2D 已就绪'
+      : live2dStatus.phase === 'loading'
+        ? 'Live2D 加载中'
+        : `Live2D 降级${live2dStatus.code ? ` · ${live2dStatus.code}` : ''}`
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="page-header" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <h2>2D 虚拟主播 <small style={{ color: 'var(--fg-2)', fontWeight: 400 }}>程序化 Canvas · 零依赖</small></h2>
-        <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: linked ? 'var(--ok)' : '#555', marginRight: 6 }} />{linkLabel}</span>
+        <h2>2D 虚拟主播 <small style={{ color: 'var(--fg-2)', fontWeight: 400 }}>Live2D 技术验证 · Canvas 回滚</small></h2>
+        <span data-testid="drive-link"><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: linked ? 'var(--ok)' : '#555', marginRight: 6 }} />{linkLabel}</span>
         <span className="badge">{rateBadge}</span>
-        <span className={srcBadge.cls}>{srcBadge.text}</span>
+        <span className={srcBadge.cls} data-testid="drive-source">{srcBadge.text}</span>
         <span className="badge">{exprBadge}</span>
+        <span
+          className={`badge ${live2dStatus.phase === 'ready' ? 'ok' : ''}`}
+          data-testid="live2d-header-status"
+          title={live2dStatus.detail || live2dModel.attribution}
+        >
+          {live2dLabel}
+        </span>
+        {mediaRecord && (
+          <span className="badge ok" data-testid="avatar-media-badge" title={mediaRecord.media_id}>
+            真实媒体：{mediaRecord.media_id.slice(0, 8)} · {Math.round(mediaRecord.duration_ms)}ms
+          </span>
+        )}
         <span className="badge" title="2D 形象：优先用档案 appearance.art 指定的立绘，其次自动找 public/models/personas/<人格id>.jpg；都没有才退回程序化配色形象">
           形象：{personaId || '缺省'}{artReady ? ' · 官方立绘' : hasLook ? ' · 档案配色' : ' · 派生配色'}
         </span>
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-        <div style={{ flex: 1, position: 'relative', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border)', minWidth: 0 }}>
-          <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+        <div
+          style={{
+            flex: 1,
+            position: 'relative',
+            borderRadius: 12,
+            overflow: 'hidden',
+            border: '1px solid var(--border)',
+            minWidth: 0,
+            background:
+              'radial-gradient(circle at 50% 35%, rgba(133,200,255,.22), transparent 38%), linear-gradient(160deg, #13273b, #07111f)',
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            aria-label="Canvas 占位回滚形象"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              visibility: live2dStatus.phase === 'ready' ? 'hidden' : 'visible',
+            }}
+          />
+          <Live2DStage
+            ref={live2dRef}
+            enabled={live2dOn}
+            manifest={live2dModel}
+            onStatus={setLive2dStatus}
+            onMetrics={setRenderMetrics}
+          />
           {/* 合规：AI 生成内容必须常驻显式标识（见 libs/compliance.py） */}
           <AiLabel />
         </div>
@@ -989,8 +1178,8 @@ export default function Vtuber2DPage() {
               <button className="btn primary" type="submit">发送</button>
             </form>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-              <button className="btn" onClick={toggleMic}>{micOn ? '⏹ 停止' : '🎙 用我的声音驱动'}</button>
-              <button className="btn" onClick={doIdle}>待机</button>
+              <button className="btn" type="button" onClick={toggleMic}>{micOn ? '⏹ 停止' : '🎙 用我的声音驱动'}</button>
+              <button className="btn" type="button" onClick={doIdle}>待机</button>
             </div>
             <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--fg-2)' }}>
               回复会经 /chat 生成，同时 /ws/drive 开始播 viseme 口型。
@@ -1001,19 +1190,24 @@ export default function Vtuber2DPage() {
             <h3>情绪（自动识别 + 手动试）</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6 }}>
               {EMOTIONS.map(e => (
-                <button key={e} className={`btn ${curEmo === e ? 'primary' : ''}`} style={{ padding: '6px 4px', fontSize: 12 }} onClick={() => setEmo(e)}>
+                <button key={e} type="button" className={`btn ${curEmo === e ? 'primary' : ''}`} style={{ padding: '6px 4px', fontSize: 12 }} onClick={() => setEmo(e)}>
                   {EMO_CN[e]}
                 </button>
               ))}
             </div>
           </div>
           <div className="card">
-            <h3>让它说一句话</h3>
+            <h3>真实 VoxCPM2 媒体</h3>
             <form onSubmit={doSpeak} style={{ display: 'flex', gap: 8 }}>
-              <input className="input" value={speakBox} onChange={e => setSpeakBox(e.target.value)} placeholder="直接播放一段文本的口型…" style={{ flex: 1 }} />
-              <button className="btn" type="submit">说</button>
+              <input className="input" value={speakBox} onChange={e => setSpeakBox(e.target.value)} placeholder="经共享 VoxCPM2 合成并持久化…" style={{ flex: 1 }} />
+              <button className="btn primary" type="submit" disabled={mediaBusy}>
+                {mediaBusy ? '合成中…' : '合成'}
+              </button>
               <button className="btn" type="button" onClick={doStopSpeak} title="立刻停止当前这句（同时清后端待播队列）">■ 停</button>
             </form>
+            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--fg-2)' }}>
+              使用当前人格已发布的 Profile、模型版本和参考音，音频与 50 Hz 帧会绑定同一个 media ID 送达 Live2D。
+            </p>
           </div>
           <div className="card">
             <h3>实时参数</h3>
@@ -1024,10 +1218,28 @@ export default function Vtuber2DPage() {
                   <dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>{v}</dd>
                 </div>
               ))}
+              <div style={{ display: 'contents' }}>
+                <dt style={{ color: 'var(--fg-2)' }}>渲染</dt>
+                <dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                  {renderMetrics
+                    ? `${renderMetrics.renderFps.toFixed(1)} fps · ${renderMetrics.acceptedFrames} 帧 · 丢弃 ${renderMetrics.staleFrames}`
+                    : '等待 Live2D'}
+                </dd>
+              </div>
             </dl>
           </div>
           <div className="card">
             <h3>表现选项</h3>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--fg-2)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={live2dOn}
+                onChange={e => {
+                  setLive2dOn(e.target.checked)
+                  localStorage.setItem('ldt_live2d_avatar', e.target.checked ? 'on' : 'off')
+                }}
+              /> Live2D 技术验证（关闭后显式回滚到 Canvas）
+            </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--fg-2)', cursor: 'pointer' }}>
               <input type="checkbox" checked={cbSmooth} onChange={e => setCbSmooth(e.target.checked)} /> 客户端补间（掉帧时防跳变）
             </label>
@@ -1041,7 +1253,7 @@ export default function Vtuber2DPage() {
           <div className="card">
             <h3>日志</h3>
             <div style={{ fontSize: 12, color: 'var(--fg-2)', maxHeight: 130, overflowY: 'auto', borderTop: '1px dashed var(--border)', paddingTop: 8 }}>
-              {log.map((l, i) => <div key={i} style={{ padding: '1px 0' }}>{l}</div>)}
+              {log.map(item => <div key={item.id} style={{ padding: '1px 0' }}>{item.text}</div>)}
             </div>
           </div>
         </aside>

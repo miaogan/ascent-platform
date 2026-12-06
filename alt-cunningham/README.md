@@ -64,6 +64,8 @@ ldt-mvp/data/persona/
 ldt-mvp/data/voices/
 ldt-mvp/models/
 ldt-mvp-desktop/public/models/personas/
+ldt-mvp-desktop/public/models/live2d/
+ldt-mvp-desktop/public/vendor/live2dcubismcore.min.js
 ldt-mvp/out/
 outputs/
 ```
@@ -98,6 +100,9 @@ The checked-in examples are templates. Review every path and secret placeholder
 before starting a model or media service. The imported baseline may use its
 existing local development adapters until ERIS-8 replaces them through the
 NexusFlow client.
+
+Live2D technical validation and its separate model/SDK license boundary are
+documented in [docs/live2d-avatar.md](docs/live2d-avatar.md).
 
 ## Tests
 
