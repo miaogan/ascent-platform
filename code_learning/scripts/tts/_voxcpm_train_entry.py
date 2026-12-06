@@ -28,7 +28,10 @@ import runpy
 import sys
 from pathlib import Path
 
-REPO = Path(os.environ.get("LDT_TTS_ROOT", "_tts")) / "VoxCPM-main"
+REPO = Path(
+    os.environ.get("VOXCPM_REPO")
+    or str(Path(os.environ.get("LDT_TTS_ROOT", "_tts")) / "VoxCPM-main")
+)
 
 
 def patch_transformers_scheduler() -> None:

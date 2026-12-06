@@ -37,6 +37,7 @@ def main() -> int:
     ap.add_argument('--dataset', required=True, help='build_voxcpm_dataset.py 的输出目录')
     ap.add_argument('--out', required=True, help='输出目录（放配置与 checkpoint）')
     ap.add_argument('--model', default=str(DEFAULT_MODEL))
+    ap.add_argument('--repo', default='', help='VoxCPM 源码目录；默认沿用 LDT_TTS_ROOT/VoxCPM-main')
     ap.add_argument('--steps', type=int, default=1500)
     ap.add_argument('--batch-size', type=int, default=1)
     ap.add_argument('--grad-accum', type=int, default=16)
@@ -110,7 +111,7 @@ def main() -> int:
 
         cfg_path = out / 'train_config.yaml'
         cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
-    except Exception:
+    except ImportError:
         cfg_path = out / 'train_config.json'
         cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
@@ -125,7 +126,12 @@ def main() -> int:
     if args.dry_run:
         return 0
 
-    return subprocess.call(cmd, cwd=str(REPO))
+    repo = Path(args.repo).resolve() if args.repo else REPO
+    if not (repo / 'scripts' / 'train_voxcpm_finetune.py').is_file():
+        sys.exit(f'找不到 VoxCPM 源码目录: {repo}')
+    env = dict(os.environ)
+    env['VOXCPM_REPO'] = str(repo)
+    return subprocess.call(cmd, cwd=str(repo), env=env)
 
 
 if __name__ == '__main__':

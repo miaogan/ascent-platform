@@ -409,27 +409,25 @@ func TestVoiceTrainingLifecycleIsTraceable(t *testing.T) {
 	service, _, _ := newSpeechTestService(t, provider)
 	profile, _, _, _ := createVoiceFixture(t, service)
 
-	rec := voiceCall(
-		t, service, http.MethodPost,
-		"/v1/voices/profiles/"+profile.ID+"/training-jobs", "t1",
-		`{"engine":"rvc","executor":"local_gpu","config":{"epochs":2}}`,
-	)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create training = %d %s", rec.Code, rec.Body.String())
+	now := time.Now().UTC()
+	job, err := service.voices.CreateTrainingJob(context.Background(), TrainingJob{
+		ID: "training-lifecycle", TenantID: "t1", ProfileID: profile.ID,
+		Engine: VoiceEngineRVC, Executor: "local_gpu", Status: TrainingQueued,
+		CreatedBy: "voice-admin", CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create training: %v", err)
 	}
-	var created struct {
+	created := struct {
 		Job TrainingJob `json:"training_job"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode training: %v", err)
-	}
-	if created.Job.Status != TrainingQueued {
-		t.Fatalf("initial training = %+v", created.Job)
-	}
-	rec = voiceCall(
+	}{Job: job}
+	rec := voiceCall(
 		t, service, http.MethodGet, "/v1/voices/training-jobs/"+created.Job.ID,
 		"t1", "",
 	)
+	if created.Job.Status != TrainingQueued {
+		t.Fatalf("initial training = %+v", created.Job)
+	}
 	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(created.Job.ID)) {
 		t.Fatalf("get training = %d %s", rec.Code, rec.Body.String())
 	}
@@ -446,7 +444,7 @@ func TestVoiceTrainingLifecycleIsTraceable(t *testing.T) {
 			t.Fatalf("update training = %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	job, err := service.voices.GetTrainingJob(context.Background(), "t1", created.Job.ID)
+	job, err = service.voices.GetTrainingJob(context.Background(), "t1", created.Job.ID)
 	if err != nil {
 		t.Fatalf("get training: %v", err)
 	}

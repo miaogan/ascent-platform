@@ -90,6 +90,7 @@ func (s *Service) Handler() http.Handler {
 	)
 	mux.HandleFunc("POST /v1/voices/profiles/{id}/training-jobs", s.createVoiceTrainingJob)
 	mux.HandleFunc("GET /v1/voices/training-jobs/{id}", s.getVoiceTrainingJob)
+	mux.HandleFunc("POST /v1/voices/training-jobs/{id}/cancel", s.cancelVoiceTrainingJob)
 	mux.HandleFunc("PATCH /v1/voices/training-jobs/{id}", s.updateVoiceTrainingJob)
 	mux.HandleFunc("GET /v1/voices/audit", s.listVoiceAudit)
 	return mux

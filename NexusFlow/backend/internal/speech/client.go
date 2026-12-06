@@ -225,6 +225,18 @@ func (c *Client) GetVoiceTrainingJob(
 	return out.Job, err
 }
 
+func (c *Client) CancelVoiceTrainingJob(
+	ctx context.Context, meta Meta, jobID string,
+) (TrainingJob, error) {
+	var out struct {
+		Job TrainingJob `json:"training_job"`
+	}
+	err := c.call(
+		ctx, meta, "/v1/voices/training-jobs/"+jobID+"/cancel", struct{}{}, &out,
+	)
+	return out.Job, err
+}
+
 func (c *Client) ListVoiceAudit(
 	ctx context.Context, meta Meta, profileID string, limit int,
 ) ([]VoiceAuditEvent, error) {

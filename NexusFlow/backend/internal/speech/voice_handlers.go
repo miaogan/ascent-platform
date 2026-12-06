@@ -2,7 +2,10 @@ package speech
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,9 +46,10 @@ type CreateVoiceModelRequest struct {
 }
 
 type CreateVoiceTrainingJobRequest struct {
-	Engine   string         `json:"engine"`
-	Executor string         `json:"executor"`
-	Config   map[string]any `json:"config,omitempty"`
+	Engine         string         `json:"engine"`
+	Executor       string         `json:"executor"`
+	IdempotencyKey string         `json:"idempotency_key,omitempty"`
+	Config         map[string]any `json:"config,omitempty"`
 }
 
 type UpdateVoiceTrainingJobRequest struct {
@@ -526,21 +530,50 @@ func (s *Service) createVoiceTrainingJob(w http.ResponseWriter, r *http.Request)
 		writeSpeechError(w, Invalid("executor is required"), meta.TraceID)
 		return
 	}
+	if profile.State != VoiceProfileActive {
+		writeSpeechError(w, VoiceProfileError(
+			CodeVoiceInvalidState, "voice profile is not active",
+		), meta.TraceID)
+		return
+	}
+	if code, message := profile.Authorization.Valid(timeNowUTC()); code != "" {
+		writeSpeechError(w, VoiceProfileError(code, message), meta.TraceID)
+		return
+	}
+	if request.Engine == VoiceEngineVoxCPM2 {
+		config, idempotencyKey, err := s.normalizeVoxCPMTrainingConfig(
+			r.Context(), meta, profile, request.Executor, request.IdempotencyKey, request.Config,
+		)
+		if err != nil {
+			writeSpeechError(w, err, meta.TraceID)
+			return
+		}
+		request.Config = config
+		request.IdempotencyKey = idempotencyKey
+	}
 	now := timeNowUTC()
 	job := TrainingJob{
-		ID:        uuid.NewString(),
-		TenantID:  meta.TenantID,
-		ProfileID: profile.ID,
-		Engine:    request.Engine,
-		Executor:  request.Executor,
-		Status:    TrainingQueued,
-		Config:    cloneMap(request.Config),
-		CreatedBy: meta.UserID,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:             uuid.NewString(),
+		TenantID:       meta.TenantID,
+		ProfileID:      profile.ID,
+		Engine:         request.Engine,
+		Executor:       request.Executor,
+		IdempotencyKey: request.IdempotencyKey,
+		Status:         TrainingQueued,
+		Config:         cloneMap(request.Config),
+		CreatedBy:      meta.UserID,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	saved, err := s.voices.CreateTrainingJob(r.Context(), job)
 	if err != nil {
+		if errors.Is(err, ErrVoiceDuplicate) {
+			writeSpeechError(w, VoiceProfileError(
+				CodeVoiceTrainingDuplicate,
+				"an identical training request was already submitted; retry with a new idempotency key only after changing the request",
+			), meta.TraceID)
+			return
+		}
 		writeSpeechError(w, Unavailable("voice training job could not be stored"), meta.TraceID)
 		return
 	}
@@ -556,6 +589,181 @@ func (s *Service) createVoiceTrainingJob(w http.ResponseWriter, r *http.Request)
 		Metadata:  map[string]any{"training_job_id": saved.ID, "engine": saved.Engine},
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"training_job": saved})
+}
+
+const CodeVoiceTrainingDatasetRequired = "VOICE_TRAINING_DATASET_REQUIRED"
+
+func (s *Service) normalizeVoxCPMTrainingConfig(
+	ctx context.Context,
+	meta Meta,
+	profile VoiceProfile,
+	executor string,
+	requestKey string,
+	input map[string]any,
+) (map[string]any, string, error) {
+	if executor != "voxcpm2_lora" && executor != "local_gpu" && executor != "voxcpm2" {
+		return nil, "", VoiceProfileError(
+			CodeVoiceInvalidRequestValue,
+			"VoxCPM2 training executor must be voxcpm2_lora or local_gpu",
+		)
+	}
+	config := cloneMap(input)
+	if config == nil {
+		config = map[string]any{}
+	}
+	if dryRun, _ := config["dry_run"].(bool); dryRun {
+		return nil, "", Invalid("dry-run is not accepted as real training")
+	}
+	referenceID := strings.TrimSpace(stringValue(config["reference_asset_id"]))
+	if referenceID == "" {
+		referenceID = profile.ReferenceAssetID
+	}
+	if referenceID != profile.ReferenceAssetID {
+		return nil, "", VoiceProfileError(
+			CodeVoiceInvalidReference,
+			"training reference audio must be the authorized Profile reference asset",
+		)
+	}
+	language := strings.TrimSpace(stringValue(config["language"]))
+	if language == "" {
+		language = "zh"
+	}
+	transcript := strings.TrimSpace(stringValue(config["transcript"]))
+	rawSamples, _ := config["samples"].([]any)
+	datasetIDs := anyStringSlice(config["dataset_asset_ids"])
+	if len(rawSamples) == 0 {
+		if len(datasetIDs) == 0 {
+			return nil, "", VoiceProfileError(
+				CodeVoiceTrainingDatasetRequired,
+				"LoRA training needs uploaded samples with transcripts; one reference "+
+					"audio clip only supports zero-shot inference",
+			)
+		}
+		if transcript == "" {
+			return nil, "", VoiceProfileError(
+				CodeVoiceTrainingDatasetRequired,
+				"LoRA training samples require a transcript for each uploaded clip",
+			)
+		}
+		for _, assetID := range datasetIDs {
+			rawSamples = append(rawSamples, map[string]any{
+				"asset_id": assetID, "transcript": transcript, "language": language,
+			})
+		}
+	}
+	if len(rawSamples) > 2000 {
+		return nil, "", Invalid("at most 2000 training samples are supported")
+	}
+	samples := make([]any, 0, len(rawSamples))
+	seen := map[string]struct{}{}
+	for index, raw := range rawSamples {
+		sample, ok := raw.(map[string]any)
+		if !ok {
+			return nil, "", Invalid("training samples are invalid")
+		}
+		assetID := strings.TrimSpace(stringValue(sample["asset_id"]))
+		if assetID == "" {
+			return nil, "", Invalid("each training sample must identify an asset")
+		}
+		if _, duplicate := seen[assetID]; duplicate {
+			return nil, "", Invalid("training sample assets must be unique")
+		}
+		seen[assetID] = struct{}{}
+		sampleText := strings.TrimSpace(stringValue(sample["transcript"]))
+		if sampleText == "" {
+			sampleText = transcript
+		}
+		if sampleText == "" {
+			return nil, "", VoiceProfileError(
+				CodeVoiceTrainingDatasetRequired,
+				fmt.Sprintf("training sample %d has no transcript", index),
+			)
+		}
+		audio, err := s.assets.Get(ctx, meta.TenantID, assetID)
+		if err != nil || audio.Kind != asset.KindAudioInput ||
+			asset.FormatForContentType(audio.ContentType) == "" {
+			return nil, "", VoiceProfileError(
+				CodeVoiceInvalidTrainingSampleID,
+				fmt.Sprintf("training sample %d is not an available audio asset in this tenant", index),
+			)
+		}
+		sampleLanguage := strings.TrimSpace(stringValue(sample["language"]))
+		if sampleLanguage == "" {
+			sampleLanguage = language
+		}
+		samples = append(samples, map[string]any{
+			"index": index, "asset_id": audio.ID, "sha256": audio.SHA256,
+			"transcript": sampleText, "language": sampleLanguage,
+		})
+	}
+	hyperparameters := map[string]any{}
+	if raw, ok := config["hyperparameters"].(map[string]any); ok {
+		hyperparameters = cloneMap(raw)
+	}
+	for _, key := range []string{
+		"steps", "batch_size", "grad_accum", "learning_rate", "lora_r",
+		"lora_alpha", "save_interval", "val_ratio",
+	} {
+		if value, exists := config[key]; exists {
+			hyperparameters[key] = value
+		}
+	}
+	canonical, _ := json.Marshal(map[string]any{
+		"profile_id": profile.ID, "reference_asset_id": referenceID,
+		"samples": samples, "language": language, "hyperparameters": hyperparameters,
+	})
+	sum := sha256.Sum256(canonical)
+	idempotencyKey := strings.TrimSpace(requestKey)
+	if idempotencyKey == "" {
+		idempotencyKey = strings.TrimSpace(stringValue(config["idempotency_key"]))
+	}
+	if idempotencyKey == "" {
+		if meta.RequestID != "" {
+			idempotencyKey = "request:" + meta.RequestID
+		} else {
+			idempotencyKey = fmt.Sprintf("config:%x", sum)
+		}
+	}
+	return map[string]any{
+		"reference_asset_id": referenceID,
+		"dataset_asset_ids":  datasetIDs,
+		"samples":            samples,
+		"language":           language,
+		"framework":          firstVoiceValue(stringValue(config["framework"]), VoiceEngineVoxCPM2),
+		"framework_version":  stringValue(config["framework_version"]),
+		"hyperparameters":    hyperparameters,
+		"authorization": map[string]any{
+			"status": profile.Authorization.Status, "source": profile.Authorization.Source,
+			"evidence_asset_id": profile.Authorization.EvidenceAssetID,
+			"expires_at":        profile.Authorization.ExpiresAt,
+		},
+	}, idempotencyKey, nil
+}
+
+func stringValue(value any) string {
+	text, _ := value.(string)
+	return text
+}
+
+func anyStringSlice(value any) []string {
+	raw, _ := value.([]any)
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		text := strings.TrimSpace(stringValue(item))
+		if text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+func firstVoiceValue(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 func (s *Service) updateVoiceTrainingJob(w http.ResponseWriter, r *http.Request) {
@@ -634,6 +842,50 @@ func (s *Service) getVoiceTrainingJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"training_job": job})
+}
+
+func (s *Service) cancelVoiceTrainingJob(w http.ResponseWriter, r *http.Request) {
+	meta, ok := s.authorize(w, r)
+	if !ok {
+		return
+	}
+	job, err := s.voices.GetTrainingJob(r.Context(), meta.TenantID, r.PathValue("id"))
+	if err != nil {
+		writeVoiceStoreError(w, err, meta.TraceID, CodeVoiceModelNotFound, "training job not found")
+		return
+	}
+	if job.Status != TrainingQueued && job.Status != TrainingRunning {
+		writeSpeechError(w, VoiceProfileError(
+			CodeVoiceInvalidTrainingState, "only queued or running training jobs can be cancelled",
+		), meta.TraceID)
+		return
+	}
+	canceller, supported := s.trainer.(VoiceTrainingCanceller)
+	if !supported {
+		writeSpeechError(w, VoiceProfileError(
+			CodeVoiceEngineUnavailable,
+			"the configured training executor does not expose cancellation",
+		), meta.TraceID)
+		return
+	}
+	cancelCtx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := canceller.Cancel(cancelCtx, job.ID); err != nil {
+		writeSpeechError(w, err, meta.TraceID)
+		return
+	}
+	s.auditVoice(r.Context(), meta, VoiceAuditEvent{
+		ProfileID: job.ProfileID,
+		Action:    "voice.training.cancel.request",
+		Decision:  "allow",
+		Metadata: map[string]any{
+			"training_job_id": job.ID,
+			"status":          job.Status,
+		},
+	})
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"training_job": job, "cancellation_requested": true,
+	})
 }
 
 func (s *Service) listVoiceAudit(w http.ResponseWriter, r *http.Request) {

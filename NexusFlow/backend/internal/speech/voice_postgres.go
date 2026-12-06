@@ -90,6 +90,7 @@ var voiceSchemaStatements = []string{
 		profile_id TEXT NOT NULL,
 		engine VARCHAR(32) NOT NULL,
 		executor TEXT NOT NULL,
+		idempotency_key TEXT NOT NULL DEFAULT '',
 		status VARCHAR(32) NOT NULL,
 		progress INTEGER NOT NULL,
 		error_code TEXT NOT NULL DEFAULT '',
@@ -107,6 +108,11 @@ var voiceSchemaStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS voice_training_jobs_profile_idx
 		ON voice_training_jobs (tenant_id, profile_id, created_at DESC)`,
+	`ALTER TABLE voice_training_jobs
+		ADD COLUMN IF NOT EXISTS idempotency_key TEXT NOT NULL DEFAULT ''`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS voice_training_jobs_idempotency_uidx
+		ON voice_training_jobs (tenant_id, profile_id, idempotency_key)
+		WHERE idempotency_key <> ''`,
 	`CREATE TABLE IF NOT EXISTS voice_audit_events (
 		id TEXT PRIMARY KEY,
 		tenant_id TEXT NOT NULL,
@@ -452,15 +458,18 @@ func (s *PostgresVoiceStore) CreateTrainingJob(ctx context.Context, j TrainingJo
 	config, _ := json.Marshal(j.Config)
 	metrics, _ := json.Marshal(j.Metrics)
 	const statement = `INSERT INTO voice_training_jobs (
-		id, tenant_id, profile_id, engine, executor, status, progress, error_code,
+		id, tenant_id, profile_id, engine, executor, idempotency_key, status, progress, error_code,
 		error, config, metrics, created_by, created_at, updated_at, started_at, finished_at
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`
 	_, err := s.db.ExecContext(ctx, statement,
-		j.ID, j.TenantID, j.ProfileID, j.Engine, j.Executor, j.Status,
-		j.Progress, j.ErrorCode, j.Error, config, metrics, j.CreatedBy,
+		j.ID, j.TenantID, j.ProfileID, j.Engine, j.Executor, j.IdempotencyKey,
+		j.Status, j.Progress, j.ErrorCode, j.Error, config, metrics, j.CreatedBy,
 		j.CreatedAt, j.UpdatedAt, j.StartedAt, j.FinishedAt,
 	)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
+			return TrainingJob{}, ErrVoiceDuplicate
+		}
 		return TrainingJob{}, fmt.Errorf("voice: insert training job: %w", err)
 	}
 	return j, nil
@@ -469,15 +478,16 @@ func (s *PostgresVoiceStore) CreateTrainingJob(ctx context.Context, j TrainingJo
 func (s *PostgresVoiceStore) GetTrainingJob(
 	ctx context.Context, tenantID, id string,
 ) (TrainingJob, error) {
-	const query = `SELECT id, tenant_id, profile_id, engine, executor, status,
+	const query = `SELECT id, tenant_id, profile_id, engine, executor, idempotency_key, status,
 		progress, error_code, error, config, metrics, created_by, created_at,
 		updated_at, started_at, finished_at
 		FROM voice_training_jobs WHERE tenant_id=$1 AND id=$2`
 	var j TrainingJob
 	var config, metrics []byte
 	err := s.db.QueryRowContext(ctx, query, tenantID, id).Scan(
-		&j.ID, &j.TenantID, &j.ProfileID, &j.Engine, &j.Executor, &j.Status,
-		&j.Progress, &j.ErrorCode, &j.Error, &config, &metrics, &j.CreatedBy,
+		&j.ID, &j.TenantID, &j.ProfileID, &j.Engine, &j.Executor,
+		&j.IdempotencyKey, &j.Status, &j.Progress, &j.ErrorCode, &j.Error,
+		&config, &metrics, &j.CreatedBy,
 		&j.CreatedAt, &j.UpdatedAt, &j.StartedAt, &j.FinishedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

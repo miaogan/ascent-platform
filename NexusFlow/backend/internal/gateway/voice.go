@@ -257,6 +257,22 @@ func (g *Gateway) getVoiceTrainingJob(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"training_job": job})
 }
 
+func (g *Gateway) cancelVoiceTrainingJob(c *gin.Context) {
+	if g.speechVoiceUnavailable(c) {
+		return
+	}
+	job, err := g.speech.CancelVoiceTrainingJob(
+		c.Request.Context(), gatewaySpeechMeta(c), c.Param("id"),
+	)
+	if err != nil {
+		writeGatewaySpeechError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{
+		"training_job": job, "cancellation_requested": true,
+	})
+}
+
 func (g *Gateway) listVoiceAudit(c *gin.Context) {
 	if g.speechVoiceUnavailable(c) {
 		return

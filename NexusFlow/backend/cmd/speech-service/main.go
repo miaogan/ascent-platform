@@ -114,7 +114,7 @@ func main() {
 		Quota: quota, Voices: voiceStore,
 		Trainer: speech.NewHTTPVoiceTrainer(
 			cfg.SpeechVoiceTrainingURL, engineToken, cfg.SpeechVoiceTrainingTimeout,
-		),
+		).WithAssets(assetStore, objects),
 	})
 	if !provider.ASRReady() {
 		logger.Warn("ASR provider is not configured; ASR will fail closed")

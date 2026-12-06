@@ -9,6 +9,7 @@ import (
 )
 
 var ErrVoiceNotFound = errors.New("voice record not found")
+var ErrVoiceDuplicate = errors.New("voice record already exists")
 
 type VoiceStore interface {
 	CreateProfile(ctx context.Context, profile VoiceProfile) (VoiceProfile, error)
@@ -202,6 +203,15 @@ func (s *MemoryVoiceStore) PublishVersion(
 func (s *MemoryVoiceStore) CreateTrainingJob(_ context.Context, job TrainingJob) (TrainingJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if job.IdempotencyKey != "" {
+		for _, existing := range s.jobs {
+			if existing.TenantID == job.TenantID &&
+				existing.ProfileID == job.ProfileID &&
+				existing.IdempotencyKey == job.IdempotencyKey {
+				return TrainingJob{}, ErrVoiceDuplicate
+			}
+		}
+	}
 	s.jobs[voiceProfileKey(job.TenantID, job.ID)] = cloneJob(job)
 	return job, nil
 }

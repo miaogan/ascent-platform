@@ -39,21 +39,25 @@ const (
 	TrainingFailed    = "failed"
 	TrainingCancelled = "cancelled"
 
-	CodeVoiceNotFound             = "VOICE_NOT_FOUND"
-	CodeVoiceModelNotFound        = "VOICE_MODEL_NOT_FOUND"
-	CodeVoiceModelNotPublished    = "VOICE_MODEL_NOT_PUBLISHED"
-	CodeVoiceAuthorizationMissing = "VOICE_AUTHORIZATION_MISSING"
-	CodeVoiceAuthorizationExpired = "VOICE_AUTHORIZATION_EXPIRED"
-	CodeVoiceAuthorizationRevoked = "VOICE_AUTHORIZATION_REVOKED"
-	CodeVoiceProductForbidden     = "VOICE_PRODUCT_FORBIDDEN"
-	CodeVoiceScopeForbidden       = "VOICE_SCOPE_FORBIDDEN"
-	CodeVoiceInvalidState         = "VOICE_INVALID_STATE"
-	CodeVoiceInvalidReference     = "VOICE_INVALID_REFERENCE"
-	CodeVoiceInvalidTrainingState = "VOICE_INVALID_TRAINING_STATE"
-	CodeVoiceArtifactNotFound     = "VOICE_ARTIFACT_NOT_FOUND"
-	CodeVoiceEngineUnavailable    = "VOICE_ENGINE_UNAVAILABLE"
-	CodeVoiceEngineUnhealthy      = "VOICE_ENGINE_UNHEALTHY"
-	CodeVoiceEngineRejected       = "VOICE_ENGINE_REJECTED"
+	CodeVoiceTrainingDuplicate = "VOICE_TRAINING_DUPLICATE_SUBMISSION"
+
+	CodeVoiceNotFound                = "VOICE_NOT_FOUND"
+	CodeVoiceModelNotFound           = "VOICE_MODEL_NOT_FOUND"
+	CodeVoiceModelNotPublished       = "VOICE_MODEL_NOT_PUBLISHED"
+	CodeVoiceAuthorizationMissing    = "VOICE_AUTHORIZATION_MISSING"
+	CodeVoiceAuthorizationExpired    = "VOICE_AUTHORIZATION_EXPIRED"
+	CodeVoiceAuthorizationRevoked    = "VOICE_AUTHORIZATION_REVOKED"
+	CodeVoiceProductForbidden        = "VOICE_PRODUCT_FORBIDDEN"
+	CodeVoiceScopeForbidden          = "VOICE_SCOPE_FORBIDDEN"
+	CodeVoiceInvalidState            = "VOICE_INVALID_STATE"
+	CodeVoiceInvalidReference        = "VOICE_INVALID_REFERENCE"
+	CodeVoiceInvalidTrainingState    = "VOICE_INVALID_TRAINING_STATE"
+	CodeVoiceArtifactNotFound        = "VOICE_ARTIFACT_NOT_FOUND"
+	CodeVoiceInvalidRequestValue     = "VOICE_INVALID_REQUEST"
+	CodeVoiceInvalidTrainingSampleID = "VOICE_INVALID_TRAINING_SAMPLE"
+	CodeVoiceEngineUnavailable       = "VOICE_ENGINE_UNAVAILABLE"
+	CodeVoiceEngineUnhealthy         = "VOICE_ENGINE_UNHEALTHY"
+	CodeVoiceEngineRejected          = "VOICE_ENGINE_REJECTED"
 )
 
 var voiceEngines = map[string]struct{}{
@@ -149,22 +153,23 @@ type VoiceModelVersion struct {
 }
 
 type TrainingJob struct {
-	ID         string         `json:"training_job_id"`
-	TenantID   string         `json:"tenant_id"`
-	ProfileID  string         `json:"voice_profile_id"`
-	Engine     string         `json:"engine"`
-	Executor   string         `json:"executor"`
-	Status     string         `json:"status"`
-	Progress   int            `json:"progress"`
-	ErrorCode  string         `json:"error_code,omitempty"`
-	Error      string         `json:"error,omitempty"`
-	Config     map[string]any `json:"config,omitempty"`
-	Metrics    map[string]any `json:"metrics,omitempty"`
-	CreatedBy  string         `json:"created_by"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
-	StartedAt  *time.Time     `json:"started_at,omitempty"`
-	FinishedAt *time.Time     `json:"finished_at,omitempty"`
+	ID             string         `json:"training_job_id"`
+	TenantID       string         `json:"tenant_id"`
+	ProfileID      string         `json:"voice_profile_id"`
+	Engine         string         `json:"engine"`
+	Executor       string         `json:"executor"`
+	IdempotencyKey string         `json:"idempotency_key,omitempty"`
+	Status         string         `json:"status"`
+	Progress       int            `json:"progress"`
+	ErrorCode      string         `json:"error_code,omitempty"`
+	Error          string         `json:"error,omitempty"`
+	Config         map[string]any `json:"config,omitempty"`
+	Metrics        map[string]any `json:"metrics,omitempty"`
+	CreatedBy      string         `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	StartedAt      *time.Time     `json:"started_at,omitempty"`
+	FinishedAt     *time.Time     `json:"finished_at,omitempty"`
 }
 
 // VoiceAuditEvent is append-only. Metadata deliberately stores an allowlisted
@@ -218,7 +223,8 @@ func VoiceProfileError(code, message string) *Error {
 		CodeVoiceAuthorizationMissing, CodeVoiceAuthorizationExpired,
 		CodeVoiceAuthorizationRevoked:
 		status = http.StatusForbidden
-	case CodeVoiceModelNotPublished, CodeVoiceInvalidState, CodeVoiceInvalidTrainingState:
+	case CodeVoiceModelNotPublished, CodeVoiceInvalidState, CodeVoiceInvalidTrainingState,
+		CodeVoiceTrainingDuplicate:
 		status = http.StatusConflict
 	case CodeVoiceEngineUnavailable, CodeVoiceEngineUnhealthy:
 		status = http.StatusServiceUnavailable

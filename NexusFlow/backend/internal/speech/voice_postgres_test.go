@@ -2,6 +2,7 @@ package speech
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -80,6 +81,29 @@ func TestPostgresVoiceStoreLifecycle(t *testing.T) {
 		}, VoicePermissionInference, now.Add(time.Minute),
 	) {
 		t.Fatal("persisted grant did not authorize inference")
+	}
+	training, err := store.CreateTrainingJob(ctx, TrainingJob{
+		ID: uuid.NewString(), TenantID: tenantID, ProfileID: profile.ID,
+		Engine: VoiceEngineVoxCPM2, Executor: "voxcpm2_lora",
+		IdempotencyKey: "postgres-training-idem-1", Status: TrainingQueued,
+		Config:    map[string]any{"steps": float64(1)},
+		CreatedBy: "owner-1", CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create training job: %v", err)
+	}
+	storedTraining, err := store.GetTrainingJob(ctx, tenantID, training.ID)
+	if err != nil || storedTraining.IdempotencyKey != "postgres-training-idem-1" {
+		t.Fatalf("stored training = %+v, err=%v", storedTraining, err)
+	}
+	_, err = store.CreateTrainingJob(ctx, TrainingJob{
+		ID: uuid.NewString(), TenantID: tenantID, ProfileID: profile.ID,
+		Engine: VoiceEngineVoxCPM2, Executor: "voxcpm2_lora",
+		IdempotencyKey: "postgres-training-idem-1", Status: TrainingQueued,
+		CreatedBy: "owner-1", CreatedAt: now, UpdatedAt: now,
+	})
+	if !errors.Is(err, ErrVoiceDuplicate) {
+		t.Fatalf("duplicate training error = %v", err)
 	}
 	event := VoiceAuditEvent{
 		ID: uuid.NewString(), TenantID: tenantID, ProfileID: profile.ID,

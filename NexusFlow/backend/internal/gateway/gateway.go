@@ -377,6 +377,7 @@ func (g *Gateway) Router() *gin.Engine {
 	v1.POST("/voices/profiles/:id/versions/:versionId/publish", RequirePermission("voice:manage"), g.publishVoiceModelVersion)
 	v1.POST("/voices/profiles/:id/training-jobs", RequirePermission("voice:manage"), g.createVoiceTrainingJob)
 	v1.GET("/voices/training-jobs/:id", RequirePermission("voice:manage"), g.getVoiceTrainingJob)
+	v1.POST("/voices/training-jobs/:id/cancel", RequirePermission("voice:manage"), g.cancelVoiceTrainingJob)
 	v1.PATCH("/voices/training-jobs/:id", RequirePermission("voice:manage"), g.updateVoiceTrainingJob)
 	v1.GET("/voices/audit", RequirePermission("voice:manage"), g.listVoiceAudit)
 	// Cascade delete: object storage + retrieval index + task record.
