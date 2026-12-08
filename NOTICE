@@ -35,9 +35,27 @@ third-party datasets that are not committed here.
 Bundled browser runtimes
 ------------------------
 
-The digital-human desktop client vendors PixiJS 7.4.2 and
-`pixi-live2d-display` 0.4.0 under `digital-human/frontend/public/vendor/`.
-Both are MIT licensed. Their upstream notices remain in the bundled files.
+The digital-human desktop client vendors eight MIT-licensed browser runtimes under
+`digital-human/frontend/public/vendor/`. Their upstream notices remain in the
+bundled files.
+
+| Component | Version | License | Path |
+| --- | --- | --- | --- |
+| PixiJS | 7.4.2 | MIT | `pixi.min.js` |
+| pixi-live2d-display | 0.4.0 | MIT | `pixi-live2d-display.cubism4.min.js` |
+| Three.js core | r186 | MIT | `three.core.js` |
+| Three.js module | r186 | MIT | `three.module.js` |
+| Three.js BufferGeometryUtils | r186 | MIT | `addons/utils/BufferGeometryUtils.js` |
+| Three.js GLTFLoader | r186 | MIT | `addons/loaders/GLTFLoader.js` |
+| Three.js SkeletonUtils | r186 | MIT | `addons/utils/SkeletonUtils.js` |
+| @pixiv/three-vrm | 3.5.5 | MIT | `three-vrm.module.js` |
+
+The Live2D Cubism Core is proprietary and is not vendored here; the room stage
+fetches it from the official CDN on demand. The Live2D sample model is likewise
+not distributed: `digital-human/frontend/live2d-sample-sources.json` records the
+official source and per-file hashes, and
+`digital-human/frontend/scripts/fetch-live2d-sample.mjs` retrieves and verifies it
+locally. Fetched files are git-ignored and never enter the public tree.
 
 Digital-human assets
 --------------------

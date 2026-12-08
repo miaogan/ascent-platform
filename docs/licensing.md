@@ -68,3 +68,33 @@ SBOM 和传递第三方声明集。模型与数据集许可证必须与软件许
 人格记录、录音、截图、生成媒体和模型权重。源码引用或示例配置名称不授予这些资产
 的权利。本地限定边界见[导入来源](../digital-human/docs/current/import-provenance.md)和项目
 [README](../digital-human/README.md)。
+
+### 为什么非商业许可素材不能进公开树
+
+部分第三方角色素材以 CC BY-NC-SA 4.0 授权。这类素材可以自由查看、分享和改编，
+但**禁止商用**，且改编作品必须以同一许可再分发。把它放进本仓库会产生两处冲突：
+
+- **根许可越权。** 根目录 [LICENSE](../LICENSE) 是 MIT，向整棵树授予商用与再许可
+  权。把仅限非商业的素材放进来，等于用 MIT 承诺了本项目并未取得的权利；任何克隆者
+  都会合理地认为 MIT 覆盖这些文件。
+- **许可不兼容。** MIT 不是 BY-NC-SA 的兼容许可，无法用来再许可该素材。相同方式
+  共享条款还要求改编作品继续保持 BY-NC-SA，会在产品中永久留下一块非商业区域。
+
+因此门禁采取失败关闭：只有 `commercial` 为 `allowed` 且许可在
+[白名单](../assets/license-whitelist.json) 内的资产才能标为绿色并被 Git 跟踪。
+非商业素材记录在[本地清单](../assets/local-only-inventory.json)，保留在本地使用，
+不进入公开树。
+
+需要说明的是，这属于**证据与授权范围**问题，不是对该素材合法性的判断：它可以
+在非商业条件下合法使用，只是本仓库的许可结构无法容纳它。若要公开使用，需要
+单独取得权利人的书面授权，或改用许可兼容的素材。
+
+Live2D 官方示例模型属于许可兼容的情形，适用
+`LicenseRef-Live2D-Free-Material`（见[署名清单](../assets/attribution.md)）。仓库
+不分发模型数据与 Cubism Core，改由
+[`fetch-live2d-sample.mjs`](../digital-human/frontend/scripts/fetch-live2d-sample.mjs)
+按[来源清单](../digital-human/frontend/live2d-sample-sources.json)从官方地址拉取
+并逐个校验哈希；拉取产物已被 Git 忽略。
+
+本节是工程来源信息，不是法律意见，也不替代发布方对自身主体规模、第三方许可和
+最终使用场景的审查。
