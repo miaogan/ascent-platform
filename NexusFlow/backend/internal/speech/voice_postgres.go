@@ -544,8 +544,8 @@ func (s *PostgresVoiceStore) GetTrainingJob(
 func (s *PostgresVoiceStore) ListTrainingJobs(
 	ctx context.Context, tenantID, profileID string,
 ) ([]TrainingJob, error) {
-	const query = `SELECT id, tenant_id, profile_id, engine, executor, status,
-		progress, error_code, error, config, metrics, created_by, created_at,
+	const query = `SELECT id, tenant_id, profile_id, engine, executor, idempotency_key,
+		status, progress, error_code, error, config, metrics, created_by, created_at,
 		updated_at, started_at, finished_at
 		FROM voice_training_jobs
 		WHERE tenant_id=$1 AND ($2='' OR profile_id=$2)
@@ -560,9 +560,10 @@ func (s *PostgresVoiceStore) ListTrainingJobs(
 		var j TrainingJob
 		var config, metrics []byte
 		if err := rows.Scan(
-			&j.ID, &j.TenantID, &j.ProfileID, &j.Engine, &j.Executor, &j.Status,
-			&j.Progress, &j.ErrorCode, &j.Error, &config, &metrics, &j.CreatedBy,
-			&j.CreatedAt, &j.UpdatedAt, &j.StartedAt, &j.FinishedAt,
+			&j.ID, &j.TenantID, &j.ProfileID, &j.Engine, &j.Executor,
+			&j.IdempotencyKey, &j.Status, &j.Progress, &j.ErrorCode, &j.Error,
+			&config, &metrics, &j.CreatedBy, &j.CreatedAt, &j.UpdatedAt,
+			&j.StartedAt, &j.FinishedAt,
 		); err != nil {
 			return nil, fmt.Errorf("voice: scan training job: %w", err)
 		}
