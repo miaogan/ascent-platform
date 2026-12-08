@@ -169,7 +169,7 @@ python tests/e2e/eris21_full_e2e.py --only 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,1
 HA 阶段：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
 python tests/e2e/eris21_full_e2e.py --only 20,21
 python tests/e2e/reindex_evidence.py
 python scripts/check-e2e-scenarios.py

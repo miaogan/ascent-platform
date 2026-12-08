@@ -145,8 +145,8 @@ def main() -> int:
         "assets/local-only-inventory.json",
         "assets/schema/asset-passport.schema.json",
         "docs/release.md",
-        "code_learning/README.md",
-        "NexusFlow/README.md",
+        "code-learning/README.md",
+        "nexus-flow/README.md",
     ]
     for relative in required:
         if relative not in files:

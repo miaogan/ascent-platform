@@ -22,7 +22,7 @@ Ascent 将学习者产品与可复用平台能力分离。两者一起部署，�
 - Agent Hub、工作流引擎、本地/远端沙箱适配器和管理控制台；
 - 共享语音底座：租户范围内的参考资产、语音档案与授权、产品授权、模型版本、
   训练任务、离线推理、配额和只追加审计。参见
-  [共享语音底座](../NexusFlow/docs/shared-voice-foundation.md)。
+  [共享语音底座](../nexus-flow/docs/shared-voice-foundation.md)。
 
 ### alt-cunningham
 
@@ -115,9 +115,9 @@ PostgreSQL 保存身份、学习者数据、工作流事实、任务状态和审
 
 ## 详细组件参考
 
-- 学习者架构与端点契约：`code_learning/docs/teamflow/architecture/ARCHITECTURE.md`
+- 学习者架构与端点契约：`code-learning/docs/teamflow/architecture/ARCHITECTURE.md`
   因含内部运行历史而有意不公开。公开契约以本文件及后端、前端源码为准。
-- 平台设计：[NexusFlow 架构](../NexusFlow/docs/architecture.md)。
-- 平台部署细节：[NexusFlow 部署](../NexusFlow/docs/deployment.md)。
-- Agent 执行协议：`NexusFlow/services/agent-hub/` 和
-  `NexusFlow/proto/vectorization/v1/`。
+- 平台设计：[NexusFlow 架构](../nexus-flow/docs/architecture.md)。
+- 平台部署细节：[NexusFlow 部署](../nexus-flow/docs/deployment.md)。
+- Agent 执行协议：`nexus-flow/services/agent-hub/` 和
+  `nexus-flow/proto/vectorization/v1/`。

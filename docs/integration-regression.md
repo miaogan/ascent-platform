@@ -7,7 +7,7 @@ NexusFlow 模型端点，不部署远端环境。
 ## 前置条件
 
 - 有足够内存运行高可用栈和本地嵌入模型的 Docker Desktop。
-- `code_learning/scripts/ha` 使用的 Python 依赖。
+- `code-learning/scripts/ha` 使用的 Python 依赖。
 - 由 `alt-cunningham/ldt-mvp/scripts/setup_tts_cpu.bat` 创建的 CPU TTS 环境。
 - Node.js 22 或更新版本，以及兼容 Chromium 的浏览器。
 - 由 `scripts/setup-local.ps1` 创建的本地密钥。
@@ -24,8 +24,8 @@ NexusFlow 模型端点，不部署远端环境。
 `speech-service`。
 
 ```powershell
-.\code_learning\scripts\ha\local_ha.ps1 -Action up -Replicas 2
-.\code_learning\scripts\ha\local_ha.ps1 -Action verify -Replicas 2
+.\code-learning\scripts\ha\local_ha.ps1 -Action up -Replicas 2
+.\code-learning\scripts\ha\local_ha.ps1 -Action verify -Replicas 2
 ```
 
 在一个终端启动自托管 Kokoro 服务：

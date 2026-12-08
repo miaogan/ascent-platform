@@ -31,7 +31,7 @@ ERIS-18 分支增加了独立 faster-whisper 模型服务和可独立路由的 A
 
 CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推理使用显式的
 `SPEECH_REAL_E2E=1` 运行，不是隐藏的 CI 跳过。参见
-[本地 faster-whisper ASR](../NexusFlow/docs/local-faster-whisper-asr.md)。
+[本地 faster-whisper ASR](../nexus-flow/docs/local-faster-whisper-asr.md)。
 
 ## 安全与可靠性场景
 
@@ -129,11 +129,11 @@ python ./scripts/check-docs.py
 python ./scripts/check-naming-migration.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
-cd code_learning/backend
+cd code-learning/backend
 python -m pytest -q
 python -m ruff check app tests
 
-cd ../../NexusFlow/backend
+cd ../../nexus-flow/backend
 go test ./...
 go vet ./...
 go test ./internal/asset ./internal/speech ./internal/workflow ./internal/gateway ./internal/capability

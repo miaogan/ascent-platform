@@ -50,7 +50,7 @@
 ## 重跑容量测试
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action capacity
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action capacity
 ```
 
 单节点容量测试使用脚本 `--help` 中文档化的入口，并记录准确提交、镜像摘要、硬件、

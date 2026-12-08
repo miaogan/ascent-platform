@@ -14,12 +14,12 @@ ROOT = PurePosixPath(".")
 # 这些目录名是导入、构建上下文或兼容历史明确依赖的契约。例外按完整路径登记，
 # 避免为同名目录或整个产品子树提供不必要的豁免。
 DIRECTORY_EXCEPTIONS = {
-    "NexusFlow": "产品、构建上下文和原有仓库历史依赖此名称。",
-    "code_learning": "Python 导入、构建上下文和原有仓库历史依赖此名称。",
-    "code_learning/backend/qbank_mcp": "题库 MCP CLI 的可导入 Python 包名。",
-    "NexusFlow/services/agent-hub/src/nexusflow_agents": "可发布 Python 包名。",
-    "NexusFlow/web/src/components/ui/__tests__": "Vitest 约定的测试目录名。",
+    "code-learning/backend/qbank_mcp": "题库 MCP CLI 的可导入 Python 包名。",
+    "nexus-flow/services/agent-hub/src/nexusflow_agents": "可发布 Python 包名。",
+    "nexus-flow/web/src/components/ui/__tests__": "Vitest 约定的测试目录名。",
 }
+TOP_LEVEL_PRODUCT_ROOTS = {"alt-cunningham", "code-learning", "nexus-flow"}
+LEGACY_TOP_LEVEL_ROOTS = {"NexusFlow", "code_learning"}
 
 # Files in these trees are documentation, resources, or offline fixture content.
 CONTENT_ROOTS = {"docs", "assets", "audio"}
@@ -53,10 +53,27 @@ def main() -> int:
     failures: list[str] = []
     files = tracked_files()
     seen: dict[str, str] = {}
+    top_level_directories = {
+        PurePosixPath(relative).parts[0]
+        for relative in files
+        if len(PurePosixPath(relative).parts) > 1
+    }
+
+    missing_roots = TOP_LEVEL_PRODUCT_ROOTS - top_level_directories
+    if missing_roots:
+        failures.append(
+            "missing top-level product roots: " + ", ".join(sorted(missing_roots))
+        )
+    for root, reason in DIRECTORY_EXCEPTIONS.items():
+        if root not in LEGACY_TOP_LEVEL_ROOTS and "/" not in root:
+            raise ValueError(f"top-level directory cannot be a naming exception: {root}")
 
     for relative in files:
         path = PurePosixPath(relative)
         parts = path.parts
+        if parts[0] in LEGACY_TOP_LEVEL_ROOTS:
+            failures.append(f"legacy top-level project path: {relative}")
+            continue
         if not relative.isascii():
             failures.append(f"non-ASCII path: {relative}")
         if any(character.isspace() for character in relative):

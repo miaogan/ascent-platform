@@ -37,6 +37,12 @@ STALE_PATH_REFERENCES = (
     "tests/lipsync-check.csv",
     "tests/lipsync_check.csv",
 )
+TOP_LEVEL_RENAME_SECTION = "## 2026-12-08 顶层产品目录改名"
+TOP_LEVEL_RENAMES = {
+    ("NexusFlow/", "nexus-flow/"),
+    ("code_learning/", "code-learning/"),
+}
+LEGACY_TOP_LEVEL_ROOTS = {old.rstrip("/") for old, _ in TOP_LEVEL_RENAMES}
 REFERENCE_ROOTS = (
     "README.md",
     "CONTRIBUTING.md",
@@ -102,6 +108,38 @@ def documented_rename_pairs() -> list[tuple[str, str]]:
     section = section.split("\n### ", 1)[0]
     section = section.split("\n## ", 1)[0]
     return [(match.group(1), match.group(2)) for match in TABLE_ROW.finditer(section)]
+
+
+def documented_top_level_renames() -> set[tuple[str, str]]:
+    text = MIGRATION_DOC.read_text(encoding="utf-8")
+    if TOP_LEVEL_RENAME_SECTION not in text:
+        raise ValueError(f"missing section in {MIGRATION_DOC}: {TOP_LEVEL_RENAME_SECTION}")
+    section = text.split(TOP_LEVEL_RENAME_SECTION, 1)[1]
+    section = section.split("\n## ", 1)[0]
+    return {(match.group(1), match.group(2)) for match in TABLE_ROW.finditer(section)}
+
+
+def git_top_level_rename_pairs(old_root: str, new_root: str) -> set[tuple[str, str]]:
+    output = git(
+        "log",
+        "--all",
+        "--format=%H",
+        "--find-renames=50%",
+        "--diff-filter=R",
+        "--name-status",
+        "--",
+        old_root.rstrip("/"),
+        new_root.rstrip("/"),
+    ).decode("utf-8", errors="replace")
+    pairs: set[tuple[str, str]] = set()
+    for line in output.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0].startswith("R"):
+            continue
+        old_path, new_path = fields[1], fields[2]
+        if old_path.startswith(old_root) and new_path.startswith(new_root):
+            pairs.add((old_path, new_path))
+    return pairs
 
 
 def path_is_covered_by_rename(
@@ -176,6 +214,19 @@ def main() -> int:
                     f"Git rename is undocumented: {old_path} -> {new_path}"
                 )
 
+        documented_top_level = documented_top_level_renames()
+        if documented_top_level != TOP_LEVEL_RENAMES:
+            failures.append(
+                "documented top-level renames do not match: "
+                f"{sorted(documented_top_level)}"
+            )
+        for old_root, new_root in sorted(TOP_LEVEL_RENAMES):
+            if not git_top_level_rename_pairs(old_root, new_root):
+                failures.append(
+                    "Git history has no detected top-level rename: "
+                    f"{old_root} -> {new_root}"
+                )
+
         verified_import_commits: list[str] = []
         for commit in IMPORT_COMMITS:
             if commit != REQUIRED_IMPORT_COMMIT and not commit_exists(commit):
@@ -210,6 +261,14 @@ def main() -> int:
 
         tracked = tracked_files()
         tracked_set = set(tracked)
+        for relative in tracked:
+            root = relative.split("/", 1)[0]
+            if root in LEGACY_TOP_LEVEL_ROOTS:
+                failures.append(f"legacy top-level project path is still tracked: {relative}")
+        for _, new_root in TOP_LEVEL_RENAMES:
+            root = new_root.rstrip("/")
+            if not any(relative.startswith(f"{root}/") for relative in tracked):
+                failures.append(f"renamed top-level project root is missing: {new_root}")
         for path in IMPORTED_PATHS:
             if path not in tracked_set:
                 failures.append(f"final import path is not tracked: {path}")
@@ -233,7 +292,8 @@ def main() -> int:
         return 1
 
     print(
-        "Naming migration check passed: 25 Git renames verified; "
+        "Naming migration check passed: 25 historical Git renames and "
+        f"{len(TOP_LEVEL_RENAMES)} top-level project renames verified; "
         f"{len(IMPORTED_PATHS)} import paths verified as additions in "
         f"{REQUIRED_IMPORT_COMMIT[:7]}"
         + (

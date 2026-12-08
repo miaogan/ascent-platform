@@ -33,16 +33,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 
 | 文件 | 用途 |
 | --- | --- |
-| `NexusFlow/deploy/.env` | Compose 变量替换和初始本地凭据 |
-| `NexusFlow/deploy/secrets/jwt_signing_key.pem` | Auth Service 私钥 |
-| `NexusFlow/deploy/secrets/jwt_public_keys.json` | 公开校验密钥 |
-| `code_learning/backend/.env` | 与本地夹具共享的 Webhook 密钥 |
-| `code_learning/backend/.env.fusion` | 共享 PostgreSQL/Redis 与融合开关 |
+| `nexus-flow/deploy/.env` | Compose 变量替换和初始本地凭据 |
+| `nexus-flow/deploy/secrets/jwt_signing_key.pem` | Auth Service 私钥 |
+| `nexus-flow/deploy/secrets/jwt_public_keys.json` | 公开校验密钥 |
+| `code-learning/backend/.env` | 与本地夹具共享的 Webhook 密钥 |
+| `code-learning/backend/.env.fusion` | 共享 PostgreSQL/Redis 与融合开关 |
 
 初始化命令具备幂等性，不覆盖已有值。需要重新生成配置时，应先有意移走本地文件，
 再重新运行命令。
 
-从 `NexusFlow/deploy/.env` 读取生成的初始管理员密码。用户名为 `admin`，首次登录
+从 `nexus-flow/deploy/.env` 读取生成的初始管理员密码。用户名为 `admin`，首次登录
 后必须修改密码。
 
 ## 健康检查与验收
@@ -80,8 +80,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 查看受影响服务的 Docker Compose 日志：
 
 ```powershell
-docker compose -f NexusFlow/deploy/docker-compose.yml --env-file NexusFlow/deploy/.env logs -f gateway
-docker compose -f code_learning/docker-compose.yml -f code_learning/docker-compose.fusion.yml -f deploy/compose.local.yml --env-file NexusFlow/deploy/.env --project-name ascent-single logs -f backend
+docker compose -f nexus-flow/deploy/docker-compose.yml --env-file nexus-flow/deploy/.env logs -f gateway
+docker compose -f code-learning/docker-compose.yml -f code-learning/docker-compose.fusion.yml -f deploy/compose.local.yml --env-file nexus-flow/deploy/.env --project-name ascent-single logs -f backend
 ```
 
 ## 配置归属

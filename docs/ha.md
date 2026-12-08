@@ -28,10 +28,10 @@ PostgreSQL、Redis、RabbitMQ、Qdrant 和对象存储共享。会话、撤销�
 ## 启动与停止
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action status -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action down
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action status -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action down
 ```
 
 `down` 保留命名卷。只有明确希望丢失本地数据时，才使用脚本提供的清理/删除操作。
@@ -54,8 +54,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/l
 ## 故障命令
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action rolling -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action redis-fault -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action rolling -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action redis-fault -Replicas 2
 ```
 
 滚动演练终止准确的本地容器名，并由夹具重新创建预期任务。Compose 不提供
@@ -67,7 +67,7 @@ Redis 演练暂停共享 Redis，验证失败关闭响应，恢复 Redis，然�
 ## 重跑容量测试
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action capacity
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action capacity
 ```
 
 夹具会在单副本和双副本下运行相同的四并发路径。解释结果时需同时考虑成功请求、

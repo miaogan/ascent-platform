@@ -13,7 +13,7 @@
 - 加入强制仓库命名规则，并在保持运行时契约的前提下迁移可安全调整的文档、证据、
   许可和离线夹具路径。
 - 从受支持部署中移除独立学习者运行时和第二套本地 pgvector 栈；历史 Compose 文件
-  隔离在 `code_learning/legacy/`。
+  隔离在 `code-learning/legacy/`。
 - 把学习者 RAG、嵌入、AI 和长期记忆失败统一为 `CAPABILITY_UNAVAILABLE`，不使用
   本地向量、模型、词法、缓存或规则降级。
 - LlamaIndex 检索改为严格模式：稀疏索引缺失、图/模型失败、重排失败和父级上下文
@@ -30,7 +30,7 @@
 
 ### 新增
 
-- 合并 `code_learning/` 和 `NexusFlow/` 工作区的公开 Ascent 仓库。
+- 合并 `code-learning/` 和 `nexus-flow/` 工作区的公开 Ascent 仓库。
 - 统一 RS256 身份边界、公钥校验和密钥轮换。
 - 端到端学习者闭环：简历上传、解析、任务 Webhook、检索、RAG 问答、沙箱执行、
   Leap 工作流和内嵌管理控制台。

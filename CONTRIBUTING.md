@@ -4,7 +4,7 @@
 
 - 行为变更和会影响部署的变更应先通过 issue 或提案说明，再开始实现。
 - 不得提交密钥、真实简历、客户文档、数据库转储、模型凭据、私钥或机器相关路径。
-- `code_learning/` 和 `NexusFlow/` 是仅有的两个顶层项目目录。现有构建、Compose
+- `code-learning/` 和 `nexus-flow/` 是仅有的两个顶层项目目录。现有构建、Compose
   和测试路径依赖这些名称。
 - 保持安全模型不变：只有认证服务签发 JWT；校验方只接收公钥；Redis 撤销查询
   失败时必须保持失败关闭。
@@ -32,11 +32,11 @@ python ./scripts/check-naming.py
 python ./scripts/check-naming-migration.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
-cd code_learning/backend
+cd code-learning/backend
 python -m pytest -q
 python -m ruff check app tests
 
-cd ../../NexusFlow/backend
+cd ../../nexus-flow/backend
 go test ./...
 go vet ./...
 
