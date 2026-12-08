@@ -15,26 +15,26 @@ Do not edit by hand.
 
 | ID | Kind | License | SHA-256 prefix | Path |
 | --- | --- | --- | --- | --- |
-| `archive-lamp-chime` | sound | `LicenseRef-Ascent-First-Party` | `2f124e7ba2b6` | `digital-human/ldt-mvp-desktop/src/quick-case/soundscape.json` |
+| `archive-lamp-chime` | sound | `LicenseRef-Ascent-First-Party` | `2f124e7ba2b6` | `digital-human/frontend/src/quick-case/soundscape.json` |
 | `ascent-platform-overview-gif` | video | `LicenseRef-Live2D-Free-Material` | `08ed6378901c` | `docs/assets/ascent-capability-showcase/ascent-platform-overview.gif` |
 | `ascent-shared-voice-foundation-gif` | video | `LicenseRef-Ascent-First-Party` | `743c1f8122b1` | `docs/assets/ascent-capability-showcase/ascent-shared-voice-foundation.gif` |
-| `chengxian-persona` | persona | `LicenseRef-Ascent-First-Party` | `45392ee5c5cf` | `digital-human/ldt-mvp-desktop/src/quick-case/persona.json` |
-| `chengxian-procedural-avatar` | avatar | `LicenseRef-Ascent-First-Party` | `0c3f10faaac1` | `digital-human/ldt-mvp-desktop/src/quick-case/avatar.json` |
+| `chengxian-persona` | persona | `LicenseRef-Ascent-First-Party` | `45392ee5c5cf` | `digital-human/frontend/src/quick-case/persona.json` |
+| `chengxian-procedural-avatar` | avatar | `LicenseRef-Ascent-First-Party` | `0c3f10faaac1` | `digital-human/frontend/src/quick-case/avatar.json` |
 | `code-learning-ai-learning-gif` | video | `LicenseRef-Ascent-First-Party` | `14c69a4884a0` | `docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif` |
 | `digital-human-interaction-gif` | video | `LicenseRef-Live2D-Free-Material` | `a4c6e08851db` | `docs/assets/ascent-capability-showcase/digital-human-interaction.gif` |
-| `kokoro-public-voice-config` | voice | `LicenseRef-Ascent-First-Party` | `7b17130c8b9f` | `digital-human/ldt-mvp-desktop/src/quick-case/voice.json` |
+| `kokoro-public-voice-config` | voice | `LicenseRef-Ascent-First-Party` | `7b17130c8b9f` | `digital-human/frontend/src/quick-case/voice.json` |
 | `kokoro-tts-model-lock` | model | `Apache-2.0` | `d106a8c5d6fa` | `assets/kokoro-model-lock.json` |
 | `kokoro-zh-voice-zf-001` | voice | `Apache-2.0` | `ab91cc73db64` | `assets/kokoro-voice-zf-001.json` |
 | `nexusflow-enterprise-ai-foundation-gif` | video | `LicenseRef-Ascent-First-Party` | `d9d9569cc87c` | `docs/assets/ascent-capability-showcase/nexusflow-enterprise-ai-foundation.gif` |
-| `paper-tide-archive-room` | scene | `LicenseRef-Ascent-First-Party` | `d17096515082` | `digital-human/ldt-mvp-desktop/src/quick-case/scene.json` |
-| `pixi-live2d-display-bundled` | runtime | `MIT` | `af1267e6d527` | `digital-human/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js` |
-| `pixijs-7-4-2` | runtime | `MIT` | `f0c4bd153f12` | `digital-human/ldt-mvp-desktop/public/vendor/pixi.min.js` |
-| `three-addon-buffer-geometry-r186` | runtime | `MIT` | `9fb63427ce66` | `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js` |
-| `three-addon-gltf-loader-r186` | runtime | `MIT` | `131c0f78c01d` | `digital-human/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js` |
-| `three-addon-skeleton-r186` | runtime | `MIT` | `b1632a703206` | `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js` |
-| `three-core-r186` | runtime | `MIT` | `ab9f41753acf` | `digital-human/ldt-mvp-desktop/public/vendor/three.core.js` |
-| `three-module-r186` | runtime | `MIT` | `9052042d676c` | `digital-human/ldt-mvp-desktop/public/vendor/three.module.js` |
-| `three-vrm-3-5-5` | runtime | `MIT` | `bfc0f3bd49ee` | `digital-human/ldt-mvp-desktop/public/vendor/three-vrm.module.js` |
+| `paper-tide-archive-room` | scene | `LicenseRef-Ascent-First-Party` | `d17096515082` | `digital-human/frontend/src/quick-case/scene.json` |
+| `pixi-live2d-display-bundled` | runtime | `MIT` | `af1267e6d527` | `digital-human/frontend/public/vendor/pixi-live2d-display.cubism4.min.js` |
+| `pixijs-7-4-2` | runtime | `MIT` | `f0c4bd153f12` | `digital-human/frontend/public/vendor/pixi.min.js` |
+| `three-addon-buffer-geometry-r186` | runtime | `MIT` | `9fb63427ce66` | `digital-human/frontend/public/vendor/addons/utils/BufferGeometryUtils.js` |
+| `three-addon-gltf-loader-r186` | runtime | `MIT` | `131c0f78c01d` | `digital-human/frontend/public/vendor/addons/loaders/GLTFLoader.js` |
+| `three-addon-skeleton-r186` | runtime | `MIT` | `b1632a703206` | `digital-human/frontend/public/vendor/addons/utils/SkeletonUtils.js` |
+| `three-core-r186` | runtime | `MIT` | `ab9f41753acf` | `digital-human/frontend/public/vendor/three.core.js` |
+| `three-module-r186` | runtime | `MIT` | `9052042d676c` | `digital-human/frontend/public/vendor/three.module.js` |
+| `three-vrm-3-5-5` | runtime | `MIT` | `bfc0f3bd49ee` | `digital-human/frontend/public/vendor/three-vrm.module.js` |
 
 ## Local-only records
 
@@ -43,73 +43,73 @@ The machine-readable rights, consent, and evidence state for every row is in
 
 | Tier | License | SHA-256 prefix | Path |
 | --- | --- | --- | --- |
-| red | `CC-BY-NC-SA-4.0` | `5b438ec8d90d` | `ldt-mvp-desktop/public/models/whale-girl/LICENSE-upstream` |
-| red | `CC-BY-NC-SA-4.0` | `175d4c81d8ee` | `ldt-mvp-desktop/public/models/whale-girl/NOTICE-upstream.md` |
-| red | `CC-BY-NC-SA-4.0` | `eb676d6639e5` | `ldt-mvp-desktop/public/models/whale-girl/NOTICE.md` |
-| red | `MIT` | `5a5ded8f729e` | `ldt-mvp-desktop/public/models/whale-girl/_fetch.mjs` |
-| red | `CC-BY-NC-SA-4.0` | `4e8b932f37c2` | `ldt-mvp-desktop/public/models/whale-girl/c_0120.model3.json` |
-| red | `CC-BY-NC-SA-4.0` | `ec41aada5b00` | `ldt-mvp-desktop/public/models/whale-girl/expressions/angry.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `fda8633386aa` | `ldt-mvp-desktop/public/models/whale-girl/expressions/blank-eyes.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `e0feb354e9fd` | `ldt-mvp-desktop/public/models/whale-girl/expressions/cat-paws.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `056acaef502c` | `ldt-mvp-desktop/public/models/whale-girl/expressions/claw-recolor.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `39eed17880a9` | `ldt-mvp-desktop/public/models/whale-girl/expressions/claw.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `edf4ff77c26e` | `ldt-mvp-desktop/public/models/whale-girl/expressions/cry.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `1255f9837c22` | `ldt-mvp-desktop/public/models/whale-girl/expressions/dark-tablecloth.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `bc0b82f39cb9` | `ldt-mvp-desktop/public/models/whale-girl/expressions/dizzy.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `24b77f1d3433` | `ldt-mvp-desktop/public/models/whale-girl/expressions/draw-brush.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `a044bf8cb109` | `ldt-mvp-desktop/public/models/whale-girl/expressions/draw-eraser.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `2ac796fc5100` | `ldt-mvp-desktop/public/models/whale-girl/expressions/draw-undo.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `1f493067c795` | `ldt-mvp-desktop/public/models/whale-girl/expressions/drool.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `25fb0e4d8031` | `ldt-mvp-desktop/public/models/whale-girl/expressions/excited.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `0bcfa6125952` | `ldt-mvp-desktop/public/models/whale-girl/expressions/exclaim.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `f9c4b846582d` | `ldt-mvp-desktop/public/models/whale-girl/expressions/facial-red.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `ffe2b516b9d8` | `ldt-mvp-desktop/public/models/whale-girl/expressions/glasses-oval.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `2efbb7759f14` | `ldt-mvp-desktop/public/models/whale-girl/expressions/glasses-round.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `111fdc92c2bf` | `ldt-mvp-desktop/public/models/whale-girl/expressions/glasses-square.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `8f71ff1b91c0` | `ldt-mvp-desktop/public/models/whale-girl/expressions/gloomy.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `f85650e953d2` | `ldt-mvp-desktop/public/models/whale-girl/expressions/hands-peace.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `cd51d9a1771d` | `ldt-mvp-desktop/public/models/whale-girl/expressions/headband.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `caa9a2474cf9` | `ldt-mvp-desktop/public/models/whale-girl/expressions/heart-pop.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `21e51341dd14` | `ldt-mvp-desktop/public/models/whale-girl/expressions/heartbeat.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `25aec63e078d` | `ldt-mvp-desktop/public/models/whale-girl/expressions/ketchup-squeeze.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `5be7abfa7be6` | `ldt-mvp-desktop/public/models/whale-girl/expressions/love-eyes.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `c4c97a0f12d2` | `ldt-mvp-desktop/public/models/whale-girl/expressions/menu-press.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `390e63e1f7ec` | `ldt-mvp-desktop/public/models/whale-girl/expressions/naughty.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `342385b553d3` | `ldt-mvp-desktop/public/models/whale-girl/expressions/omurice.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `c392fb0481aa` | `ldt-mvp-desktop/public/models/whale-girl/expressions/parfait.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `ffe6d4381d62` | `ldt-mvp-desktop/public/models/whale-girl/expressions/phone-recolor.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `bfcf09bb9820` | `ldt-mvp-desktop/public/models/whale-girl/expressions/ponytail.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `eb50ace022b7` | `ldt-mvp-desktop/public/models/whale-girl/expressions/question.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `c4214cb079d1` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sad.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `3968bdbc5ef6` | `ldt-mvp-desktop/public/models/whale-girl/expressions/soul-out.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `ffda77f41d5a` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sparkle.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `d4767e003c15` | `ldt-mvp-desktop/public/models/whale-girl/expressions/star-eyes.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `0d6f795fe4ef` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sticker-bow.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `0f51de511dff` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sticker-cat.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `da65f75a8a64` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sticker-rabbit.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `bb6d0e30aeae` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sunglasses.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `517e5a0b1cd8` | `ldt-mvp-desktop/public/models/whale-girl/expressions/sweat.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `2edce2e6973e` | `ldt-mvp-desktop/public/models/whale-girl/expressions/tongue-out.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `4c41dd719d60` | `ldt-mvp-desktop/public/models/whale-girl/expressions/whale-on-desk.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `3627cf66669e` | `ldt-mvp-desktop/public/models/whale-girl/expressions/whale.exp3.json` |
-| red | `CC-BY-NC-SA-4.0` | `a04133a70c86` | `ldt-mvp-desktop/public/models/whale-girl/model/c_0120.cdi3.json` |
-| red | `CC-BY-NC-SA-4.0` | `37d62cc7ebe2` | `ldt-mvp-desktop/public/models/whale-girl/model/c_0120.moc3` |
-| red | `CC-BY-NC-SA-4.0` | `36b71d419c86` | `ldt-mvp-desktop/public/models/whale-girl/model/c_0120.physics3.json` |
-| red | `CC-BY-NC-SA-4.0` | `c9672aab4e39` | `ldt-mvp-desktop/public/models/whale-girl/motions/bubble-gum.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `73800fe5d76a` | `ldt-mvp-desktop/public/models/whale-girl/motions/hammer.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `00364b3e9f45` | `ldt-mvp-desktop/public/models/whale-girl/motions/idle.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `a63332b5a9ad` | `ldt-mvp-desktop/public/models/whale-girl/motions/ketchup.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `ef5b088705eb` | `ldt-mvp-desktop/public/models/whale-girl/motions/open-case.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `9a93e9ac0aa7` | `ldt-mvp-desktop/public/models/whale-girl/motions/selfie-quick.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `5848a992e0eb` | `ldt-mvp-desktop/public/models/whale-girl/motions/selfie.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `98e362627426` | `ldt-mvp-desktop/public/models/whale-girl/motions/spray-water.motion3.json` |
-| red | `CC-BY-NC-SA-4.0` | `d74a8b7ed11f` | `ldt-mvp-desktop/public/models/whale-girl/textures/texture_00.png` |
-| red | `CC-BY-NC-SA-4.0` | `39a6da7736cb` | `ldt-mvp-desktop/public/models/whale-girl/textures/texture_01.png` |
-| red | `NOASSERTION` | `12c2b97e95e7` | `ldt-mvp-desktop/public/vendor/models/VRM1_Constraint_Twist_Sample.vrm` |
-| red | `NOASSERTION` | `314c1256026b` | `ldt-mvp/data/consent/README.md` |
-| red | `NOASSERTION` | `74e3cbf656bd` | `ldt-mvp/data/figure/mouth_cache_portrait_virtual.json` |
-| red | `NOASSERTION` | `ef685d21984f` | `ldt-mvp/data/figure/mouth_cache_synthetic.json` |
-| red | `NOASSERTION` | `3b63d1a1350c` | `ldt-mvp/data/figure/portrait_synthetic.jpg` |
-| red | `NOASSERTION` | `0875bf22cf72` | `ldt-mvp/data/figure/portrait_virtual.jpg` |
-| red | `NOASSERTION` | `52b82c3b0780` | `ldt-mvp/data/persona/persona.yaml` |
-| red | `Wav2Lip-NC` | `ef86b575cb1d` | `ldt-mvp/docs/evidence/lipsync_check.mp4` |
+| red | `NOASSERTION` | `314c1256026b` | `backend/data/consent/README.md` |
+| red | `NOASSERTION` | `74e3cbf656bd` | `backend/data/figure/mouth_cache_portrait_virtual.json` |
+| red | `NOASSERTION` | `ef685d21984f` | `backend/data/figure/mouth_cache_synthetic.json` |
+| red | `NOASSERTION` | `3b63d1a1350c` | `backend/data/figure/portrait_synthetic.jpg` |
+| red | `NOASSERTION` | `0875bf22cf72` | `backend/data/figure/portrait_virtual.jpg` |
+| red | `NOASSERTION` | `52b82c3b0780` | `backend/data/persona/persona.yaml` |
+| red | `Wav2Lip-NC` | `ef86b575cb1d` | `docs/evidence/backend-runtime/lipsync_check.mp4` |
+| red | `CC-BY-NC-SA-4.0` | `5b438ec8d90d` | `frontend/public/models/whale-girl/LICENSE-upstream` |
+| red | `CC-BY-NC-SA-4.0` | `175d4c81d8ee` | `frontend/public/models/whale-girl/NOTICE-upstream.md` |
+| red | `CC-BY-NC-SA-4.0` | `eb676d6639e5` | `frontend/public/models/whale-girl/NOTICE.md` |
+| red | `MIT` | `5a5ded8f729e` | `frontend/public/models/whale-girl/_fetch.mjs` |
+| red | `CC-BY-NC-SA-4.0` | `4e8b932f37c2` | `frontend/public/models/whale-girl/c_0120.model3.json` |
+| red | `CC-BY-NC-SA-4.0` | `ec41aada5b00` | `frontend/public/models/whale-girl/expressions/angry.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `fda8633386aa` | `frontend/public/models/whale-girl/expressions/blank-eyes.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `e0feb354e9fd` | `frontend/public/models/whale-girl/expressions/cat-paws.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `056acaef502c` | `frontend/public/models/whale-girl/expressions/claw-recolor.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `39eed17880a9` | `frontend/public/models/whale-girl/expressions/claw.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `edf4ff77c26e` | `frontend/public/models/whale-girl/expressions/cry.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `1255f9837c22` | `frontend/public/models/whale-girl/expressions/dark-tablecloth.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `bc0b82f39cb9` | `frontend/public/models/whale-girl/expressions/dizzy.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `24b77f1d3433` | `frontend/public/models/whale-girl/expressions/draw-brush.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `a044bf8cb109` | `frontend/public/models/whale-girl/expressions/draw-eraser.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `2ac796fc5100` | `frontend/public/models/whale-girl/expressions/draw-undo.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `1f493067c795` | `frontend/public/models/whale-girl/expressions/drool.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `25fb0e4d8031` | `frontend/public/models/whale-girl/expressions/excited.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `0bcfa6125952` | `frontend/public/models/whale-girl/expressions/exclaim.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `f9c4b846582d` | `frontend/public/models/whale-girl/expressions/facial-red.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `ffe2b516b9d8` | `frontend/public/models/whale-girl/expressions/glasses-oval.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `2efbb7759f14` | `frontend/public/models/whale-girl/expressions/glasses-round.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `111fdc92c2bf` | `frontend/public/models/whale-girl/expressions/glasses-square.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `8f71ff1b91c0` | `frontend/public/models/whale-girl/expressions/gloomy.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `f85650e953d2` | `frontend/public/models/whale-girl/expressions/hands-peace.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `cd51d9a1771d` | `frontend/public/models/whale-girl/expressions/headband.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `caa9a2474cf9` | `frontend/public/models/whale-girl/expressions/heart-pop.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `21e51341dd14` | `frontend/public/models/whale-girl/expressions/heartbeat.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `25aec63e078d` | `frontend/public/models/whale-girl/expressions/ketchup-squeeze.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `5be7abfa7be6` | `frontend/public/models/whale-girl/expressions/love-eyes.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `c4c97a0f12d2` | `frontend/public/models/whale-girl/expressions/menu-press.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `390e63e1f7ec` | `frontend/public/models/whale-girl/expressions/naughty.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `342385b553d3` | `frontend/public/models/whale-girl/expressions/omurice.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `c392fb0481aa` | `frontend/public/models/whale-girl/expressions/parfait.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `ffe6d4381d62` | `frontend/public/models/whale-girl/expressions/phone-recolor.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `bfcf09bb9820` | `frontend/public/models/whale-girl/expressions/ponytail.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `eb50ace022b7` | `frontend/public/models/whale-girl/expressions/question.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `c4214cb079d1` | `frontend/public/models/whale-girl/expressions/sad.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `3968bdbc5ef6` | `frontend/public/models/whale-girl/expressions/soul-out.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `ffda77f41d5a` | `frontend/public/models/whale-girl/expressions/sparkle.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `d4767e003c15` | `frontend/public/models/whale-girl/expressions/star-eyes.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `0d6f795fe4ef` | `frontend/public/models/whale-girl/expressions/sticker-bow.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `0f51de511dff` | `frontend/public/models/whale-girl/expressions/sticker-cat.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `da65f75a8a64` | `frontend/public/models/whale-girl/expressions/sticker-rabbit.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `bb6d0e30aeae` | `frontend/public/models/whale-girl/expressions/sunglasses.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `517e5a0b1cd8` | `frontend/public/models/whale-girl/expressions/sweat.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `2edce2e6973e` | `frontend/public/models/whale-girl/expressions/tongue-out.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `4c41dd719d60` | `frontend/public/models/whale-girl/expressions/whale-on-desk.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `3627cf66669e` | `frontend/public/models/whale-girl/expressions/whale.exp3.json` |
+| red | `CC-BY-NC-SA-4.0` | `a04133a70c86` | `frontend/public/models/whale-girl/model/c_0120.cdi3.json` |
+| red | `CC-BY-NC-SA-4.0` | `37d62cc7ebe2` | `frontend/public/models/whale-girl/model/c_0120.moc3` |
+| red | `CC-BY-NC-SA-4.0` | `36b71d419c86` | `frontend/public/models/whale-girl/model/c_0120.physics3.json` |
+| red | `CC-BY-NC-SA-4.0` | `c9672aab4e39` | `frontend/public/models/whale-girl/motions/bubble-gum.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `73800fe5d76a` | `frontend/public/models/whale-girl/motions/hammer.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `00364b3e9f45` | `frontend/public/models/whale-girl/motions/idle.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `a63332b5a9ad` | `frontend/public/models/whale-girl/motions/ketchup.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `ef5b088705eb` | `frontend/public/models/whale-girl/motions/open-case.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `9a93e9ac0aa7` | `frontend/public/models/whale-girl/motions/selfie-quick.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `5848a992e0eb` | `frontend/public/models/whale-girl/motions/selfie.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `98e362627426` | `frontend/public/models/whale-girl/motions/spray-water.motion3.json` |
+| red | `CC-BY-NC-SA-4.0` | `d74a8b7ed11f` | `frontend/public/models/whale-girl/textures/texture_00.png` |
+| red | `CC-BY-NC-SA-4.0` | `39a6da7736cb` | `frontend/public/models/whale-girl/textures/texture_01.png` |
+| red | `NOASSERTION` | `12c2b97e95e7` | `frontend/public/vendor/models/VRM1_Constraint_Twist_Sample.vrm` |

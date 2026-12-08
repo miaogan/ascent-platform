@@ -20,8 +20,11 @@ FILES = [
     ROOT / "assets" / "README.md",
     ROOT / "assets" / "takedown-and-replacement.md",
     ROOT / "digital-human" / "README.md",
-    ROOT / "digital-human" / "docs" / "import-provenance.md",
-    ROOT / "digital-human" / "ldt-mvp" / "README.md",
+    *sorted((ROOT / "digital-human" / "docs").glob("**/*.md")),
+    ROOT / "digital-human" / "backend" / "README.md",
+    ROOT / "digital-human" / "frontend" / "README.md",
+    ROOT / "digital-human" / "control-plane" / "README.md",
+    ROOT / "digital-human" / "scripts" / "README.md",
 ]
 LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 HAN = re.compile(r"[\u3400-\u9fff]")
@@ -44,7 +47,7 @@ GENERATED_OR_EXTERNAL_DOC_PATHS = {
     "code-learning/docs/question-bank-staging/notice-fe-interview.md",
 }
 GENERATED_OR_EXTERNAL_DOC_PREFIXES = (
-    "digital-human/ldt-mvp/docs/evidence/soak-",
+    "digital-human/docs/evidence/backend-runtime/soak-",
     "code-learning/docs/eval/",
     "third-party-licenses/",
 )

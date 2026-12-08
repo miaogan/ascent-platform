@@ -34,55 +34,55 @@ Do not edit by hand.
 ## Pixi Live2D display adapter
 
 - Asset ID: `pixi-live2d-display-bundled`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js`
+- Path: `digital-human/frontend/public/vendor/pixi-live2d-display.cubism4.min.js`
 - License: `MIT`
 - Attribution: pixi-live2d-display, Copyright guansss, MIT.
 
 ## PixiJS browser runtime
 
 - Asset ID: `pixijs-7-4-2`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/pixi.min.js`
+- Path: `digital-human/frontend/public/vendor/pixi.min.js`
 - License: `MIT`
 - Attribution: PixiJS v7.4.2, Copyright PixiJS contributors, MIT.
 
 ## Three.js BufferGeometryUtils addon
 
 - Asset ID: `three-addon-buffer-geometry-r186`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js`
+- Path: `digital-human/frontend/public/vendor/addons/utils/BufferGeometryUtils.js`
 - License: `MIT`
 - Attribution: Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.
 
 ## Three.js GLTFLoader addon
 
 - Asset ID: `three-addon-gltf-loader-r186`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js`
+- Path: `digital-human/frontend/public/vendor/addons/loaders/GLTFLoader.js`
 - License: `MIT`
 - Attribution: Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.
 
 ## Three.js SkeletonUtils addon
 
 - Asset ID: `three-addon-skeleton-r186`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js`
+- Path: `digital-human/frontend/public/vendor/addons/utils/SkeletonUtils.js`
 - License: `MIT`
 - Attribution: Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.
 
 ## Three.js core runtime
 
 - Asset ID: `three-core-r186`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/three.core.js`
+- Path: `digital-human/frontend/public/vendor/three.core.js`
 - License: `MIT`
 - Attribution: Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.
 
 ## Three.js module runtime
 
 - Asset ID: `three-module-r186`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/three.module.js`
+- Path: `digital-human/frontend/public/vendor/three.module.js`
 - License: `MIT`
 - Attribution: Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.
 
 ## @pixiv/three-vrm loader
 
 - Asset ID: `three-vrm-3-5-5`
-- Path: `digital-human/ldt-mvp-desktop/public/vendor/three-vrm.module.js`
+- Path: `digital-human/frontend/public/vendor/three-vrm.module.js`
 - License: `MIT`
 - Attribution: @pixiv/three-vrm v3.5.5, Copyright pixiv Inc. and contributors, MIT.

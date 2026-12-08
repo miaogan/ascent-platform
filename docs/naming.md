@@ -82,7 +82,8 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 - `third_party/`、`vendor/`、许可证原文和明确生成的报告或证据文件。当前生成
   例外包括 `assets/asset-register.md`、`assets/attribution.md`、
   `nexus-flow/docs/e2e-evidence.md`、`docs/e2e-scenarios/` 下的编号场景记录、
-  `code-learning/docs/eval/` 报告和 `digital-human/ldt-mvp/docs/evidence/` 的
+  `code-learning/docs/eval/` 报告和
+  `digital-human/docs/evidence/backend-runtime/` 的
   长跑证据。
 
 翻译时必须同步核对事实，不得只替换语言。端口、权限、路径、命令和限制以当前

@@ -116,6 +116,94 @@ python ./scripts/check-docs.py
 
 本轮验证结果记录在[测试与证据](testing.md)及拉取请求说明中。
 
+## 2026-12-08 Digital Human 语义化目录迁移
+
+ERIS-44 以 `4b1059eb063d3a38bcdef2de1a3cb07806c88ba7` 为起点，盘点 473 个
+`digital-human/` 受跟踪路径后，使用 `git mv` 把代码、文档和启停脚本按职责重排。
+旧路径只在本节作为历史记录保留，不再是当前入口。
+
+下表所有旧、新路径均来自受 Git 跟踪的文件或目录；未跟踪运行时目录不执行
+`git mv`，其用途和忽略状态单列在运行时数据文档中。
+
+| 旧路径 | 新路径 | 用途 |
+| --- | --- | --- |
+| `digital-human/ldt-mvp-desktop/` | `digital-human/frontend/` | React + Electron 桌面前端 |
+| `digital-human/ldt-mvp/` | `digital-human/backend/` | FastAPI 主后端、领域逻辑和本地媒体服务 |
+| `digital-human/ldt-mvp/orchestrator/` | `digital-human/control-plane/` | 独立 Go 编排/控制面实验模块 |
+
+顶层启停脚本统一移入 `digital-human/scripts/`：
+
+| 旧路径 | 新路径 |
+| --- | --- |
+| `digital-human/start-dev.sh` | `digital-human/scripts/start-dev.sh` |
+| `digital-human/start-dev.bat` | `digital-human/scripts/start-dev.bat` |
+| `digital-human/stop-dev.sh` | `digital-human/scripts/stop-dev.sh` |
+| `digital-human/stop-dev.bat` | `digital-human/scripts/stop-dev.bat` |
+
+文档按 `current`、`research`、`evidence` 分层。移动清单如下：
+
+| 旧路径 | 新路径 | 分类理由 |
+| --- | --- | --- |
+| `digital-human/docs/import-provenance.md` | `digital-human/docs/current/import-provenance.md` | 当前公开树来源说明 |
+| `digital-human/docs/live2d-avatar.md` | `digital-human/docs/current/live2d-avatar.md` | 当前技术边界和使用说明 |
+| `digital-human/docs/live2d-scenarios.md` | `digital-human/docs/current/live2d-scenarios.md` | 当前浏览器场景索引 |
+| `digital-human/docs/persona-evolution.md` | `digital-human/docs/current/persona-evolution.md` | 当前人格演化流程 |
+| `digital-human/docs/persona-management.md` | `digital-human/docs/current/persona-management.md` | 当前管理控制台说明 |
+| `digital-human/docs/scripts.md` | `digital-human/docs/current/scripts.md` | 当前脚本索引 |
+| `digital-human/docs/user-guide.md` | `digital-human/docs/current/user-guide.md` | 当前用户与运维指南 |
+| `digital-human/ldt-mvp/docs/avatar-media-output.md` | `digital-human/docs/current/avatar-media-output.md` | 当前媒体输出契约 |
+| `digital-human/ldt-mvp/docs/capture-sop.md` | `digital-human/docs/current/capture-sop.md` | 当前采集操作流程 |
+| `digital-human/ldt-mvp/docs/obs-checklist.md` | `digital-human/docs/current/obs-checklist.md` | 当前 OBS 操作清单 |
+| `digital-human/ldt-mvp/docs/rbac-matrix.md` | `digital-human/docs/current/rbac-matrix.md` | 当前权限矩阵 |
+| `digital-human/ldt-mvp/docs/service-contracts.md` | `digital-human/docs/current/service-contracts.md` | 当前服务契约 |
+| `digital-human/ldt-mvp/docs/architecture.md` | `digital-human/docs/research/architecture.md` | 历史本地实时架构设计 |
+| `digital-human/ldt-mvp/docs/architecture-review.md` | `digital-human/docs/research/architecture-review.md` | 历史架构现状核对 |
+| `digital-human/ldt-mvp/docs/architecture-v2.md` | `digital-human/docs/research/architecture-v2.md` | 历史架构评估 |
+| `digital-human/ldt-mvp/docs/digital-twin-roadmap.md` | `digital-human/docs/research/digital-twin-roadmap.md` | 历史路线图 |
+| `digital-human/ldt-mvp/docs/effort-estimate.md` | `digital-human/docs/research/effort-estimate.md` | 历史工作量估算 |
+| `digital-human/ldt-mvp/docs/persona-core-design.md` | `digital-human/docs/research/persona-core-design.md` | 人格内核设计记录 |
+| `digital-human/ldt-mvp/docs/persona-tri-backup-design.md` | `digital-human/docs/research/persona-tri-backup-design.md` | 人格三备份设计记录 |
+| `digital-human/ldt-mvp/docs/restyle-acestep.md` | `digital-human/docs/research/restyle-acestep.md` | 曲风改造实验记录 |
+| `digital-human/ldt-mvp/docs/singing-engine-survey.md` | `digital-human/docs/research/singing-engine-survey.md` | 唱歌引擎调研 |
+| `digital-human/ldt-mvp/docs/tts-engine-options-2026-10-28.md` | `digital-human/docs/research/tts-engine-options-2026-10-28.md` | 带日期的 TTS 选型记录 |
+| `digital-human/ldt-mvp/docs/wheel-audit.md` | `digital-human/docs/research/wheel-audit.md` | 历史自造轮子审计 |
+| `digital-human/ldt-mvp/docs/evidence/` | `digital-human/docs/evidence/backend-runtime/` | 后端长跑与口型运行证据 |
+
+本次没有移动被 Git 忽略的运行时数据。`backend/data/`、`backend/models/`、
+`backend/out/`、`backend/outputs/`、`frontend/public/models/` 和数字人根目录
+`outputs/` 的实际用途记录在
+[运行时数据目录](../digital-human/docs/current/runtime-data.md)；源码路径变化不改变这些
+本地目录中的既有业务数据。
+
+同步更新了根 README、资产登记、CI、Docker Compose、NexusFlow 集成文档、E2E
+工作目录、脚本索引、测试夹具和 Electron 后端路径。`docs/naming-migration.md`
+与本页引用的 `alt-cunningham/ldt-mvp/...` 仅用于说明导入历史，其他旧路径引用
+由一致性检查拒绝。
+
+回滚方式是正常的新提交：把本表右侧路径逐项用 `git mv` 移回左侧，并恢复同一提交
+中的引用修改；不得强推或删除他人提交。
+
+### ERIS-44 本地验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `python scripts/check-naming.py` | 通过，1,909 个受跟踪路径 |
+| `python scripts/check-naming-migration.py` | 通过，31 个 Digital Human 语义化移动与迁移清单一致 |
+| `python scripts/check-docs.py` | 通过，286 个本地链接、84 个权威文件和 93 个人工维护文档 |
+| `python scripts/check-public.py` | 通过，1,909 个公开文件 |
+| `python scripts/check-assets.py` | 通过，20 个受管资产 |
+| `python scripts/check-e2e-scenarios.py` | 通过，22 个场景 |
+| `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
+| Digital Human 前端 `npm test` | 5 个 Node 测试和 44 个 Vitest 测试通过 |
+| Digital Human 前端 lint、typecheck、build | 通过 |
+| Digital Human 后端路径、提案、快照、口型和 TTS 聚焦测试 | 139 个通过 |
+| Digital Human 控制面 `go test ./...`、`go vet ./...` | 通过 |
+| 单节点和 speech-local Compose | 均成功渲染 |
+
+后端契约、配置和一个 runtime-host 用例共 41 个测试中有 40 个通过；唯一失败是
+本机被忽略的 `backend/configs/default.yaml` 缺少远端 LLM `api_key`，配置校验
+按既有失败关闭规则拒绝加载。本轮没有修改该本地配置，也没有把此项计为通过。
+
 ## ERIS-38 验证
 
 | 检查 | 结果 |
@@ -167,13 +255,15 @@ ERIS-40 在上述验证基础上重新运行了改名直接影响的门禁：
 
 ### 文档展示名审计
 
-| 文档 | 旧展示方式 | 当前展示方式 |
+以下路径和显示方式记录 ERIS-40 完成时点；ERIS-44 的目录变化见上一节。
+
+| ERIS-40 当时路径 | 旧展示方式 | 当时展示方式 |
 | --- | --- | --- |
 | 根 `README.md` | `alt-cunningham/` 模块、目录树和集成链接 | `digital-human/` 与数字人应用说明 |
 | `docs/architecture.md`、`docs/deployment.md` | `digital-human` 仅作为目录段标题 | “数字人 / Digital Human（`digital-human/`）” |
 | `CONTRIBUTING.md` | “仅有的两个顶层项目目录” | 三个顶层目录，并列出当前产品显示名 |
 | `digital-human/README.md` | “Alt Cunningham”标题 | “Digital Human”标题；兼容目录标识单独说明 |
-| `digital-human/ldt-mvp/README.md` | “LDT MVP 后端”标题 | “Digital Human 后端”标题 |
+| `digital-human/backend/README.md` | “LDT MVP 后端”标题 | “Digital Human 后端”标题 |
 | `docs/digital-human-nexusflow-integration.md` | “Alt Cunningham 与 NexusFlow 集成” | “Digital Human 与 NexusFlow 集成” |
 | `digital-human/docs/user-guide.md` | “LDT 数字分身”标题和“数字分身”任务名 | “数字人 / Digital Human”标题与“数字人”任务名 |
 | `digital-human/ldt-mvp/docs/architecture.md` | “LDT-MVP 本地实时数字分身”标题 | “Digital Human 本地实时数字人”，并单独标注历史代号 |

@@ -2500,7 +2500,7 @@ def persona(runner: Runner) -> Scenario:
             if isinstance(item, dict)
         ]
         snapshot_root = (
-            ROOT / "digital-human" / "ldt-mvp" / "data" / "backups" / "snapshots"
+            ROOT / "digital-human" / "backend" / "data" / "backups" / "snapshots"
         )
         removed_snapshot_files = 0
         for snapshot_id in snapshot_ids:
@@ -2513,7 +2513,7 @@ def persona(runner: Runner) -> Scenario:
                 removed_snapshot_files += safe_remove_test_tree(snapshot_root, target)
 
         evolution_root = (
-            ROOT / "digital-human" / "ldt-mvp" / "data" / "backups" / "evolution"
+            ROOT / "digital-human" / "backend" / "data" / "backups" / "evolution"
         )
         evolution_scope = (
             evolution_root

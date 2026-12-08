@@ -7,11 +7,11 @@ NexusFlow API 映射和迁移门禁。ERIS-9 导入了源码，ERIS-8 现已实�
 
 | 门禁 | 状态 | 实现 |
 | --- | --- | --- |
-| 中心客户端 | 已实现 | `ldt-mvp/libs/nexusflow.py` 负责 base URL、认证、租户/委托用户头、trace ID、重试、SSE 解析、结构化错误和健康探测。 |
+| 中心客户端 | 已实现 | `backend/libs/nexusflow.py` 负责 base URL、认证、租户/委托用户头、trace ID、重试、SSE 解析、结构化错误和健康探测。 |
 | 问答 / SSE | 已实现 | `nexusflow.enabled: true` 时，对话、Cortex、反思、主动生成和分类使用 NexusFlow 问答适配器。 |
 | 嵌入 | 已实现 | 需认证的 `POST /v1/embeddings` 由计量 NexusFlow 网关注册。 |
 | RAG / 知识 | 已实现 | `knowledge.search` 调用认证后的 `POST /v1/search`；无匹配仍是成功的空结果。 |
-| 长期记忆 | 已实现 | `ldt-mvp/libs/nexusflow_memory.py` 使用 `/v1/memories/search|extract|list/delete`；关系值和审计保留在本地。 |
+| 长期记忆 | 已实现 | `backend/libs/nexusflow_memory.py` 使用 `/v1/memories/search|extract|list/delete`；关系值和审计保留在本地。 |
 | 作用域强制 | 已实现 | 请求携带 `account_id`、`persona_id`、`team_id`、`profile` 和 `shareable`；NexusFlow 在排序前过滤，并把账号绑定到有效主体。 |
 | 失败关闭 | 已实现 | 平台故障映射为结构化 401/403/429/503。融合路径不调用本地 LLM、向量、启发式或静默媒体降级。 |
 | 本地媒体 | 已保留 | ASR、TTS、口型、Live2D/VRM 渲染和唱歌转换保留在本地。 |
@@ -22,24 +22,24 @@ NexusFlow API 映射和迁移门禁。ERIS-9 导入了源码，ERIS-8 现已实�
 
 | 能力 | 当前实现 | 当前行为 |
 | --- | --- | --- |
-| 主文本问答 | `digital-human/ldt-mvp/services/dialogue/main.py`（`_llm_stream`、`_run_turn`） | 直接 OpenAI 兼容调用，然后进入 `BackendChain` |
-| Agent/推理问答 | `digital-human/ldt-mvp/libs/cortex.py`（`LLMReasoner`） | 直接 OpenAI 兼容 `/chat/completions`，然后使用启发式推理器 |
-| 人格向导草稿 | `digital-human/ldt-mvp/services/api/routers/wizard.py`（`persona_wizard_draft`）经 `Cortex.run` | 模型草稿，然后模板降级 |
-| 反思 | `digital-human/ldt-mvp/libs/reflect.py`（`LLMReasoner`、`reflect_once`） | 模型审阅，然后启发式反思 |
-| 主动消息 | `digital-human/ldt-mvp/libs/autonomy.py`（`make_proactive_message`） | 注入由问答降级链支撑的 completion 函数 |
-| 合规分类 | `digital-human/ldt-mvp/services/api/main.py`（`_gate_output`）和 `libs/redline.py`（`llm_classify`） | 关键词门禁后可选模型分类；当前模型失败为放行 |
-| 代码提案审阅 | `digital-human/ldt-mvp/libs/intent_review.py` | 可选 LLM 审阅；模型不可用时交人工审阅 |
-| 沙箱/本地开发问答 | `digital-human/ldt-mvp/libs/sandbox.py` 和 `/sandbox/chat` 路由 | 根据沙箱配置构建 OpenAI 兼容客户端 |
+| 主文本问答 | `digital-human/backend/services/dialogue/main.py`（`_llm_stream`、`_run_turn`） | 直接 OpenAI 兼容调用，然后进入 `BackendChain` |
+| Agent/推理问答 | `digital-human/backend/libs/cortex.py`（`LLMReasoner`） | 直接 OpenAI 兼容 `/chat/completions`，然后使用启发式推理器 |
+| 人格向导草稿 | `digital-human/backend/services/api/routers/wizard.py`（`persona_wizard_draft`）经 `Cortex.run` | 模型草稿，然后模板降级 |
+| 反思 | `digital-human/backend/libs/reflect.py`（`LLMReasoner`、`reflect_once`） | 模型审阅，然后启发式反思 |
+| 主动消息 | `digital-human/backend/libs/autonomy.py`（`make_proactive_message`） | 注入由问答降级链支撑的 completion 函数 |
+| 合规分类 | `digital-human/backend/services/api/main.py`（`_gate_output`）和 `libs/redline.py`（`llm_classify`） | 关键词门禁后可选模型分类；当前模型失败为放行 |
+| 代码提案审阅 | `digital-human/backend/libs/intent_review.py` | 可选 LLM 审阅；模型不可用时交人工审阅 |
+| 沙箱/本地开发问答 | `digital-human/backend/libs/sandbox.py` 和 `/sandbox/chat` 路由 | 根据沙箱配置构建 OpenAI 兼容客户端 |
 
 共享开发客户端是
-`digital-human/ldt-mvp/libs/backends.py::OpenAICompatChat`。其 `BackendChain`
+`digital-human/backend/libs/backends.py::OpenAICompatChat`。其 `BackendChain`
 目前可以依次尝试远端模型，然后进入 `HeuristicChat`。
 
 ### 嵌入、RAG 与记忆
 
 | 能力 | 当前实现 | 当前行为 |
 | --- | --- | --- |
-| 嵌入 | `digital-human/ldt-mvp/libs/memory.py`（`Crc32Embedder`、`SentenceEmbedder`）和 `memory_pg.py` | 默认 crc32 哈希向量；可选本地 BGE-small-zh |
+| 嵌入 | `digital-human/backend/libs/memory.py`（`Crc32Embedder`、`SentenceEmbedder`）和 `memory_pg.py` | 默认 crc32 哈希向量；可选本地 BGE-small-zh |
 | 检索 | `MemoryStore.recall`、`MemoryStorePG.recall`、`libs/profile.py` | 在进程内对记忆行做余弦扫描，并按 profile/persona/team 过滤 |
 | 记忆写入 | `services/dialogue/main.py::_queue_episode`、`MemoryStore.write_episode`、`add_fact` | 本地敏感过滤、摘要和 SQLite/PostgreSQL 持久化 |
 | 反思写回 | `libs/reflect.py::reflect_once` | 抽取事实、改变自我叙事、限制亲密度并写本地记忆 |
@@ -69,7 +69,7 @@ NexusFlow API 映射和迁移门禁。ERIS-9 导入了源码，ERIS-8 现已实�
 | ASR | `services/audio/asr.py`、faster-whisper、对话服务链 | 本地 |
 | TTS | `services/audio/tts.py`；CosyVoice、Kokoro、Edge、GPT-SoVITS 适配器 | 本地 |
 | 口型 | `services/avatar/wav2lip.py`、`services/avatar/musetalk.py`、`libs/viseme.py` | 本地 |
-| Live2D/VRM 驱动 | `ldt-mvp-desktop/src`、WebSocket 驱动帧 | 本地 |
+| Live2D/VRM 驱动 | `frontend/src`、WebSocket 驱动帧 | 本地 |
 | 唱歌转换 | `services/singing/`、SoulX-Singer 和 RVC 适配器 | 本地 |
 | AI 内容标识 | `libs/compliance.py` | 本地，因为处理对象是生成媒体 |
 
@@ -206,7 +206,7 @@ NexusFlow、LlamaIndex、Qdrant、嵌入服务、已配置模型或必需凭据�
 
 模块：
 
-- `ldt-mvp` 下新的集中式 NexusFlow 客户端；
+- `backend` 下新的集中式 NexusFlow 客户端；
 - `libs/config.py`;
 - `configs/default.example.yaml`;
 - health and diagnostics.
@@ -359,7 +359,7 @@ ERIS-8 必须：
 
 ## 配置与预检
 
-把 `digital-human/ldt-mvp/configs/default.example.yaml` 复制为被忽略的
+把 `digital-human/backend/configs/default.example.yaml` 复制为被忽略的
 `configs/default.yaml`，然后设置 `nexusflow` 块。融合模式要求：
 
 - `enabled: true`；
@@ -372,7 +372,7 @@ ERIS-8 必须：
 启动数字人服务前运行快速失败的预检：
 
 ```powershell
-cd digital-human/ldt-mvp
+cd digital-human/backend
 python scripts/check_nexusflow.py --config configs/default.yaml
 ```
 

@@ -126,7 +126,7 @@ VoxCPM2 请求结构：
   元数据。
 - 数字人 `POST /avatar/media` 把共享 VoxCPM2 输出与 DriveHub 持久性、请求范围
   `/ws/drive` 帧和可播放媒体预览组合。参见
-  [avatar-media-output.md](../../digital-human/ldt-mvp/docs/avatar-media-output.md).
+  [avatar-media-output.md](../../digital-human/docs/current/avatar-media-output.md).
 
 默认值也是切换的一部分：`code_learning` CLI 默认 `nexusflow`，数字人
 `tts_engine` 和 `voice_ref_backend` 都默认 `nexusflow`。新的数字人人声参考默认

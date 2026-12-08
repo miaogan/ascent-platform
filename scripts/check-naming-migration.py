@@ -23,9 +23,11 @@ IMPORTED_PATHS = (
     "alt-cunningham/ldt-mvp/docs/evidence/lipsync-check.csv",
     "alt-cunningham/ldt-mvp/services/singing/rvc-pipeline.md",
 )
-CURRENT_IMPORTED_PATHS = tuple(
-    path.replace("alt-cunningham/", "digital-human/", 1)
-    for path in IMPORTED_PATHS
+CURRENT_IMPORTED_PATHS = (
+    "digital-human/docs/current/scripts.md",
+    "digital-human/docs/current/user-guide.md",
+    "digital-human/docs/evidence/backend-runtime/lipsync-check.csv",
+    "digital-human/backend/services/singing/rvc-pipeline.md",
 )
 IMPORTED_OLD_SPELLINGS = (
     "alt-cunningham/docs/SCRIPTS.md",
@@ -46,6 +48,40 @@ TOP_LEVEL_RENAMES = {
     ("alt-cunningham/", "digital-human/"),
     ("NexusFlow/", "nexus-flow/"),
     ("code_learning/", "code-learning/"),
+}
+ERIS44_SECTION = "## 2026-12-08 Digital Human 语义化目录迁移"
+ERIS44_RENAMES = {
+    ("digital-human/ldt-mvp-desktop/", "digital-human/frontend/"),
+    ("digital-human/ldt-mvp/", "digital-human/backend/"),
+    ("digital-human/ldt-mvp/orchestrator/", "digital-human/control-plane/"),
+    ("digital-human/start-dev.sh", "digital-human/scripts/start-dev.sh"),
+    ("digital-human/start-dev.bat", "digital-human/scripts/start-dev.bat"),
+    ("digital-human/stop-dev.sh", "digital-human/scripts/stop-dev.sh"),
+    ("digital-human/stop-dev.bat", "digital-human/scripts/stop-dev.bat"),
+    ("digital-human/docs/import-provenance.md", "digital-human/docs/current/import-provenance.md"),
+    ("digital-human/docs/live2d-avatar.md", "digital-human/docs/current/live2d-avatar.md"),
+    ("digital-human/docs/live2d-scenarios.md", "digital-human/docs/current/live2d-scenarios.md"),
+    ("digital-human/docs/persona-evolution.md", "digital-human/docs/current/persona-evolution.md"),
+    ("digital-human/docs/persona-management.md", "digital-human/docs/current/persona-management.md"),
+    ("digital-human/docs/scripts.md", "digital-human/docs/current/scripts.md"),
+    ("digital-human/docs/user-guide.md", "digital-human/docs/current/user-guide.md"),
+    ("digital-human/ldt-mvp/docs/avatar-media-output.md", "digital-human/docs/current/avatar-media-output.md"),
+    ("digital-human/ldt-mvp/docs/capture-sop.md", "digital-human/docs/current/capture-sop.md"),
+    ("digital-human/ldt-mvp/docs/obs-checklist.md", "digital-human/docs/current/obs-checklist.md"),
+    ("digital-human/ldt-mvp/docs/rbac-matrix.md", "digital-human/docs/current/rbac-matrix.md"),
+    ("digital-human/ldt-mvp/docs/service-contracts.md", "digital-human/docs/current/service-contracts.md"),
+    ("digital-human/ldt-mvp/docs/architecture.md", "digital-human/docs/research/architecture.md"),
+    ("digital-human/ldt-mvp/docs/architecture-review.md", "digital-human/docs/research/architecture-review.md"),
+    ("digital-human/ldt-mvp/docs/architecture-v2.md", "digital-human/docs/research/architecture-v2.md"),
+    ("digital-human/ldt-mvp/docs/digital-twin-roadmap.md", "digital-human/docs/research/digital-twin-roadmap.md"),
+    ("digital-human/ldt-mvp/docs/effort-estimate.md", "digital-human/docs/research/effort-estimate.md"),
+    ("digital-human/ldt-mvp/docs/persona-core-design.md", "digital-human/docs/research/persona-core-design.md"),
+    ("digital-human/ldt-mvp/docs/persona-tri-backup-design.md", "digital-human/docs/research/persona-tri-backup-design.md"),
+    ("digital-human/ldt-mvp/docs/restyle-acestep.md", "digital-human/docs/research/restyle-acestep.md"),
+    ("digital-human/ldt-mvp/docs/singing-engine-survey.md", "digital-human/docs/research/singing-engine-survey.md"),
+    ("digital-human/ldt-mvp/docs/tts-engine-options-2026-10-28.md", "digital-human/docs/research/tts-engine-options-2026-10-28.md"),
+    ("digital-human/ldt-mvp/docs/wheel-audit.md", "digital-human/docs/research/wheel-audit.md"),
+    ("digital-human/ldt-mvp/docs/evidence/", "digital-human/docs/evidence/backend-runtime/"),
 }
 LEGACY_TOP_LEVEL_ROOTS = {old.rstrip("/") for old, _ in TOP_LEVEL_RENAMES}
 REFERENCE_ROOTS = (
@@ -120,6 +156,15 @@ def documented_top_level_renames() -> set[tuple[str, str]]:
     if TOP_LEVEL_RENAME_SECTION not in text:
         raise ValueError(f"missing section in {MIGRATION_DOC}: {TOP_LEVEL_RENAME_SECTION}")
     section = text.split(TOP_LEVEL_RENAME_SECTION, 1)[1]
+    section = section.split("\n## ", 1)[0]
+    return {(match.group(1), match.group(2)) for match in TABLE_ROW.finditer(section)}
+
+
+def documented_eris44_renames() -> set[tuple[str, str]]:
+    text = MIGRATION_DOC.read_text(encoding="utf-8")
+    if ERIS44_SECTION not in text:
+        raise ValueError(f"missing section in {MIGRATION_DOC}: {ERIS44_SECTION}")
+    section = text.split(ERIS44_SECTION, 1)[1]
     section = section.split("\n## ", 1)[0]
     return {(match.group(1), match.group(2)) for match in TABLE_ROW.finditer(section)}
 
@@ -232,6 +277,13 @@ def main() -> int:
                     f"{old_root} -> {new_root}"
                 )
 
+        documented_eris44 = documented_eris44_renames()
+        if documented_eris44 != ERIS44_RENAMES:
+            failures.append(
+                "documented Digital Human semantic renames do not match: "
+                f"{sorted(documented_eris44 ^ ERIS44_RENAMES)}"
+            )
+
         verified_import_commits: list[str] = []
         for commit in IMPORT_COMMITS:
             if commit != REQUIRED_IMPORT_COMMIT and not commit_exists(commit):
@@ -278,6 +330,26 @@ def main() -> int:
             if path not in tracked_set:
                 failures.append(f"final import path is not tracked: {path}")
 
+        for old_path, new_path in sorted(ERIS44_RENAMES):
+            if old_path.endswith("/"):
+                if any(relative.startswith(old_path) for relative in tracked):
+                    failures.append(
+                        f"legacy Digital Human directory is still tracked: {old_path}"
+                    )
+                if not any(relative.startswith(new_path) for relative in tracked):
+                    failures.append(
+                        f"semantic Digital Human directory is missing: {new_path}"
+                    )
+            else:
+                if old_path in tracked_set:
+                    failures.append(
+                        f"legacy Digital Human path is still tracked: {old_path}"
+                    )
+                if new_path not in tracked_set:
+                    failures.append(
+                        f"semantic Digital Human path is missing: {new_path}"
+                    )
+
         for relative in tracked:
             if not relative.endswith(tuple(REFERENCE_SUFFIXES)):
                 continue
@@ -298,7 +370,8 @@ def main() -> int:
 
     print(
         "Naming migration check passed: 25 historical Git renames and "
-        f"{len(TOP_LEVEL_RENAMES)} top-level project renames verified; "
+        f"{len(TOP_LEVEL_RENAMES)} top-level project renames plus "
+        f"{len(ERIS44_RENAMES)} Digital Human semantic moves verified; "
         f"{len(IMPORTED_PATHS)} import paths verified as additions in "
         f"{REQUIRED_IMPORT_COMMIT[:7]}"
         + (

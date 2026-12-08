@@ -42,7 +42,7 @@ JSON 响应包含 `text`、`language`、`duration`、`model`、`device`、
 $service = "nexus-flow/services/faster-whisper"
 uv venv --python 3.11 "$service/.venv"
 uv pip install --python "$service/.venv/Scripts/python.exe" -r "$service/requirements.txt"
-$env:WHISPER_MODEL_DIR = (Resolve-Path "digital-human/ldt-mvp/models/asr/large-v3-turbo")
+$env:WHISPER_MODEL_DIR = (Resolve-Path "digital-human/backend/models/asr/large-v3-turbo")
 $env:WHISPER_DEVICE = "auto"
 $env:WHISPER_COMPUTE_TYPE = "auto"
 & "$service/.venv/Scripts/python.exe" -m app.preflight --model-dir $env:WHISPER_MODEL_DIR --load

@@ -20,17 +20,17 @@ MEDIA_OR_LOCAL_PATH = re.compile(
 )
 
 RESTRICTED_PATH_GLOBS = [
-    "digital-human/ldt-mvp/data/consent/**",
-    "digital-human/ldt-mvp/data/figure/**",
-    "digital-human/ldt-mvp/data/persona/**",
-    "digital-human/ldt-mvp/data/voices/**",
-    "digital-human/ldt-mvp/models/**",
-    "digital-human/ldt-mvp/out/**",
-    "digital-human/ldt-mvp/outputs/**",
-    "digital-human/ldt-mvp/docs/evidence/lipsync_check*",
-    "digital-human/ldt-mvp-desktop/public/models/personas/**",
-    "digital-human/ldt-mvp-desktop/public/models/whale-girl/**",
-    "digital-human/ldt-mvp-desktop/public/vendor/models/**",
+    "digital-human/backend/data/consent/**",
+    "digital-human/backend/data/figure/**",
+    "digital-human/backend/data/persona/**",
+    "digital-human/backend/data/voices/**",
+    "digital-human/backend/models/**",
+    "digital-human/backend/out/**",
+    "digital-human/backend/outputs/**",
+    "digital-human/docs/evidence/backend-runtime/lipsync_check*",
+    "digital-human/frontend/public/models/personas/**",
+    "digital-human/frontend/public/models/whale-girl/**",
+    "digital-human/frontend/public/vendor/models/**",
     "**/live2dcubismcore.min.js",
 ]
 RESTRICTED_REFERENCE_TOKENS = [
@@ -61,12 +61,12 @@ def record_rights(
     relative: str,
     evidence_hash: str | None,
 ) -> dict:
-    whale = relative.startswith("ldt-mvp-desktop/public/models/whale-girl/")
+    whale = relative.startswith("frontend/public/models/whale-girl/")
     fetch_script = relative.endswith("public/models/whale-girl/_fetch.mjs")
     lipsync = "lipsync_check" in relative
-    portrait = relative.startswith("ldt-mvp/data/figure/portrait")
-    voice = relative.startswith("ldt-mvp/data/consent/") or "prompt_" in relative
-    persona = relative.startswith("ldt-mvp/data/persona/")
+    portrait = relative.startswith("backend/data/figure/portrait")
+    voice = relative.startswith("backend/data/consent/") or "prompt_" in relative
+    persona = relative.startswith("backend/data/persona/")
     vrm_sample = relative.endswith("VRM1_Constraint_Twist_Sample.vrm")
 
     record = {
@@ -170,7 +170,7 @@ def record_rights(
         })
     if evidence_hash:
         record["evidence"] = [{
-            "path": "ldt-mvp-desktop/public/models/whale-girl/LICENSE-upstream",
+            "path": "frontend/public/models/whale-girl/LICENSE-upstream",
             "sha256": evidence_hash,
             "description": "Local upstream license/notice snapshot",
         }]
@@ -192,7 +192,7 @@ def main() -> int:
         stdout=subprocess.PIPE,
     )
     tracked = [item for item in result.stdout.decode("utf-8").split("\0") if item]
-    upstream_license = source / "ldt-mvp-desktop/public/models/whale-girl/LICENSE-upstream"
+    upstream_license = source / "frontend/public/models/whale-girl/LICENSE-upstream"
     upstream_license_hash = sha256_file(upstream_license) if upstream_license.is_file() else None
     rows = []
     for relative in tracked:
@@ -220,9 +220,9 @@ def main() -> int:
         "restricted_path_globs": RESTRICTED_PATH_GLOBS,
         "restricted_reference_tokens": RESTRICTED_REFERENCE_TOKENS,
         "public_sample_roots": [
-            "digital-human/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",
-            "digital-human/ldt-mvp-desktop/src/quickCase.ts",
-            "digital-human/ldt-mvp-desktop/src/quick-case",
+            "digital-human/frontend/src/pages/QuickCasePage.tsx",
+            "digital-human/frontend/src/quickCase.ts",
+            "digital-human/frontend/src/quick-case",
             "assets/attribution.md",
         ],
         "files": sorted(rows, key=lambda item: item["path"]),

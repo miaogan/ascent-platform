@@ -26,7 +26,7 @@ backups/
 logs/
 **/logs/
 **/backend/data/
-digital-human/ldt-mvp/out/
+digital-human/backend/out/
 **/.uploads/
 **/tmp/
 **/.tmp/

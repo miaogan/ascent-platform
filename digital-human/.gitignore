@@ -30,12 +30,12 @@ desktop.ini
 .cache/
 
 # 本人素材 / 第三方音色（版权与隐私，不入库）
-ldt-mvp/data/raw/
-ldt-mvp/data/voices/
-ldt-mvp/models/
+backend/data/raw/
+backend/data/voices/
+backend/models/
 
 # 第三方 IP 人格档案（人设内容，勿入库；用 scripts/seed_xb3_personas.py 重新生成）
-ldt-mvp/data/personas/
+backend/data/personas/
 
 # 运行产物：截图 / 录屏 / 日志（含第三方 IP 形象，可复跑，不入库）
 outputs/
@@ -44,7 +44,7 @@ outputs/
 /data/
 
 # 生成的音视频产物（可复跑，不入库）
-ldt-mvp/out/
+backend/out/
 
 # RVC 翻唱调参中间产物 / numba JIT 缓存（可复跑，不入库；别让 git add . 误收）
 samples/
@@ -61,21 +61,21 @@ source/
 *.zip
 
 # 前端构建产物（可复跑，不入库）
-ldt-mvp-desktop/dist/
+frontend/dist/
 
 # IP 人格设定稿与灌库脚本（第三方 IP，不入库）
 outputs/*persona-plan.md
-ldt-mvp/scripts/seed_*_personas.py
+backend/scripts/seed_*_personas.py
 
 # 第三方 IP 官设立绘（版权，不入库）：前端按 <人格id>.jpg|png|webp 自动加载，多套宿主一并覆盖
 public/models/personas/
-ldt-mvp-desktop/public/models/personas/
+frontend/public/models/personas/
 
 # Live2D technical-validation assets. Cubism Core is proprietary; the sample
 # model is fetched explicitly under Live2D's terms and must not be published by
 # this repository.
-ldt-mvp-desktop/public/models/live2d/
-ldt-mvp-desktop/public/vendor/live2dcubismcore.min.js
+frontend/public/models/live2d/
+frontend/public/vendor/live2dcubismcore.min.js
 
 # 流水线/团队工作流日志（瞬时 scratch，运行结束由宿主归档，不入库）
 logs/
@@ -87,7 +87,7 @@ logs/
 *.egg-info/
 .mypy_cache/
 build/
-!ldt-mvp-desktop/build/
+!frontend/build/
 
 # 含第三方 IP 关联内容的演示产物（截图含 XB3 角色名/派生形象、手册含 IP 人格 id），只留本地
 docs/shots/

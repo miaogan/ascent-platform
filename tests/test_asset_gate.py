@@ -66,7 +66,7 @@ def make_fixture(tmp_path: Path) -> tuple[dict, list[str]]:
     write_json(
         tmp_path / gate.LOCAL_INVENTORY,
         {
-            "restricted_path_globs": ["digital-human/ldt-mvp/data/consent/**"],
+            "restricted_path_globs": ["digital-human/backend/data/consent/**"],
             "restricted_reference_tokens": ["restricted-character"],
             "public_sample_roots": ["sample"],
                 "files": [{
@@ -117,10 +117,10 @@ def test_runtime_e2e_screenshot_is_not_a_creative_asset():
 
 def test_red_file_in_public_path_fails(tmp_path: Path):
     manifest, files = make_fixture(tmp_path)
-    restricted = tmp_path / "digital-human" / "ldt-mvp" / "data" / "consent" / "voice.wav"
+    restricted = tmp_path / "digital-human" / "backend" / "data" / "consent" / "voice.wav"
     restricted.parent.mkdir(parents=True)
     restricted.write_bytes(b"restricted")
-    files.append("digital-human/ldt-mvp/data/consent/voice.wav")
+    files.append("digital-human/backend/data/consent/voice.wav")
     assert_rejected(tmp_path, manifest, files, "restricted public path")
 
 

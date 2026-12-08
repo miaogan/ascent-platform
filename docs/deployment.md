@@ -127,9 +127,9 @@ NexusFlow 以 `MEMORY_STRICT=true` 运行记忆 Agent，因此长期记忆使用
 - `nexusflow.chat_model`, `nexusflow.embedding_model`,
   `nexusflow.knowledge_base_id`
 
-被 Git 忽略的 `digital-human/ldt-mvp/configs/default.yaml` 通过
+被 Git 忽略的 `digital-human/backend/configs/default.yaml` 通过
 `nexusflow.enabled: true` 启用融合模式。启动 API 前，在
-`digital-human/ldt-mvp` 中运行
+`digital-human/backend` 中运行
 `python scripts/check_nexusflow.py --config configs/default.yaml`。该模式下，
 应用健康端点分别报告“已配置、可达、已认证、就绪”。平台故障返回 HTTP `503` 和
 `CAPABILITY_UNAVAILABLE`；ASR/TTS、形象和唱歌仍由本地独立提供。

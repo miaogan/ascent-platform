@@ -33,7 +33,7 @@ TTS -> audio-amplitude mouth/expression drive -> rendered page`
 前置条件：TTS 环境使用 Python 3.11，Node.js 18 或更新版本，以及支持 Web Audio 的
 浏览器。
 
-在 `digital-human/ldt-mvp` 中配置纯 CPU TTS：
+在 `digital-human/backend` 中配置纯 CPU TTS：
 
 ```powershell
 scripts\setup_tts_cpu.bat
@@ -47,7 +47,7 @@ scripts\serve_kokoro.bat --device cpu --warm
 在另一个终端运行：
 
 ```powershell
-cd digital-human/ldt-mvp-desktop
+cd digital-human/frontend
 npm ci
 npm test
 npm run dev
@@ -106,8 +106,8 @@ Vite 和 preview 都把 `/tts` 代理到 `http://127.0.0.1:9881`。可通过
 ```powershell
 python scripts/check-assets.py
 python -m pytest tests/test_asset_gate.py -q
-python -m pytest digital-human/ldt-mvp/tests/test_tts_kokoro.py -q
-cd digital-human/ldt-mvp-desktop
+python -m pytest digital-human/backend/tests/test_tts_kokoro.py -q
+cd digital-human/frontend
 npm test
 npm run build
 ```

@@ -102,7 +102,7 @@ CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推�
 - 知识搜索返回成功结果。
 - `/v1/capability-calls/me` 返回预期的问答、LLM 和搜索记录。
 
-公开快照说明：在本克隆中直接对 `digital-human/ldt-mvp` 运行全量测试，结果为
+公开快照说明：在本克隆中直接对 `digital-human/backend` 运行全量测试，结果为
 `1744 passed, 29 skipped, 32 failed, 8 errors`。失败和错误来自依赖资产的测试，
 它们期待被公开树排除的本地 `configs/default.yaml` 以及人格/媒体夹具。聚焦的
 ERIS-8 套件、本地媒体套件、NexusFlow Go 测试、Agent Hub 测试和前端构建不依赖
@@ -143,11 +143,11 @@ npm ci
 npm test
 npm run build
 
-cd ../../digital-human/ldt-mvp
+cd ../../digital-human/backend
 python -m pytest tests/test_nexusflow.py -q
 python -m pytest tests -q
 
-cd ../ldt-mvp-desktop
+cd ../frontend
 npm ci
 npm run build
 ```

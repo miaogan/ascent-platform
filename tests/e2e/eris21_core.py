@@ -665,9 +665,9 @@ python scripts/check-e2e-scenarios.py
 数字人 `/demo` 和真实语音场景需要额外启动：
 
 ```powershell
-cd digital-human/ldt-mvp
+cd digital-human/backend
 .\.venv-tts\Scripts\python.exe scripts\serve_kokoro.py --device cpu --offline --warm
-cd ..\ldt-mvp-desktop
+cd ..\frontend
 npm run preview -- --host 127.0.0.1 --port 4173
 ```
 

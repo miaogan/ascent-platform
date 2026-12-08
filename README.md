@@ -15,8 +15,9 @@
   人格领域状态和本地语音工作流。融合模式下，其文本生成、嵌入、知识检索和长期
   记忆通过[集成契约](docs/digital-human-nexusflow-integration.md)调用 NexusFlow。
 
-数字人内部的 `ldt-mvp/` 与 `ldt-mvp-desktop/` 是兼容目录名，确保现有构建路径、
-测试和项目文档继续有效；顶层产品目录统一使用小写 `kebab-case`。
+数字人内部按职责使用 `frontend/`、`backend/`、`control-plane/` 和
+`docs/current|research|evidence/`；顶层产品目录统一使用小写 `kebab-case`。
+入口与运行时目录见[数字人仓库导航](digital-human/README.md)。
 
 Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 Code Learning 栈、
 本地 pgvector/FAISS/Milvus 索引、本地模型或本地长期记忆存储。完整失败契约见
@@ -166,7 +167,7 @@ flowchart LR
 .
 ├── code-learning/          学习者产品、API、Web UI、测试和 Compose 覆盖层
 ├── nexus-flow/              AI 平台、Go 服务、Python AI 服务和控制台
-├── digital-human/         数字人后端、桌面客户端和媒体服务
+├── digital-human/         数字人前端、主后端、控制面、分层文档和媒体服务
 ├── deploy/                 Ascent 级本地 Compose 覆盖层和发布资产
 ├── docs/                   权威公开架构、部署、高可用和证据
 └── scripts/                初始化、生命周期、文档和公开树检查
@@ -179,8 +180,10 @@ flowchart LR
 - `nexus-flow/backend/` — Go 网关和平台服务
 - `nexus-flow/services/` — LlamaIndex 和 Agent Hub 服务
 - `nexus-flow/web/` — React 平台控制台
-- `digital-human/ldt-mvp/` — Python 对话、形象、媒体和 API 服务
-- `digital-human/ldt-mvp-desktop/` — React 与 Electron 数字人客户端
+- `digital-human/backend/` — Python 对话、形象、媒体和 API 服务
+- `digital-human/frontend/` — React 与 Electron 数字人客户端
+- `digital-human/control-plane/` — 独立 Go 编排/控制面实验链
+- `digital-human/docs/current/` — 当前接口、运行、权限和用户说明
 
 ## 快速开始：本地单节点栈
 
@@ -328,7 +331,7 @@ Agent 指令、本地路径和仅内部使用的源文档。谱系检查、成�
 
 `digital-human/` 快照导入时未带原 Git 历史，因为原历史可能包含受限媒体。过滤后的
 源码基线、排除项和命名变更记录在
-[导入来源](digital-human/docs/import-provenance.md)。
+[导入来源](digital-human/docs/current/import-provenance.md)。
 
 ## 许可证与安全
 

@@ -33,4 +33,4 @@
 *.db binary
 
 # Vendored minified/browser bundles retain upstream formatting and whitespace.
-ldt-mvp-desktop/public/vendor/** whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof
+frontend/public/vendor/** whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

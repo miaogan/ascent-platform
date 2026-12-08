@@ -61,11 +61,11 @@ SHA-256 之一匹配或进入禁止本地媒体路径的受跟踪文件。
 
 ## 公开快速案例
 
-公开入口是 `digital-human/ldt-mvp-desktop/` 中的 `/demo`。它只加载
-[原创人格](../digital-human/ldt-mvp-desktop/src/quick-case/persona.json)、
-[程序化形象](../digital-human/ldt-mvp-desktop/src/quick-case/avatar.json)、
-[场景](../digital-human/ldt-mvp-desktop/src/quick-case/scene.json)和
-[声景](../digital-human/ldt-mvp-desktop/src/quick-case/soundscape.json)。
+公开入口是 `digital-human/frontend/` 中的 `/demo`。它只加载
+[原创人格](../digital-human/frontend/src/quick-case/persona.json)、
+[程序化形象](../digital-human/frontend/src/quick-case/avatar.json)、
+[场景](../digital-human/frontend/src/quick-case/scene.json)和
+[声景](../digital-human/frontend/src/quick-case/soundscape.json)。
 
 公开声音是 `hexgrad/Kokoro-82M-v1.1-zh` 中 Apache-2.0 的 `zf_001` 包，由自托管
 Kokoro API 提供。代码、模型检查点和声音包分别记录在

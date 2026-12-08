@@ -288,7 +288,7 @@ go test ./internal/asset ./internal/speech ./internal/gateway ./internal/identit
 cd code-learning/backend
 python -m pytest --noconftest tests/test_shared_voice_adapter.py -q
 
-cd digital-human/ldt-mvp
+cd digital-human/backend
 python -m pytest tests/test_tts_nexusflow.py tests/test_tts_readiness.py -q
 ```
 

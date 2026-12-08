@@ -217,7 +217,7 @@ def main() -> int:
                 "code_learning E2E failed:\n" + completed.stdout + completed.stderr
             )
 
-    ldt_root = repo / "digital-human" / "ldt-mvp"
+    ldt_root = repo / "digital-human" / "backend"
     spec = importlib.util.spec_from_file_location(
         "eris25_ldt_tts", ldt_root / "services" / "audio" / "tts.py"
     )
