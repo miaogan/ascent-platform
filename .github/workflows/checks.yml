@@ -34,6 +34,23 @@ jobs:
 
   nexusflow-speech:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nexusflow
+          POSTGRES_PASSWORD: nexusflow-ci
+          POSTGRES_DB: nexusflow_voice_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexusflow -d nexusflow_voice_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      VOICE_TEST_DATABASE_URL: postgresql://nexusflow:nexusflow-ci@127.0.0.1:5432/nexusflow_voice_test?sslmode=disable
+      REQUIRE_VOICE_POSTGRES_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -57,6 +74,26 @@ jobs:
       - name: Speech Go tests
         working-directory: NexusFlow/backend
         run: go test ./internal/config ./internal/speech ./internal/gateway ./internal/workflow
+      - name: Voice PostgreSQL integration tests
+        working-directory: NexusFlow/backend
+        run: go test ./internal/speech -run TestPostgresVoiceStoreLifecycle -count=1 -v
+
+  voice-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: NexusFlow/services/voice-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install worker test dependencies
+        run: python -m pip install numpy soundfile ruff
+      - name: Lint voice worker
+        run: ruff check .
+      - name: Voice worker protocol tests
+        run: python -m unittest discover -s tests -v
 
   agent-hub-postgres:
     name: Agent Hub (PostgreSQL 16 integration)

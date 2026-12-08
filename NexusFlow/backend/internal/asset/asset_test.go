@@ -68,3 +68,28 @@ func TestSniffAudioRejectsNonAudio(t *testing.T) {
 		t.Fatalf("flac sniff = %q %v", contentType, ok)
 	}
 }
+
+func TestCreateArtifactStreamsStableModelAsset(t *testing.T) {
+	objects := &memoryObjects{objects: map[string][]byte{}}
+	assets := NewMemoryStore()
+	payload := bytes.Repeat([]byte("lora-bundle"), 128)
+	saved, err := CreateArtifact(
+		context.Background(), assets, objects, Asset{
+			TenantID: "t1", OwnerID: "u1", Kind: KindVoiceModelArtifact,
+			FileName: "../speaker.safetensors", ContentType: "application/octet-stream",
+		}, bytes.NewReader(payload), int64(len(payload)),
+	)
+	if err != nil {
+		t.Fatalf("create artifact: %v", err)
+	}
+	if saved.ID == "" || saved.FileName != "speaker.safetensors" ||
+		saved.SizeBytes != int64(len(payload)) || saved.SHA256 == "" {
+		t.Fatalf("saved artifact = %+v", saved)
+	}
+	if !bytes.Equal(objects.objects[saved.ObjectKey], payload) {
+		t.Fatal("streamed artifact body changed")
+	}
+	if _, err := assets.Get(context.Background(), "t2", saved.ID); err != ErrNotFound {
+		t.Fatalf("cross-tenant artifact get error = %v", err)
+	}
+}

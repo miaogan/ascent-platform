@@ -15,7 +15,8 @@ import (
 	"github.com/nexusflow/nexusflow/backend/internal/store"
 )
 
-const MaxAudioBytes = 50 << 20 // 50 MiB per offline audio asset
+const MaxAudioBytes = 50 << 20            // 50 MiB per offline audio asset
+const MaxVoiceModelBytes = int64(2 << 30) // 2 GiB per voice checkpoint bundle
 
 var audioContentTypes = map[string]string{
 	"wav":  "audio/wav",
@@ -63,6 +64,60 @@ func CreateAudio(
 	if err := objects.Put(ctx, a.ObjectKey, bytes.NewReader(data), a.SizeBytes, a.ContentType); err != nil {
 		return Asset{}, fmt.Errorf("asset: store object: %w", err)
 	}
+	saved, err := assets.Create(ctx, a)
+	if err != nil {
+		_ = objects.Delete(context.Background(), a.ObjectKey)
+		return Asset{}, err
+	}
+	return saved, nil
+}
+
+// CreateArtifact streams a model/LoRA bundle into object storage and records
+// its tenant-scoped metadata. Unlike audio, artifacts may be opaque binary
+// formats such as safetensors, tar or zip. Only a stable asset ID crosses the
+// product boundary; object keys and host paths never do.
+func CreateArtifact(
+	ctx context.Context,
+	assets Store,
+	objects store.ObjectStore,
+	a Asset,
+	reader io.Reader,
+	sizeBytes int64,
+) (Asset, error) {
+	if a.TenantID == "" {
+		return Asset{}, fmt.Errorf("asset: tenant_id is required")
+	}
+	if a.Kind != KindVoiceModelArtifact {
+		return Asset{}, fmt.Errorf("asset: unsupported artifact kind %q", a.Kind)
+	}
+	if sizeBytes <= 0 || sizeBytes > MaxVoiceModelBytes {
+		return Asset{}, fmt.Errorf("asset: artifact must be between 1 byte and %d bytes", MaxVoiceModelBytes)
+	}
+	if a.ID == "" {
+		a.ID = uuid.NewString()
+	} else if _, err := uuid.Parse(a.ID); err != nil {
+		return Asset{}, fmt.Errorf("asset: invalid asset_id: %w", err)
+	}
+	if strings.TrimSpace(a.ContentType) == "" {
+		a.ContentType = "application/octet-stream"
+	}
+	if a.FileName == "" {
+		a.FileName = "voice-model.bin"
+	}
+	a.FileName = safeFileName(a.FileName)
+	if a.FileName == "" {
+		a.FileName = "voice-model.bin"
+	}
+	a.ObjectKey = fmt.Sprintf("%s/artifacts/%s/%s", a.TenantID, a.ID, a.FileName)
+	a.SizeBytes = sizeBytes
+	a.CreatedAt = time.Now().UTC()
+	hash := sha256.New()
+	if err := objects.Put(
+		ctx, a.ObjectKey, io.TeeReader(reader, hash), sizeBytes, a.ContentType,
+	); err != nil {
+		return Asset{}, fmt.Errorf("asset: store artifact: %w", err)
+	}
+	a.SHA256 = hex.EncodeToString(hash.Sum(nil))
 	saved, err := assets.Create(ctx, a)
 	if err != nil {
 		_ = objects.Delete(context.Background(), a.ObjectKey)

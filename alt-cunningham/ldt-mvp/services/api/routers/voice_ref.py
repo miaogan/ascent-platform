@@ -5,12 +5,19 @@ router 经 ``api.`` 运行时代理访问。
 """
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
+from libs import nexusflow_voice
 from services.api import _app_ctx as api
 
 router = APIRouter()
+
+
+def _shared_dialogue():
+    config = api._state.get("config")
+    dialogue = getattr(config, "dialogue", None)
+    return dialogue if nexusflow_voice.enabled(dialogue) else None
 
 
 @router.post("/persona/{persona_id}/voice-ref")
@@ -53,6 +60,26 @@ async def persona_voice_ref_upload(persona_id: str, request: Request) -> dict[st
         raise HTTPException(status_code=400,
                             detail=f"参考音太长（{dur:.1f}s），CosyVoice 上限 30s，请裁剪到 3~10 秒")
 
+    shared = _shared_dialogue()
+    if shared is not None:
+        try:
+            mapping = nexusflow_voice.upload_reference(
+                api.ROOT, shared, persona_id, data
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "wav": f"/persona/{persona_id}/voice-ref",
+            "duration_ms": int(dur * 1000),
+            "bytes": len(data),
+            "has_transcript": False,
+            "storage": "nexusflow",
+            "voice_profile_id": mapping["voice_profile_id"],
+            "voice_model_version_id": mapping["voice_model_version_id"],
+            "reference_asset_id": mapping["reference_asset_id"],
+        }
+
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "prompt.wav").write_bytes(data)
     txt = folder / "prompt.txt"
@@ -74,6 +101,20 @@ def persona_voice_ref_transcript(persona_id: str, req: api.VoiceRefTranscriptReq
     """
     api._load_state()
     api.require_role(request, api.ROLE_ADMIN)
+    shared = _shared_dialogue()
+    if shared is not None:
+        try:
+            mapping = nexusflow_voice.set_transcript(
+                api.ROOT, persona_id, req.text or ""
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="先上传共享参考音") from exc
+        return {
+            "ok": True,
+            "has_transcript": bool(mapping["transcript"]),
+            "chars": len(mapping["transcript"]),
+            "storage": "nexusflow",
+        }
     from libs.personas import PersonaIdError
     try:
         folder = api._voice_ref_dir(persona_id)
@@ -91,8 +132,23 @@ def persona_voice_ref_transcript(persona_id: str, req: api.VoiceRefTranscriptReq
 
 
 @router.get("/persona/{persona_id}/voice-ref")
-def persona_voice_ref_get(persona_id: str) -> FileResponse:
+def persona_voice_ref_get(persona_id: str):
     """读取某人格的参考音（公开，前端试听/对比用）。没有 → 404。"""
+    shared = _shared_dialogue()
+    if shared is not None:
+        try:
+            raw = nexusflow_voice.get_reference(api.ROOT, shared, persona_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=404, detail=f"{persona_id} 没有共享参考音"
+            ) from exc
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(
+            raw,
+            media_type="audio/wav",
+            headers={"Cache-Control": "no-store"},
+        )
     from libs.personas import PersonaIdError
     try:
         folder = api._voice_ref_dir(persona_id)
@@ -110,6 +166,18 @@ def persona_voice_ref_delete(persona_id: str, request: Request) -> dict[str, Any
     """删除参考音 + 逐字稿（admin）。之后回退全局参考音（_prompt_for 的回退链）。"""
     api._load_state()
     api.require_role(request, api.ROLE_ADMIN)
+    shared = _shared_dialogue()
+    if shared is not None:
+        try:
+            removed = nexusflow_voice.remove_mapping(api.ROOT, persona_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "removed": ["shared_mapping"] if removed else [],
+            "storage": "nexusflow",
+            "note": "共享资产与审计记录保留；仅解除该人格的映射",
+        }
     from libs.personas import PersonaIdError
     try:
         folder = api._voice_ref_dir(persona_id)
@@ -136,6 +204,7 @@ def voice_ref_list(request: Request) -> dict[str, Any]:
     api._load_state()
     api.require_role(request, api.ROLE_ADMIN)
     from libs import personas as _ps
+    shared = _shared_dialogue()
     items: list[dict[str, Any]] = []
     missing: list[str] = []
     try:
@@ -143,6 +212,25 @@ def voice_ref_list(request: Request) -> dict[str, Any]:
     except Exception:                                     # noqa: BLE001
         pids = []
     for pid in pids:
+        if shared is not None:
+            mapping = nexusflow_voice.load_mapping(api.ROOT, pid)
+            has_shared = mapping is not None
+            if not has_shared:
+                missing.append(pid)
+            items.append({
+                "persona_id": pid,
+                "has_wav": has_shared,
+                "has_transcript": bool((mapping or {}).get("transcript")),
+                "duration_ms": 0,
+                "bytes": 0,
+                "transcript": (mapping or {}).get("transcript", ""),
+                "storage": "nexusflow",
+                "voice_profile_id": (mapping or {}).get("voice_profile_id", ""),
+                "voice_model_version_id": (mapping or {}).get(
+                    "voice_model_version_id", ""
+                ),
+            })
+            continue
         folder = api._XB3_VOICES_DIR / pid
         wav = folder / "prompt.wav"
         txt = folder / "prompt.txt"

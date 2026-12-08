@@ -29,11 +29,7 @@ func (g *Gateway) speechTranscribe(c *gin.Context) {
 			speech.CodeInvalidRequest, "asset_id is required", false, http.StatusBadRequest)})
 		return
 	}
-	p, _ := tenant.From(c.Request.Context())
-	meta := speech.Meta{
-		TenantID: p.TenantID, UserID: p.UserID,
-		TraceID: c.GetString("trace_id"), RequestID: c.GetHeader("x-request-id"),
-	}
+	meta := gatewaySpeechMeta(c)
 	out, err := g.speech.Transcribe(c.Request.Context(), meta, body)
 	if err != nil {
 		writeGatewaySpeechError(c, err)
@@ -60,17 +56,21 @@ func (g *Gateway) speechSynthesize(c *gin.Context) {
 			speech.CodeInvalidRequest, "text is required", false, http.StatusBadRequest)})
 		return
 	}
-	p, _ := tenant.From(c.Request.Context())
-	meta := speech.Meta{
-		TenantID: p.TenantID, UserID: p.UserID,
-		TraceID: c.GetString("trace_id"), RequestID: c.GetHeader("x-request-id"),
-	}
+	meta := gatewaySpeechMeta(c)
 	out, err := g.speech.Synthesize(c.Request.Context(), meta, body)
 	if err != nil {
 		writeGatewaySpeechError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+func gatewaySpeechMeta(c *gin.Context) speech.Meta {
+	p, _ := tenant.From(c.Request.Context())
+	return speech.Meta{
+		TenantID: p.TenantID, UserID: p.UserID,
+		TraceID: c.GetString("trace_id"), RequestID: c.GetHeader("x-request-id"),
+	}
 }
 
 func writeGatewaySpeechError(c *gin.Context, err error) {

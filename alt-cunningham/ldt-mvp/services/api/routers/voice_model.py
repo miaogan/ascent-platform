@@ -18,9 +18,53 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from libs import nexusflow_voice
 from services.api import _app_ctx as api
 
 router = APIRouter()
+
+
+def _shared_dialogue():
+    config = api._state.get("config")
+    dialogue = getattr(config, "dialogue", None)
+    return dialogue if nexusflow_voice.enabled(dialogue) else None
+
+
+def _shared_model(mapping: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "model_id": mapping["voice_model_version_id"],
+        "account_id": mapping.get("account_id", ""),
+        "persona_id": mapping.get("persona_id", ""),
+        "name": "Shared voice " + mapping.get("persona_id", ""),
+        "description": "NexusFlow stable voice model version",
+        "state": "published",
+        "base_engine": "cosyvoice",
+        "train_mode": "shared",
+        "ref_audio_path": "",
+        "ref_audio_duration_s": 0,
+        "ref_text": mapping.get("transcript", ""),
+        "extra_samples": [],
+        "ckpt_path": "",
+        "train_meta": {
+            "storage": "nexusflow",
+            "voice_profile_id": mapping["voice_profile_id"],
+            "voice_model_version_id": mapping["voice_model_version_id"],
+            "reference_asset_id": mapping["reference_asset_id"],
+        },
+        "demo_audio_path": "",
+        "demo_text": "",
+        "published_at": None,
+        "published_by": "",
+        "created_at": None,
+        "updated_at": None,
+    }
+
+
+def _shared_mapping(model_id: str) -> dict[str, Any] | None:
+    for mapping in nexusflow_voice.list_mappings(api.ROOT):
+        if mapping.get("voice_model_version_id") == model_id:
+            return mapping
+    return None
 
 
 class VoiceModelCreateRequest(BaseModel):
@@ -70,7 +114,12 @@ def _voice_model_dict(m: api.voice_model_pg.VoiceModel) -> dict[str, Any]:
 def voice_model_create(req: VoiceModelCreateRequest, request: Request) -> dict[str, Any]:
     """新建音色模型。user+（guest 不能建）。"""
     api._load_state()
-    account, role = api.require_role(request, api.ROLE_USER)
+    account, _role = api.require_role(request, api.ROLE_USER)
+    if _shared_dialogue() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="共享模式请先上传人格参考音，由 NexusFlow 创建稳定 Profile/版本",
+        )
     if req.persona_id:
         from libs import personas as _ps
         if req.persona_id not in _ps.list_personas():
@@ -91,6 +140,16 @@ def voice_model_bind_persona(model_id: str, req: VoiceModelBindRequest,
     """绑定/解绑人格（persona_id=null 解绑）。user+ 且属主（admin 任意）。"""
     api._load_state()
     account, role = api.require_role(request, api.ROLE_USER)
+    if _shared_dialogue() is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        if req.persona_id and req.persona_id != mapping.get("persona_id"):
+            raise HTTPException(
+                status_code=409,
+                detail="共享模型的 persona 绑定不可跨作用域修改；请重新上传参考音",
+            )
+        return {"ok": True, "model": _shared_model(mapping), "storage": "nexusflow"}
     if role != api.ROLE_ADMIN and not api.voice_model_pg.is_owner(model_id, account):
         raise HTTPException(status_code=403, detail="只能改自己的模型")
     if req.persona_id:
@@ -112,6 +171,20 @@ def voice_model_list(request: Request, mine: bool = False,
     """列出音色模型。guest 只读已发布；user 自己的+已发布；admin 全部。"""
     api._load_state()
     account, role = api._current_identity(request)
+    if _shared_dialogue() is not None:
+        models = [
+            _shared_model(item)
+            for item in nexusflow_voice.list_mappings(api.ROOT)
+            if (not persona_id or item.get("persona_id") == persona_id)
+            and (not mine or item.get("account_id") == account)
+        ]
+        return {
+            "ok": True,
+            "models": models,
+            "role": role,
+            "account_id": account,
+            "storage": "nexusflow",
+        }
     try:
         if role == api.ROLE_ADMIN:
             models = api.voice_model_pg.list_models(state=state, persona_id=persona_id)
@@ -143,6 +216,11 @@ def voice_model_get(model_id: str, request: Request) -> dict[str, Any]:
     """查看单个模型详情。admin 任意；user 自己的/已发布；guest 已发布。"""
     api._load_state()
     account, role = api._current_identity(request)
+    if _shared_dialogue() is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        return {"ok": True, "model": _shared_model(mapping), "storage": "nexusflow"}
     m = api.voice_model_pg.get(model_id)
     if not m:
         raise HTTPException(status_code=404, detail=f"模型 {model_id} 不存在")
@@ -163,6 +241,11 @@ def voice_model_upload(model_id: str, req: VoiceModelUploadRequest,
     """上传参考音素材。user+ 且必须是模型属主（admin 可任意改）。"""
     api._load_state()
     account, role = api.require_role(request, api.ROLE_USER)
+    if _shared_dialogue() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="共享模式不接受本机素材路径，请通过人格 voice-ref 上传参考音",
+        )
     if role != api.ROLE_ADMIN and not api.voice_model_pg.is_owner(model_id, account):
         raise HTTPException(status_code=403, detail="只能改自己的模型")
     try:
@@ -183,6 +266,36 @@ def voice_model_train(model_id: str, req: VoiceModelTrainRequest,
     """触发训练。user+ 且必须是属主（admin 可任意触发）。"""
     api._load_state()
     account, role = api.require_role(request, api.ROLE_USER)
+    shared = _shared_dialogue()
+    if shared is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        try:
+            response = nexusflow_voice._json_request(
+                "POST",
+                str(shared.tts_nexusflow_url).rstrip("/")
+                + f"/v1/voices/profiles/{mapping['voice_profile_id']}/training-jobs",
+                str(shared.tts_nexusflow_token),
+                {
+                    "engine": req.train_config.get("engine", "rvc"),
+                    "executor": req.executor,
+                    "config": req.train_config,
+                },
+                float(getattr(shared, "tts_nexusflow_timeout_s", 300.0) or 300.0),
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        job = response.get("training_job") or {}
+        nexusflow_voice.record_training_job(
+            api.ROOT, mapping["persona_id"], job.get("training_job_id", "")
+        )
+        return {
+            "ok": True,
+            "job_id": job.get("training_job_id", ""),
+            "training_job": job,
+            "storage": "nexusflow",
+        }
     if role != api.ROLE_ADMIN and not api.voice_model_pg.is_owner(model_id, account):
         raise HTTPException(status_code=403, detail="只能训练自己的模型")
     executor = (req.executor or "").strip()
@@ -241,6 +354,33 @@ def voice_model_train_status(model_id: str, request: Request) -> dict[str, Any]:
     """查询训练状态（当前 active job + 历史 job 列表）。"""
     api._load_state()
     account, role = api._current_identity(request)
+    shared = _shared_dialogue()
+    if shared is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        job_id = mapping.get("training_job_id", "")
+        if not job_id:
+            return {
+                "ok": True,
+                "model_id": model_id,
+                "state": "published",
+                "active_job": None,
+                "history": [],
+                "storage": "nexusflow",
+            }
+        try:
+            job = nexusflow_voice.training_status(shared, job_id)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "model_id": model_id,
+            "state": "training" if job.get("status") in ("queued", "running") else "ready",
+            "active_job": job,
+            "history": [job],
+            "storage": "nexusflow",
+        }
     m = api.voice_model_pg.get(model_id)
     if not m:
         raise HTTPException(status_code=404, detail=f"模型 {model_id} 不存在")
@@ -259,6 +399,27 @@ def voice_model_demo(model_id: str, request: Request) -> dict[str, Any]:
     """试听 demo（30s 短音频）。guest 仅已发布；user 自己的/已发布；admin 任意。"""
     api._load_state()
     account, role = api._current_identity(request)
+    shared = _shared_dialogue()
+    if shared is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        text = "共享语音模型试听。"
+        try:
+            raw = nexusflow_voice.synthesize_demo(shared, mapping, text)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        import base64
+
+        sample_rate = int.from_bytes(raw[24:28], "little") if raw[:4] == b"RIFF" else 0
+        return {
+            "ok": True,
+            "model_id": model_id,
+            "demo_text": text,
+            "audio_b64": base64.b64encode(raw).decode(),
+            "sample_rate": sample_rate or api.DEFAULT_SAMPLE_RATE,
+            "storage": "nexusflow",
+        }
     m = api.voice_model_pg.get(model_id)
     if not m:
         raise HTTPException(status_code=404, detail=f"模型 {model_id} 不存在")
@@ -287,6 +448,15 @@ def voice_model_publish(model_id: str, request: Request) -> dict[str, Any]:
     """发布：ready → published。**仅 admin**（审核动作，user 不能自发布）。"""
     api._load_state()
     account, _role = api.require_role(request, api.ROLE_ADMIN)
+    if _shared_dialogue() is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        return {
+            "ok": True,
+            "model": _shared_model(mapping),
+            "note": "共享版本在上传参考音时已发布",
+        }
     try:
         m = api.voice_model_pg.publish(model_id, account)
     except api.voice_model_pg.VoiceModelNotFound as e:
@@ -302,6 +472,11 @@ def voice_model_archive(model_id: str, request: Request) -> dict[str, Any]:
     """归档：任何非终态 → archived。属主或 admin。"""
     api._load_state()
     account, role = api.require_role(request, api.ROLE_USER)
+    if _shared_dialogue() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="共享模型版本不可由产品归档；请通过 NexusFlow 生命周期接口处理",
+        )
     if role != api.ROLE_ADMIN and not api.voice_model_pg.is_owner(model_id, account):
         raise HTTPException(status_code=403, detail="只能归档自己的模型")
     try:
@@ -316,6 +491,11 @@ def voice_model_delete(model_id: str, request: Request) -> dict[str, Any]:
     """硬删（含训练 job 级联）。仅 archived 状态可删；属主或 admin。"""
     api._load_state()
     account, role = api.require_role(request, api.ROLE_USER)
+    if _shared_dialogue() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="共享模型不可由产品硬删除；审计和版本必须保留",
+        )
     if role != api.ROLE_ADMIN and not api.voice_model_pg.is_owner(model_id, account):
         raise HTTPException(status_code=403, detail="只能删除自己的模型")
     try:
@@ -332,6 +512,23 @@ def voice_model_audit(model_id: str, request: Request, limit: int = 50) -> dict[
     """模型操作历史（新→旧）。属主或 admin；已发布模型 guest 也能看公开历史。"""
     api._load_state()
     account, role = api._current_identity(request)
+    shared = _shared_dialogue()
+    if shared is not None:
+        mapping = _shared_mapping(model_id)
+        if mapping is None:
+            raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
+        try:
+            events = nexusflow_voice.audit(
+                shared, mapping["voice_profile_id"], limit=limit
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "model_id": model_id,
+            "audit": events,
+            "storage": "nexusflow",
+        }
     m = api.voice_model_pg.get(model_id)
     if not m:
         raise HTTPException(status_code=404, detail=f"模型 {model_id} 不存在")

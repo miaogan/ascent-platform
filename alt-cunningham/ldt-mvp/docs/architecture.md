@@ -386,7 +386,8 @@ buffer 的影响交给容差吸收。
 
 ```
 build_tts
-  └─ tts_engine == "cosyvoice"
+  ├─ tts_engine == "nexusflow"   → NexusFlowTTS（默认，稳定 ID，共享 VoxCPM2）
+  └─ tts_engine == "cosyvoice"   → 显式本地回滚
        ├─ cosyvoice_readiness(模型目录, 参考音, 转录, 源码root) 体检
        │    ├─ 任一缺件 → 带原因退 EdgeTTS（不静默、不静音）
        │    └─ 四样齐备 → CosyVoiceTTS 加载
@@ -394,6 +395,10 @@ build_tts
        ├─ tts_engine == "gptsovits"   → GPT-SoVITS（HTTP）
        └─ 其它 / none                 → PassthroughTTS（静音占位）
 ```
+
+默认 `voice_ref_backend=nexusflow` 时，人格参考音上传只保存共享资产和稳定
+Profile/version ID；传 `tts_nexusflow_engine=voxcpm2` 创建 VoxCPM2 版本。
+切回 local/CosyVoice 必须在配置中显式选择。
 
 **零样本四件套缺一不可**：cosyvoice 源码包 + 权重目录 + 5~10 秒干净参考音 +
 **参考音的逐字转录**。转录最容易漏也最要命——缺了它模型没有文本-语音对齐锚点，
