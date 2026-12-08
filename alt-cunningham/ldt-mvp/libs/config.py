@@ -171,6 +171,19 @@ class DialogueConfig:
     # 共享语音底座（Ascent/NexusFlow）。产品只保存稳定 ID，不依赖本机路径；
     # 授权、租户隔离、模型版本、试听/推理与生成音频资产均由共享层管理。
     tts_nexusflow_url: str = ""
+    # Runtime credential chain. The configuration contains only secret
+    # references; API keys, passwords and short-lived tokens never enter YAML.
+    # Supported refs: env:NAME, file:path and dotenv:path#NAME.
+    tts_nexusflow_auth_mode: str = "auto"
+    tts_nexusflow_api_key_ref: str = "env:LDT_NEXUSFLOW_API_KEY"
+    tts_nexusflow_username_ref: str = "env:LDT_NEXUSFLOW_USERNAME"
+    tts_nexusflow_password_ref: str = "env:LDT_NEXUSFLOW_PASSWORD"
+    tts_nexusflow_tenant_id: str = ""
+    # Explicit local-development fallback. The file is ignored by Git and may
+    # contain NEXUSFLOW_API_KEY or NEXUSFLOW_USERNAME/PASSWORD.
+    tts_nexusflow_local_secret_file: str = "configs/secrets/nexusflow.local.env"
+    # Deprecated explicit token escape hatch for local debugging only. Normal
+    # operation resolves a scoped API key or service-account credential above.
     tts_nexusflow_token: str = ""
     tts_nexusflow_voice_profile: str = ""
     tts_nexusflow_voice_model: str = ""

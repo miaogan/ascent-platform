@@ -76,6 +76,8 @@ ldt-mvp/data/persona/
 ldt-mvp/data/voices/
 ldt-mvp/models/
 ldt-mvp-desktop/public/models/personas/
+ldt-mvp-desktop/public/models/live2d/
+ldt-mvp-desktop/public/vendor/live2dcubismcore.min.js
 ldt-mvp/out/
 outputs/
 ```
@@ -134,6 +136,11 @@ Open the printed URL followed by `/demo`. Restricted Live2D/VRM/voice comparison
 paths require an explicit `VITE_LDT_PROFILE=local` build after authorized media has
 been placed in ignored local directories.
 
+Live2D technical validation and its separate model/SDK license boundary are
+documented in [docs/live2d-avatar.md](docs/live2d-avatar.md). Browser
+screenshots for the ready, rollback, WebGL and missing-model states are in
+[docs/live2d-scenarios.md](docs/live2d-scenarios.md).
+
 ## Tests
 
 ```powershell
@@ -164,6 +171,7 @@ python scripts/check-assets.py
 - [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)
+- [Live2D browser scenarios](docs/live2d-scenarios.md)
 - [Backend guide](ldt-mvp/README.md)
 
 All person, voice, persona, and third-party character assets remain local,

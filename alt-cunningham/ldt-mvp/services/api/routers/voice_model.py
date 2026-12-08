@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from libs import nexusflow_voice
+from libs import nexusflow_auth, nexusflow_voice
 from services.api import _app_ctx as api
 
 router = APIRouter()
@@ -35,6 +35,7 @@ def _shared_model(mapping: dict[str, Any]) -> dict[str, Any]:
         "model_id": mapping["voice_model_version_id"],
         "account_id": mapping.get("account_id", ""),
         "persona_id": mapping.get("persona_id", ""),
+        "project_id": mapping.get("project_id", ""),
         "name": "Shared voice " + mapping.get("persona_id", ""),
         "description": "NexusFlow stable voice model version",
         "state": "published",
@@ -50,6 +51,8 @@ def _shared_model(mapping: dict[str, Any]) -> dict[str, Any]:
             "voice_profile_id": mapping["voice_profile_id"],
             "voice_model_version_id": mapping["voice_model_version_id"],
             "reference_asset_id": mapping["reference_asset_id"],
+            "account_id": mapping.get("account_id", ""),
+            "project_id": mapping.get("project_id", ""),
         },
         "demo_audio_path": "",
         "demo_text": "",
@@ -272,11 +275,12 @@ def voice_model_train(model_id: str, req: VoiceModelTrainRequest,
         if mapping is None:
             raise HTTPException(status_code=404, detail=f"共享模型 {model_id} 不存在")
         try:
+            provider = nexusflow_auth.provider_from_dialogue(shared)
             response = nexusflow_voice._json_request(
                 "POST",
                 str(shared.tts_nexusflow_url).rstrip("/")
                 + f"/v1/voices/profiles/{mapping['voice_profile_id']}/training-jobs",
-                str(shared.tts_nexusflow_token),
+                provider,
                 {
                     "engine": req.train_config.get("engine", "rvc"),
                     "executor": req.executor,
@@ -284,7 +288,7 @@ def voice_model_train(model_id: str, req: VoiceModelTrainRequest,
                 },
                 float(getattr(shared, "tts_nexusflow_timeout_s", 300.0) or 300.0),
             )
-        except RuntimeError as exc:
+        except (RuntimeError, nexusflow_auth.NexusFlowAuthError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         job = response.get("training_job") or {}
         nexusflow_voice.record_training_job(

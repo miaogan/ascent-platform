@@ -54,6 +54,8 @@ class Config:
     rvc_root: str
     training_command: str
     training_dir: str
+    voxcpm_inference_timesteps: int
+    voxcpm_max_audio_tokens: int
 
     @classmethod
     def from_env(cls) -> Config:
@@ -70,6 +72,12 @@ class Config:
             rvc_root=os.getenv("VOICE_RVC_ROOT", "").strip(),
             training_command=os.getenv("VOICE_TRAINING_COMMAND", "").strip(),
             training_dir=os.getenv("VOICE_TRAINING_DIR", "").strip(),
+            voxcpm_inference_timesteps=max(
+                1, int(os.getenv("VOICE_VOXCPM_INFERENCE_TIMESTEPS", "10"))
+            ),
+            voxcpm_max_audio_tokens=max(
+                8, int(os.getenv("VOICE_VOXCPM_MAX_AUDIO_TOKENS", "2000"))
+            ),
         )
 
 
@@ -155,6 +163,7 @@ class EngineSynthesizer:
 
 class VoxCPM2Synthesizer(EngineSynthesizer):
     def __init__(self, cfg: Config, artifact: Path | None) -> None:
+        self.cfg = cfg
         repo = Path(cfg.voxcpm_repo)
         sys.path.insert(0, str(repo / "src"))
         from voxcpm import VoxCPM
@@ -197,7 +206,8 @@ class VoxCPM2Synthesizer(EngineSynthesizer):
         kwargs: dict[str, Any] = {
             "target_text": str(metadata["text"]),
             "prompt_cache": cache,
-            "inference_timesteps": 10,
+            "inference_timesteps": self.cfg.voxcpm_inference_timesteps,
+            "max_len": self.cfg.voxcpm_max_audio_tokens,
             "cfg_value": 1.5,
             "seed": 7,
         }

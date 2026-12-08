@@ -164,6 +164,14 @@ dialogue:
   tts_kokoro_speed: 1.0
   # 共享语音底座：产品只引用稳定 ID，不保存参考音/模型本机路径。
   tts_nexusflow_url: ""
+  # Runtime auth stores references only; access/refresh tokens stay in memory.
+  tts_nexusflow_auth_mode: auto
+  tts_nexusflow_api_key_ref: env:LDT_NEXUSFLOW_API_KEY
+  tts_nexusflow_username_ref: env:LDT_NEXUSFLOW_USERNAME
+  tts_nexusflow_password_ref: env:LDT_NEXUSFLOW_PASSWORD
+  tts_nexusflow_tenant_id: ""
+  tts_nexusflow_local_secret_file: configs/secrets/nexusflow.local.env
+  # Deprecated local debugging only; normal operation uses the refs above.
   tts_nexusflow_token: ""
   tts_nexusflow_voice_profile: ""
   tts_nexusflow_voice_model: ""

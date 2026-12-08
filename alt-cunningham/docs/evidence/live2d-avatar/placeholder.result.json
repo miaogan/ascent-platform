@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "scenario": "placeholder",
+  "renderer_evidence": "local Live2D sample model in a real WebGL browser",
+  "not_real_voxcpm2_e2e": true,
+  "dom": {
+    "renderer_status": "not-rendered",
+    "error_code": "",
+    "render_fps": 0.0,
+    "rendered_frames": 0,
+    "placeholder_visibility": "visible"
+  },
+  "images": {
+    "files": [
+      "live2d-placeholder-a.png"
+    ],
+    "sha256": [
+      "607dcd44208bc712d62c65f4fbdb9d665f7bb94ba35621bee40fb4ab2ccc036f"
+    ],
+    "stage_extrema": [
+      11,
+      255
+    ],
+    "stage_brightness_std": 45.357,
+    "idle_changed_pixels": 0
+  },
+  "checks": {
+    "expected_status": true,
+    "visible_failure_reason": true,
+    "placeholder_rollback_visible": true,
+    "stage_nonblank": true
+  },
+  "limitations": [
+    "This checks the live model renderer and failure states without a VoxCPM2 request.",
+    "Real TTS/media evidence must be produced separately with an authorized profile, model version and reference asset."
+  ]
+}

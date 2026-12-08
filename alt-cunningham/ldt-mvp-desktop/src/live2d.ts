@@ -11,22 +11,42 @@ declare global {
 }
 
 let loading: Promise<any> | null = null
+const scriptLoads = new Map<string, Promise<void>>()
+
+export class Live2DSdkError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'Live2DSdkError'
+  }
+}
 
 function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // 已加载过就直接 resolve（script 标签幂等）
-    if (document.querySelector(`script[data-ldt="${src}"]`)) {
+  const existing = scriptLoads.get(src)
+  if (existing) return existing
+  const pending = new Promise<void>((resolve, reject) => {
+    const current = document.querySelector<HTMLScriptElement>(
+      `script[data-ldt="${src}"]`,
+    )
+    const s = current || document.createElement('script')
+    if (!current) {
+      s.src = src
+      s.async = false
+      s.dataset.ldt = src
+    }
+    if (s.dataset.loaded === 'true') {
       resolve()
       return
     }
-    const s = document.createElement('script')
-    s.src = src
-    s.async = false
-    s.dataset.ldt = src
-    s.onload = () => resolve()
-    s.onerror = () => reject(new Error(`加载脚本失败: ${src}`))
-    document.head.appendChild(s)
+    s.onload = () => {
+      s.dataset.loaded = 'true'
+      resolve()
+    }
+    s.onerror = () => reject(new Live2DSdkError(`加载脚本失败: ${src}`))
+    if (!current) document.head.appendChild(s)
   })
+  scriptLoads.set(src, pending)
+  pending.catch(() => scriptLoads.delete(src))
+  return pending
 }
 
 export function loadLive2D(): Promise<any> {
@@ -38,10 +58,14 @@ export function loadLive2D(): Promise<any> {
   loading = (async () => {
     // 顺序敏感：cubismcore → pixi → pixi-live2d-display
     await loadScript('/vendor/live2dcubismcore.min.js')
+    if (!window.Live2DCubismCore) {
+      throw new Live2DSdkError('Live2D Cubism Core 未注册')
+    }
     await loadScript('/vendor/pixi.min.js')
     await loadScript('/vendor/pixi-live2d-display.cubism4.min.js')
-    if (!window.PIXI?.live2d) throw new Error('PIXI.live2d 未注册')
+    if (!window.PIXI?.live2d) throw new Live2DSdkError('PIXI.live2d 未注册')
     return window.PIXI
   })()
+  loading.catch(() => { loading = null })
   return loading
 }

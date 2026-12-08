@@ -22,6 +22,8 @@ import numpy as np
 import requests
 import websockets
 
+from libs import nexusflow_auth
+
 
 def _json_response(response: requests.Response) -> dict[str, Any]:
     try:
@@ -60,20 +62,38 @@ def _wav_stats(path: Path) -> dict[str, Any]:
 
 
 def _audit_events(
-    session: requests.Session,
+    provider: nexusflow_auth.NexusFlowTokenProvider,
     gateway: str,
-    headers: dict[str, str],
     profile_id: str,
 ) -> list[dict[str, Any]]:
-    payload = _json_response(
-        session.get(
-            gateway + "/v1/voices/audit",
-            headers=headers,
-            params={"profile_id": profile_id, "limit": 100},
-            timeout=30,
-        )
+    payload = provider.request_json(
+        "GET",
+        gateway
+        + "/v1/voices/audit?profile_id="
+        + requests.utils.quote(profile_id, safe="")
+        + "&limit=100",
+        timeout=30,
     )
     return list(payload.get("events") or [])
+
+
+def _auth_provider(args: argparse.Namespace) -> nexusflow_auth.NexusFlowTokenProvider:
+    provider = nexusflow_auth.NexusFlowTokenProvider(
+        nexusflow_auth.ProviderConfig(
+            base_url=args.gateway.rstrip("/"),
+            auth_mode=args.auth_mode,
+            api_key_ref=args.api_key_ref,
+            username_ref=args.username_ref,
+            password_ref=args.password_ref,
+            tenant_id=args.tenant,
+            local_secret_file=args.local_secret_file,
+            timeout=30.0,
+        )
+    )
+    configured, reason = provider.configured()
+    if not configured:
+        raise RuntimeError(reason)
+    return provider
 
 
 def _capture_preview(
@@ -144,24 +164,10 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
     gateway = args.gateway.rstrip("/")
     digital_human = args.digital_human.rstrip("/")
     session = requests.Session()
+    provider = _auth_provider(args)
 
-    login = _json_response(
-        session.post(
-            gateway + "/v1/auth/login",
-            json={
-                "tenant_id": args.tenant,
-                "username": args.username,
-                "password": args.password,
-            },
-            timeout=30,
-        )
-    )
-    token = str(login.get("access_token") or "")
-    if not token:
-        raise RuntimeError("NexusFlow login returned no access token")
-    headers = {"Authorization": "Bearer " + token}
     baseline_audit = await asyncio.to_thread(
-        _audit_events, session, gateway, headers, args.profile
+        _audit_events, provider, gateway, args.profile
     )
 
     started: dict[str, Any] | None = None
@@ -314,7 +320,7 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
 
     screenshot = _capture_preview(digital_human, media_id, output_dir / "avatar-preview.png")
     after_audit = await asyncio.to_thread(
-        _audit_events, session, gateway, headers, args.profile
+        _audit_events, provider, gateway, args.profile
     )
     def event_key(event: dict[str, Any]) -> str:
         return json.dumps(event, ensure_ascii=False, sort_keys=True)
@@ -379,6 +385,7 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
     result = {
         "status": "ok" if not failures else "blocked",
         "real_model": True,
+        "auth_mode": provider.config.auth_mode,
         "transport": "digital-human API -> DriveHub -> /ws/drive -> avatar/media",
         "voice_profile_id": args.profile,
         "voice_model_version_id": args.model_version,
@@ -423,8 +430,14 @@ def main() -> int:
     parser.add_argument("--digital-human", default="http://127.0.0.1:8766")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--tenant", default="default")
-    parser.add_argument("--username", default="admin")
-    parser.add_argument("--password", default="admin123")
+    parser.add_argument("--auth-mode", default="auto")
+    parser.add_argument("--api-key-ref", default="env:LDT_NEXUSFLOW_API_KEY")
+    parser.add_argument("--username-ref", default="env:LDT_NEXUSFLOW_USERNAME")
+    parser.add_argument("--password-ref", default="env:LDT_NEXUSFLOW_PASSWORD")
+    parser.add_argument(
+        "--local-secret-file",
+        default="configs/secrets/nexusflow.local.env",
+    )
     parser.add_argument("--profile", required=True)
     parser.add_argument("--model-version", required=True)
     parser.add_argument("--reference", required=True)

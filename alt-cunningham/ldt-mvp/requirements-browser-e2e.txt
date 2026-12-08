@@ -1,0 +1,5 @@
+# Optional browser evidence runner. Use the existing Microsoft Edge install;
+# `playwright install` is not required.
+numpy>=1.26,<2.2
+pillow>=10
+playwright>=1.50
