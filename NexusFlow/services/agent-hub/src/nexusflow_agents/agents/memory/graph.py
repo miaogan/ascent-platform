@@ -53,6 +53,7 @@ class ExtractedMemories(BaseModel):
 class RecallState(TypedDict, total=False):
     tenant_id: str
     user_id: str
+    scope: dict[str, Any]
     query: str
     top_k: int
     memories: list[dict[str, Any]]
@@ -102,6 +103,7 @@ class RecallGraph:
             query,
             embedding,
             state.get("top_k") or self._settings.top_k,
+            state.get("scope") or {},
         )
         RECALL_LATENCY.labels(source=source).observe(perf_counter() - start)
         RECALLS.labels(source=source).inc()
@@ -113,6 +115,7 @@ class RecallGraph:
         user_id: str,
         query: str,
         top_k: int | None = None,
+        scope: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         state = self._compiled.invoke(
             {
@@ -120,6 +123,7 @@ class RecallGraph:
                 "user_id": user_id,
                 "query": query,
                 "top_k": top_k,
+                "scope": dict(scope or {}),
             }
         )
         return {
@@ -131,6 +135,7 @@ class RecallGraph:
 class ExtractState(TypedDict, total=False):
     tenant_id: str
     user_id: str
+    scope: dict[str, Any]
     messages: list[dict[str, str]]
     candidates: list[dict[str, str]]
     created: int
@@ -267,12 +272,20 @@ class ExtractGraph:
                     item["embedding"] = vector
 
         created, merged = self._store.upsert(
-            state["tenant_id"], state["user_id"], candidates
+            state["tenant_id"],
+            state["user_id"],
+            candidates,
+            state.get("scope") or {},
         )
         return {
             "created": created,
             "merged": merged,
-            "memories": self._store.list(state["tenant_id"], state["user_id"], 20),
+            "memories": self._store.list(
+                state["tenant_id"],
+                state["user_id"],
+                20,
+                state.get("scope") or {},
+            ),
         }
 
     def invoke(
@@ -280,9 +293,15 @@ class ExtractGraph:
         tenant_id: str,
         user_id: str,
         messages: list[dict[str, str]],
+        scope: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         state = self._compiled.invoke(
-            {"tenant_id": tenant_id, "user_id": user_id, "messages": messages}
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "messages": messages,
+                "scope": dict(scope or {}),
+            }
         )
         return {
             "created": int(state.get("created", 0)),

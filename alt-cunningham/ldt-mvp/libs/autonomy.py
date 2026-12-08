@@ -318,14 +318,20 @@ def make_proactive_message(persona: Any, st: InnerState, *, complete_fn: Callabl
                                       persona_id=persona_id, team_id=team_id)
             if res and getattr(res, "text", ""):
                 memory_block = "\n\n【最近你们聊过】\n" + str(res.text)
-        except Exception:                              # noqa: BLE001
+        except Exception as e:                         # noqa: BLE001
+            from libs.nexusflow import NexusFlowError
+            if isinstance(e, NexusFlowError):
+                raise
             memory_block = ""                          # 检索失败不阻塞生成
     try:
         raw = complete_fn([
             {"role": "system", "content": sys_prompt + memory_block},
             {"role": "user", "content": user},
         ])
-    except Exception:                                  # noqa: BLE001
+    except Exception as e:                             # noqa: BLE001
+        from libs.nexusflow import NexusFlowError
+        if isinstance(e, NexusFlowError):
+            raise
         return None                                    # LLM 挂了就不说
     from libs.reflect import sanitize_narrative
     cleaned = sanitize_narrative(str(raw or ""), limit=max_chars)

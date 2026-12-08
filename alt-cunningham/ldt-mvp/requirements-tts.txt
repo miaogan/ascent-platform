@@ -30,15 +30,18 @@
 # 冷启动约 56 秒（模型加载 11s + jieba 词典 + 预热），别在 30 秒时判定失败。
 
 # ---- 核心 ------------------------------------------------------------------
-# 2.6.0+cu124 必须从本地轮子装：PyPI 的 Windows torch 是 CPU 版且不带 +cu124
-# 本地版本号，装上了会静默用 CPU 跑而不自知。
-#   torch-2.6.0+cu124-cp311-cp311-win_amd64.whl（2.36GB，放 outputs/_cache/wheels/）
-torch==2.6.0+cu124
+# CPU: the PyPI wheel is sufficient.
+# CUDA: install the matching torch wheel from the official PyTorch index first;
+# this constraint accepts a local CUDA version such as 2.6.0+cu124.
+torch>=2.3,<3
 
 # 中文 TTS。kokoro 负责声学模型，misaki[zh] 负责中文字→音素（拉 jieba + pypinyin）。
 # 版本必须 >= 0.9.4：早期版本不支持 v1.1-zh 的 repo_id 参数。
-kokoro>=0.9.4
-misaki[zh]>=0.9.4
+kokoro==0.9.4
+misaki[zh]==0.9.4
+soundfile==0.14.0
+huggingface-hub==2.4.0
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 
 # ---- 英文 G2P（不装英文会被整段丢掉）----------------------------------------
 # 中文管道处理中英混排里的英文词需要 en_callable，为空时 KPipeline 只打一行

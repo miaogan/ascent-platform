@@ -1,9 +1,22 @@
 # Alt Cunningham and NexusFlow integration
 
-This document is the implementation contract for ERIS-8. It describes the current
-calling surface of `alt-cunningham/`, the target ownership boundary, the NexusFlow
-API mapping, and the staged migration gates. It does not move runtime code to
-NexusFlow in ERIS-9.
+This document is the implementation contract and operating guide for ERIS-8. It
+describes the original calling surface, the target ownership boundary, the
+NexusFlow API mapping, and the migration gates. ERIS-9 imported the source and
+ERIS-8 now implements the fused runtime described below.
+
+## Implementation status
+
+| Gate | Status | Implementation |
+| --- | --- | --- |
+| Central client | Implemented | `ldt-mvp/libs/nexusflow.py` owns base URL selection, auth, tenant/delegated-user headers, trace IDs, retries, SSE parsing, structured errors and health probes. |
+| Chat / SSE | Implemented | Dialogue, Cortex, reflection, proactive generation and classification use the NexusFlow chat adapter when `nexusflow.enabled: true`. |
+| Embeddings | Implemented | Authenticated `POST /v1/embeddings` is exposed by the metered NexusFlow gateway. |
+| RAG / knowledge | Implemented | `knowledge.search` calls authenticated `POST /v1/search`; no-match remains a successful empty result. |
+| Long-term memory | Implemented | `ldt-mvp/libs/nexusflow_memory.py` uses `/v1/memories/search|extract|list/delete`; relationship values and audit remain local. |
+| Scope enforcement | Implemented | Requests carry `account_id`, `persona_id`, `team_id`, `profile` and `shareable`; NexusFlow filters before ranking and binds the account to the effective principal. |
+| Fail closed | Implemented | Platform failures map to structured 401/403/429/503 errors. Fused paths do not call local LLM, vector, heuristic or silent-media fallbacks. |
+| Local media | Preserved | ASR, TTS, lip-sync, Live2D/VRM rendering and singing conversion remain local. |
 
 ## Current capability inventory
 
@@ -105,7 +118,7 @@ existing retrieval surface is primarily long-term memory and local embeddings.
 | --- | --- | --- |
 | Text chat and SSE | `POST /v1/openai/chat/completions` | OpenAI-compatible; set `stream=true`; pass `kb_id` when grounded retrieval is required |
 | Agent/RAG chat | `POST /v1/chat` and `POST /v1/chat/stream` | Use when tools, citations, agent intents, or workflow context are needed |
-| Embeddings | `POST /v1/embeddings` | Currently exposed by the LLM gateway; expose through the authenticated gateway before ERIS-8 depends on it |
+| Embeddings | `POST /v1/embeddings` | Authenticated gateway route backed by the metered LLM gateway |
 | Knowledge retrieval | `POST /v1/search` | Requires tenant/KB scope; returns fused candidates and citations; no local vector fallback |
 | Memory recall | `POST /v1/memories/search` | Send query, top-k, and the isolation scope extension; filter on the server |
 | Memory extraction | `POST /v1/memories/extract` | Send messages plus extraction policy and isolation metadata |
@@ -369,27 +382,62 @@ ERIS-8 must:
 - test missing-asset behavior without publishing the assets;
 - keep AI-generated-content labels when local media is used.
 
-## Decisions required before ERIS-8
+## Configuration and preflight
 
-1. Confirm whether production uses JWT, tenant API keys, or both. Define rotation,
-   revocation, and environment-variable names.
-2. Approve the memory scope extension and server-side validation rules.
-3. Decide whether memory content remains in the current local PostgreSQL schemas or
-   moves to NexusFlow storage. Define export, deduplication, deletion, and rollback.
-4. Confirm whether personality/relationship domain state stays local while memory
-   text moves to NexusFlow.
-5. Define which operations require NexusFlow workflows rather than direct calls,
-   especially persona ascension and reflection.
-6. Define the public knowledge-base model and tenancy for digital-human knowledge
-   material.
-7. Decide how service-token calls carry the delegated user identity for trace,
-   usage, and audit.
-8. Define classifier timeout and failure behavior; ERIS-8 requires fail-closed,
-   unlike the current optional semantic classifier.
-9. Confirm retention and deletion policy for chat, memory, traces, and uploaded
-   documents.
-10. Confirm no real person, voice, persona, or third-party IP material is included
-    in a public demo or release artifact.
+Copy `alt-cunningham/ldt-mvp/configs/default.example.yaml` to the ignored
+`configs/default.yaml`, then set the `nexusflow` block. In fused mode:
+
+- `enabled: true` is required;
+- `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY` supplies the bearer secret;
+- `NEXUSFLOW_TENANT_ID` and `NEXUSFLOW_ACCOUNT_ID` identify the tenant and the
+  delegated end-user;
+- use `base_url: http://127.0.0.1:18080` on the host or
+  `use_container_url: true` for `http://edge:8080`;
+- `chat_model`, `embedding_model` and `knowledge_base_id` must name resources
+  enabled for that tenant.
+
+Run the fail-fast preflight before starting the digital-human services:
+
+```powershell
+cd alt-cunningham/ldt-mvp
+python scripts/check_nexusflow.py --config configs/default.yaml
+```
+
+The command exits non-zero unless NexusFlow is configured, reachable and
+authenticated. `/health` exposes the same configured/reachable/authenticated/ready
+states and the most recent failure message without echoing credentials.
+
+API-key rotation: create a replacement key in NexusFlow, update
+`NEXUSFLOW_API_KEY` in the local secret environment, restart the integration,
+verify preflight, then revoke the old key. JWT rotation follows the Auth Service
+key set and the configured token environment; never place either credential in
+YAML or Git.
+
+## Resolved decisions
+
+1. Production supports NexusFlow JWTs for interactive users and tenant API keys
+   for the dedicated `alt-cunningham` integration. Secrets come only from
+   `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY`; rotate by replacing the environment
+   secret and restarting the integration.
+2. The memory scope extension is approved. The account is bound to the
+   authenticated or delegated principal, unknown profiles are rejected, and all
+   scope filters run before ranking.
+3. Memory text and vectors live in NexusFlow. Local PostgreSQL/SQLite retains
+   relationship values, persona configuration, authorization and audit records.
+4. Personality and relationship domain state remain local; text retrieval and
+   vector recall move to NexusFlow.
+5. Persona ascension remains ERIS-10. Reflection and proactive generation use
+   direct NexusFlow chat in this phase; durable workflow migration is deferred.
+6. Digital-human knowledge uses the configured tenant knowledge base
+   (`nexusflow.knowledge_base_id`).
+7. API-key calls may carry a bounded delegated end-user ID. JWT calls cannot
+   switch identity, and trace/usage/capability records use the effective user.
+8. The semantic classifier is mandatory in fused mode. Timeout, malformed output
+   or service failure raises `CAPABILITY_UNAVAILABLE` instead of allowing.
+9. NexusFlow owns retention for remote memory, traces and uploaded documents.
+   Local relationship/audit records follow the existing digital-human policy.
+10. Public source contains only synthetic/minimal fixtures. Restricted media and
+    persona data remain local.
 
 ## ERIS-8 completion evidence
 

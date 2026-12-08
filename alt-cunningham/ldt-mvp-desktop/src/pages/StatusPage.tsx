@@ -169,6 +169,20 @@ export default function StatusPage() {
               </div>
             )}
             <Row k="记忆后端" v={h.summary.memory.backend} />
+            {h.summary.nexusflow?.enabled && (
+              <>
+                <Row
+                  k="NexusFlow"
+                  v={h.summary.nexusflow.ready ? '已认证，能力就绪' : '不可用'}
+                  cls={h.summary.nexusflow.ready ? 'ok' : 'err'}
+                />
+                {!h.summary.nexusflow.ready && h.summary.nexusflow.last_failure && (
+                  <div style={{ fontSize: 12, color: 'var(--err)', padding: '6px 0 2px' }}>
+                    ↳ {h.summary.nexusflow.last_failure}
+                  </div>
+                )}
+              </>
+            )}
             <Row k="配置来源" v={h.summary.config.source
               + (h.summary.config.stale ? '（已改，需重启）' : '')}
                  cls={h.summary.config.stale ? 'warn' : 'dim'} />

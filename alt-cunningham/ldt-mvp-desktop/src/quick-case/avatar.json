@@ -1,0 +1,31 @@
+{
+  "id": "chengxian-procedural-avatar-v1",
+  "renderer": "inline-svg-v1",
+  "source": "Original geometric character authored for ERIS-12.",
+  "silhouette": "paper-lantern-archivist",
+  "palette": {
+    "background": "#0b1721",
+    "hair": "#173f4d",
+    "hair_light": "#2e7181",
+    "skin": "#f4d7c5",
+    "coat": "#dce9df",
+    "coat_shadow": "#a9c9bf",
+    "accent": "#f5b86a",
+    "eye": "#163b48"
+  },
+  "features": {
+    "hair_shape": "short layered bob with a single amber clasp",
+    "eye_shape": "calm almond eyes",
+    "mouth_shape": "single-line smile with amplitude-driven opening",
+    "outfit": "high-collar archivist coat with a paper-tab badge"
+  },
+  "animation_channels": [
+    "mouth_open",
+    "blink",
+    "brow_tilt",
+    "head_tilt",
+    "accent_glow"
+  ],
+  "external_assets": [],
+  "notes": "No VRM, Live2D, texture, font, raster image, or third-party character is loaded."
+}

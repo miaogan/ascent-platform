@@ -57,6 +57,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from libs.backends import (
+    BackendChain,
     backend_config_from_dialogue,
     build_asr_chain,
     build_chat_chain,
@@ -113,6 +114,7 @@ class DialogueService(BaseService):
     # 降级链句柄：setup 里构造；手工构造（单测）时为 None → 退到原有本地组件路径。
     _asr_chain = None
     _chat_chain = None
+    _nexusflow_chat = None
     _tts_chain = None
     # 表达层：默认关闭，保证手工构造的服务与旧行为完全一致；setup 里按 config 打开。
     _expression_enabled = False
@@ -223,9 +225,23 @@ class DialogueService(BaseService):
             return None
         from libs.memory import MemoryStore
         try:
-            store = MemoryStore(d.memory_path, persona=self._persona,
-                                embed_backend=getattr(d, "memory_embed_backend", None))
+            local = MemoryStore(
+                d.memory_path,
+                persona=self._persona,
+                embed_backend=getattr(d, "memory_embed_backend", None),
+            )
+            if self.cfg.nexusflow.enabled:
+                from libs.nexusflow import NexusFlowClient
+                from libs.nexusflow_memory import NexusFlowMemoryStore
+                store = NexusFlowMemoryStore(
+                    NexusFlowClient(self.cfg.nexusflow), local,
+                    persona=self._persona,
+                )
+            else:
+                store = local
         except Exception as e:      # noqa: BLE001 —— 记忆坏了也必须能说话
+            if self.cfg.nexusflow.enabled:
+                raise
             self.log.warning("记忆不可用（%s: %s）→ 本轮不带记忆", type(e).__name__, e)
             return None
         threading.Thread(target=self._mem_loop, name="dialogue-memory",
@@ -256,7 +272,10 @@ class DialogueService(BaseService):
         try:
             res = self._guard().recall(text, memory,
                                        top_k=d.memory_top_k, token_budget=d.memory_token_budget)
-        except Exception:           # noqa: BLE001
+        except Exception as e:      # noqa: BLE001
+            from libs.nexusflow import CapabilityUnavailable
+            if self.cfg.nexusflow.enabled or isinstance(e, CapabilityUnavailable):
+                raise
             self.log.exception("记忆检索失败，本轮不带记忆")
             return ""
         if res and res.text:
@@ -279,12 +298,22 @@ class DialogueService(BaseService):
                 return
         except Exception:       # noqa: BLE001 —— 急停检查失败不能拖垮对话
             pass
+        persona_id, team_id = "_default", "_default"
+        try:
+            from libs import personas as _ps
+            persona_id = _ps.read_active()
+            team_id = _ps.team_of(persona_id)
+        except Exception:       # noqa: BLE001 —— 单机无档案时保留默认隔离范围
+            pass
         try:
             self._mem_q.put_nowait({
                 "session_id": self._session_id,
                 "profile": self._current_profile().value,
                 "user_text": turn.text,
                 "reply_text": turn.reply,
+                "account_id": self.cfg.nexusflow.account_id or "local",
+                "persona_id": persona_id,
+                "team_id": team_id,
             })
         except queue.Full:
             self.log.warning("记忆写入队列已满，丢弃本轮事件（不影响对话）")
@@ -317,6 +346,13 @@ class DialogueService(BaseService):
         self._asr_why = why
 
     def _load_llm(self, d) -> None:
+        if self.cfg.nexusflow.enabled:
+            from libs.nexusflow import NexusFlowClient
+            self._nexusflow_chat = NexusFlowClient(
+                self.cfg.nexusflow
+            ).chat_backend()
+            self._llm = None
+            return
         # 走 OpenAI 兼容接口：本地 llama.cpp / vLLM / Ollama 都能用同一套代码，
         # 也方便在"本地小模型"和"云 API"之间切换，不影响上层
         try:
@@ -334,7 +370,11 @@ class DialogueService(BaseService):
         不可用（缺包、缺权重、云地址填了就用云）时由它们顶上，保证链路不空转。
         """
         self._backend_cfg = backend_config_from_dialogue(d)
-        self._chat_chain = build_chat_chain(self._backend_cfg, self.log)
+        self._chat_chain = (
+            BackendChain("chat", [self._nexusflow_chat], logger=self.log)
+            if self.cfg.nexusflow.enabled
+            else build_chat_chain(self._backend_cfg, self.log)
+        )
         self._asr_chain = build_asr_chain(self._backend_cfg, self.log)
         self._tts_chain = build_tts_chain(
             self._backend_cfg, self.log,
@@ -381,6 +421,18 @@ class DialogueService(BaseService):
                 pass
 
     def _run_turn(self, turn: Turn) -> None:
+        from libs.nexusflow import request_scope
+        nf = self.cfg.nexusflow
+        with request_scope(
+            account_id=nf.account_id,
+            persona_id=nf.persona_id,
+            team_id=nf.team_id,
+            profile=self._current_profile().value,
+            trace_id=f"dialogue-{self._session_id}-{turn.turn_id}",
+        ):
+            self._run_turn_scoped(turn)
+
+    def _run_turn_scoped(self, turn: Turn) -> None:
         t0 = time.perf_counter()
 
         # 1) ASR
@@ -484,6 +536,10 @@ class DialogueService(BaseService):
         """本地 OpenAI 客户端优先；不可用时走 云 API → HeuristicChat 降级链。"""
         messages = self._build_messages(text, memory_text)
         d = self.cfg.dialogue
+        if self.cfg.nexusflow.enabled:
+            return self._nexusflow_chat.stream(
+                messages, temperature=d.temperature, max_tokens=d.max_tokens
+            )
         if self._llm is not None:
             stream = self._llm.chat.completions.create(
                 model=d.llm_model, messages=messages, stream=True,

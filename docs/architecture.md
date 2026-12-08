@@ -108,9 +108,10 @@ sample data and self-authored/attributed question-bank data.
 Where these behaviors were tested is recorded in [Testing](testing.md) and
 [HA verification](ha.md).
 
-The digital-human import does not create a second supported topology. Its local
-development adapters are an integration baseline only. The target boundary, API
-mapping, isolation rules, and staged cutover are specified in
+The digital-human application does not create a second AI topology. In fused mode
+its text, embedding, retrieval and long-term-memory calls cross the same NexusFlow
+gateway; only realtime media remains local. The API mapping, isolation rules,
+failure contract and rollout boundary are specified in
 [Alt Cunningham and NexusFlow integration](alt-cunningham-nexusflow-integration.md).
 
 ## Detailed component references

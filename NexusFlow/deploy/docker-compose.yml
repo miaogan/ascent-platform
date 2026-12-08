@@ -123,6 +123,11 @@ services:
       # Function-calling passthrough (tools/tool_choice) goes straight to the
       # llm-gateway, which keeps guardrails, quotas and upstream failover.
       LLM_GATEWAY_URL: "http://llm-gateway:8082"
+      # Embeddings use the same provider configured for LlamaIndex, but are
+      # authenticated and metered through this gateway.
+      EMBEDDING_API_BASE: ${LLAMAINDEX_EMBEDDING_API_BASE:-}
+      EMBEDDING_API_KEY: ${LLAMAINDEX_EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${LLAMAINDEX_EMBEDDING_MODEL:-text-embedding-3-large}
       # Forwarded to the hub when AGENT_HUB_ADMIN_TOKEN is configured.
       AGENT_HUB_TOKEN: ${AGENT_HUB_ADMIN_TOKEN:?AGENT_HUB_ADMIN_TOKEN must be set}
       # DAG validate/run proxy (RBAC: workflow:run).

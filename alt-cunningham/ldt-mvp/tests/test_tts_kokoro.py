@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """零素材 TTS（Kokoro-82M）适配器测试。
 
 守四件事：
@@ -20,13 +19,18 @@ from __future__ import annotations
 import io
 import json
 import threading
+import time
+import urllib.error
+import urllib.request
 import wave
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from typing import ClassVar
 
 import numpy as np
 import pytest
-
 from services.audio.tts import (
     KokoroTTS,
     PassthroughTTS,
@@ -34,14 +38,13 @@ from services.audio.tts import (
     kokoro_readiness,
 )
 
-
 # ---------------------------------------------------------------- 假服务端
 
 class _FakeKokoro(BaseHTTPRequestHandler):
     """最小 OpenAI 兼容 TTS 服务：记录请求体，固定回一段 24k 正弦波。"""
 
     protocol_version = "HTTP/1.1"
-    seen: list = []
+    seen: ClassVar[list] = []
 
     def log_message(self, *a):        # 静音
         return
@@ -54,13 +57,13 @@ class _FakeKokoro(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):                 # noqa: N802
+    def do_GET(self):
         if self.path.startswith("/health"):
             return self._json(200, {"ok": True, "sample_rate": 24000,
                                     "default_voice": "zf_001", "voices": 75})
         self._json(404, {"error": "nf"})
 
-    def do_POST(self):                # noqa: N802
+    def do_POST(self):
         if not self.path.startswith(("/audio/speech", "/v1/audio/speech")):
             return self._json(404, {"error": "not found"})
         n = int(self.headers.get("Content-Length") or 0)
@@ -90,16 +93,20 @@ def fake_server():
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
-        yield "http://127.0.0.1:%d" % srv.server_address[1]
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
     finally:
         srv.shutdown()
         srv.server_close()
 
 
 def _d(**kw):
-    base = dict(tts_engine="kokoro", tts_voice="zh-CN-XiaoyiNeural",
-                tts_kokoro_url="http://127.0.0.1:1", tts_kokoro_voice="zf_001",
-                tts_kokoro_speed=1.0)
+    base = {
+        "tts_engine": "kokoro",
+        "tts_voice": "zh-CN-XiaoyiNeural",
+        "tts_kokoro_url": "http://127.0.0.1:1",
+        "tts_kokoro_voice": "zf_001",
+        "tts_kokoro_speed": 1.0,
+    }
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -198,7 +205,7 @@ class TestReadiness:
 class TestBuildFallback:
     def test_falls_back_to_edge_with_reason(self, monkeypatch):
         """服务没起 → 退 Edge，并把"怎么起服务"写进日志/标记。"""
-        import services.audio.tts as tts
+        from services.audio import tts
 
         monkeypatch.setattr(tts, "edge_tts_readiness", lambda: (True, "ok"))
         monkeypatch.setattr(tts, "EdgeTTS", lambda *a, **k: _Stub())
@@ -207,7 +214,7 @@ class TestBuildFallback:
         assert "Kokoro 服务连不上" in getattr(eng, "fallback_reason", "")
 
     def test_passthrough_when_everything_missing(self, monkeypatch):
-        import services.audio.tts as tts
+        from services.audio import tts
 
         monkeypatch.setattr(tts, "edge_tts_readiness", lambda: (False, "缺 edge-tts"))
         eng = build_tts(_d(tts_kokoro_url="http://127.0.0.1:1"))
@@ -303,12 +310,10 @@ def _fake_repo(tmp_path):
     return snap
 
 
-def test_explicit_cuda_fails_when_runtime_is_unavailable(serve_kokoro_mod, monkeypatch):
-    import torch
-
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    with pytest.raises(RuntimeError, match="PyTorch sees no CUDA device"):
+def test_explicit_cuda_fails_when_runtime_is_unavailable(serve_kokoro_mod):
+    with pytest.raises(serve_kokoro_mod.ServiceError) as exc_info:
         serve_kokoro_mod.KokoroSynth(device="cuda")
+    assert exc_info.value.code == "CAPABILITY_UNAVAILABLE"
 
 
 class TestVoiceRef:
@@ -365,7 +370,7 @@ class TestForceOffline:
         assert os.environ["HF_HUB_OFFLINE"] == "1"
 
     def test_patches_constant_too(self, serve_kokoro_mod):
-        import huggingface_hub.constants as C       # 缺包就 skip 掉这条
+        C = pytest.importorskip("huggingface_hub.constants")
         C.HF_HUB_OFFLINE = False                    # 先复位成"未离线"
         serve_kokoro_mod._force_offline()
         assert C.HF_HUB_OFFLINE is True
@@ -379,6 +384,8 @@ class TestForceOffline:
                             lambda: tmp_path / "hub")
 
         s = serve_kokoro_mod.KokoroSynth()
+        import hashlib
+        s.expected_model_sha256 = hashlib.sha256(b"x").hexdigest()
         assert s._local_snapshot() == repo
         assert os.environ["HF_HUB_OFFLINE"] == "1"
 
@@ -390,3 +397,176 @@ class TestForceOffline:
         s = serve_kokoro_mod.KokoroSynth()
         assert s._local_snapshot() is None
         assert "HF_HUB_OFFLINE" not in os.environ
+
+
+class TestModelIntegrity:
+    def test_hash_mismatch_fails_closed(self, serve_kokoro_mod, tmp_path):
+        repo = _fake_repo(tmp_path)
+        synth = serve_kokoro_mod.KokoroSynth()
+        synth.expected_model_sha256 = "0" * 64
+        with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
+            synth._verify_snapshot(repo)
+        assert exc.value.code == "MODEL_MISMATCH"
+
+    def test_hash_match_returns_verified_snapshot(self, serve_kokoro_mod, tmp_path):
+        import hashlib
+        repo = _fake_repo(tmp_path)
+        synth = serve_kokoro_mod.KokoroSynth()
+        synth.expected_model_sha256 = hashlib.sha256(b"x").hexdigest()
+        assert synth._verify_snapshot(repo) == repo
+        assert synth._model_sha256 == synth.expected_model_sha256
+
+    def test_offline_missing_snapshot_reports_model_not_installed(
+            self, serve_kokoro_mod, tmp_path, monkeypatch):
+        monkeypatch.setattr(serve_kokoro_mod, "_hf_cache_dir", lambda: tmp_path / "empty")
+        synth = serve_kokoro_mod.KokoroSynth(offline=True)
+        with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
+            synth.voices()
+        assert exc.value.code == "MODEL_NOT_INSTALLED"
+
+    def test_selected_voice_hash_mismatch_fails_closed(self, serve_kokoro_mod, tmp_path):
+        repo = _fake_repo(tmp_path)
+        synth = serve_kokoro_mod.KokoroSynth()
+        synth.expected_voice_sha256 = "0" * 64
+        with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
+            synth._verify_selected_voice({"zf_001": str(repo / "voices" / "zf_001.pt")})
+        assert exc.value.code == "VOICE_MISMATCH"
+
+
+class TestRuntimeCapabilities:
+    def test_cpu_is_reported_without_loading_model(self, serve_kokoro_mod):
+        caps = serve_kokoro_mod.runtime_capabilities("cpu")
+        assert caps["cpu_available"] is True
+        assert caps["effective_device"] == "cpu"
+
+    def test_invalid_device_is_rejected(self, serve_kokoro_mod):
+        with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
+            serve_kokoro_mod.runtime_capabilities("tpu")
+        assert exc.value.code == "INVALID_INPUT"
+
+    def test_cuda_request_fails_explicitly_when_unavailable(self, serve_kokoro_mod):
+        caps = serve_kokoro_mod.runtime_capabilities("cpu")
+        if caps["cuda_available"]:
+            pytest.skip("CUDA is available on this machine")
+        with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
+            serve_kokoro_mod.runtime_capabilities("cuda")
+        assert exc.value.code == "CAPABILITY_UNAVAILABLE"
+
+
+class _ServiceSynth:
+    repo = "hexgrad/Kokoro-82M-v1.1-zh"
+    release = "v1.1-zh"
+    _pipes: ClassVar[dict] = {}
+
+    def capabilities(self):
+        return {
+            "ok": True,
+            "engine": "kokoro",
+            "code": "OK",
+            "repo": self.repo,
+            "release": self.release,
+            "license": "Apache-2.0",
+            "voice": "zf_001",
+            "voices": 1,
+            "groups": {"zf": 1},
+            "sample_rate": 24000,
+            "model": {
+                "license": "Apache-2.0",
+                "sha256_expected": "a" * 64,
+                "sha256_actual": "a" * 64,
+            },
+            "device": {"effective_device": "cpu"},
+        }
+
+    def voices(self):
+        return {"zf_001": "zf_001.pt"}
+
+    def voice_groups(self):
+        return {"zf": 1}
+
+    def en_callable(self):
+        return None
+
+    def synth(self, _text, _voice, _speed):
+        time.sleep(0.2)
+        pcm = (np.sin(np.linspace(0, 20 * np.pi, 2400)) * 1200).astype("<i2")
+        return _wav_bytes_for_test(pcm.tobytes())
+
+
+def _wav_bytes_for_test(pcm16: bytes) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm16)
+    return buf.getvalue()
+
+
+@contextmanager
+def _fake_service(serve_kokoro_mod, timeout_s=1.0):
+    handler = type("TestHandler", (serve_kokoro_mod.Handler,), {})
+    handler.synth = _ServiceSynth()
+    handler.default_voice = "zf_001"
+    handler.allowed_origins = {"http://127.0.0.1:5173"}
+    handler.synth_timeout_s = timeout_s
+    handler.executor = ThreadPoolExecutor(max_workers=1)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        handler.executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _request(url, payload=None):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"} if data else {},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3) as response:
+            return response.status, response.headers, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, error.read()
+
+
+class TestServiceAPI:
+    def test_capabilities_reports_model_and_device(self, serve_kokoro_mod):
+        with _fake_service(serve_kokoro_mod) as base:
+            status, _headers, body = _request(base + "/capabilities")
+        data = json.loads(body)
+        assert status == 200
+        assert data["engine"] == "kokoro"
+        assert data["model"]["license"] == "Apache-2.0"
+        assert data["device"]["effective_device"] == "cpu"
+
+    def test_empty_text_and_unknown_voice_are_rejected(self, serve_kokoro_mod):
+        with _fake_service(serve_kokoro_mod) as base:
+            empty_status, _h, empty_body = _request(base + "/audio/speech", {"input": ""})
+            voice_status, _h, voice_body = _request(
+                base + "/audio/speech", {"input": "你好", "voice": "zf_999"})
+        assert empty_status == 400
+        assert json.loads(empty_body)["code"] == "INVALID_INPUT"
+        assert voice_status == 400
+        assert json.loads(voice_body)["code"] == "UNKNOWN_VOICE"
+
+    def test_synthesis_timeout_is_explicit(self, serve_kokoro_mod):
+        with _fake_service(serve_kokoro_mod, timeout_s=0.01) as base:
+            status, _headers, body = _request(
+                base + "/audio/speech", {"input": "你好", "voice": "zf_001"})
+        assert status == 504
+        assert json.loads(body)["code"] == "TTS_TIMEOUT"
+
+    def test_audio_success_has_wav_content_type(self, serve_kokoro_mod):
+        with _fake_service(serve_kokoro_mod, timeout_s=1.0) as base:
+            status, headers, body = _request(
+                base + "/audio/speech", {"input": "你好", "voice": "zf_001"})
+        assert status == 200
+        assert headers.get_content_type() == "audio/wav"
+        assert body.startswith(b"RIFF")

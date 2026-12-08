@@ -16,6 +16,8 @@ FILES = [
     ROOT / "CHANGELOG.md",
     ROOT / "NOTICE",
     *sorted((ROOT / "docs").glob("**/*.md")),
+    ROOT / "assets" / "README.md",
+    ROOT / "assets" / "takedown-and-replacement.md",
     ROOT / "alt-cunningham" / "README.md",
     ROOT / "alt-cunningham" / "docs" / "import-provenance.md",
     ROOT / "alt-cunningham" / "ldt-mvp" / "README.md",

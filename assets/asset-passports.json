@@ -1,0 +1,557 @@
+{
+  "schema_version": 1,
+  "policy_version": "2026-12-04",
+  "assets": [
+    {
+      "id": "three-core-r186",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three.core.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Three.js core runtime",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/mrdoob/three.js/tree/r186",
+        "revision": "r186"
+      },
+      "creator": "Three.js Authors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "ab9f41753acf83764ccafe518ce36a204bddebb5a7cb1d05e4b339e70c3858bd"
+    },
+    {
+      "id": "three-module-r186",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three.module.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Three.js module runtime",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/mrdoob/three.js/tree/r186",
+        "revision": "r186"
+      },
+      "creator": "Three.js Authors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "9052042d676cb0fdc1ddfefe193053f34b7ac0513a616fdac4535d49987812ea"
+    },
+    {
+      "id": "three-addon-gltf-loader-r186",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Three.js GLTFLoader addon",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/mrdoob/three.js/tree/r186",
+        "revision": "r186"
+      },
+      "creator": "Three.js Authors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "131c0f78c01d19368ae495caa65b3adaa10487810a36a05bb5901b769a35ac16"
+    },
+    {
+      "id": "three-addon-buffer-geometry-r186",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Three.js BufferGeometryUtils addon",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/mrdoob/three.js/tree/r186",
+        "revision": "r186"
+      },
+      "creator": "Three.js Authors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "9fb63427ce6641fa14fd0baff9cc4d1b5f9c3d85fd084bf2e90e803c44ec1797"
+    },
+    {
+      "id": "three-addon-skeleton-r186",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Three.js SkeletonUtils addon",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/mrdoob/three.js/tree/r186",
+        "revision": "r186"
+      },
+      "creator": "Three.js Authors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Three.js r186, Copyright 2010-2026 Three.js Authors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f"
+    },
+    {
+      "id": "three-vrm-3-5-5",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three-vrm.module.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "@pixiv/three-vrm loader",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/pixiv/three-vrm/tree/v3.5.5",
+        "revision": "3.5.5"
+      },
+      "creator": "pixiv Inc. and three-vrm contributors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "@pixiv/three-vrm v3.5.5, Copyright pixiv Inc. and contributors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "bfc0f3bd49ee5b706b3055d366759e881f20dee32be344c4c8f586600f223434"
+    },
+    {
+      "id": "pixijs-7-4-2",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/pixi.min.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "PixiJS browser runtime",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/pixijs/pixijs/tree/v7.4.2",
+        "revision": "7.4.2"
+      },
+      "creator": "PixiJS contributors",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "PixiJS v7.4.2, Copyright PixiJS contributors, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "f0c4bd153f1247e6d4a635cac46d27fdb3f05a58d544d055a3e202923e8911e5"
+    },
+    {
+      "id": "pixi-live2d-display-bundled",
+      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js",
+      "tier": "green",
+      "kind": "runtime",
+      "title": "Pixi Live2D display adapter",
+      "source": {
+        "type": "upstream",
+        "url": "https://github.com/guansss/pixi-live2d-display",
+        "revision": "sha256:af1267e6d52759b245766c578d905bfa025b532d5c3cc727c370957c4409e21b"
+      },
+      "creator": "guansss",
+      "license": "MIT",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "pixi-live2d-display, Copyright guansss, MIT.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "third-party-licenses/MIT.txt",
+          "sha256": "f72c9436510c649c3f67e0477ef0b18e020250fe337be119626f968e5dbba7b5",
+          "description": "MIT license text"
+        }
+      ],
+      "sha256": "af1267e6d52759b245766c578d905bfa025b532d5c3cc727c370957c4409e21b",
+      "notes": "The adapter does not include the proprietary Live2D Cubism Core."
+    },
+    {
+      "id": "chengxian-persona",
+      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/persona.json",
+      "tier": "green",
+      "kind": "persona",
+      "title": "Chengxian original persona",
+      "source": {
+        "type": "ai_assisted",
+        "revision": "ERIS-12-2026-12-04"
+      },
+      "creator": "Ascent ERIS-12 public quick case",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/first-party-authorship.md",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "description": "Original persona authorship record"
+        }
+      ],
+      "sha256": "45392ee5c5cf22554d9bd31873d340e4c83a1d25bfce182a1286d6af437c4b4b",
+      "public_entrypoints": ["/demo", "QuickCasePage"]
+    },
+    {
+      "id": "chengxian-procedural-avatar",
+      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/avatar.json",
+      "tier": "green",
+      "kind": "avatar",
+      "title": "Chengxian procedural SVG avatar",
+      "source": {
+        "type": "procedural",
+        "revision": "chengxian-procedural-avatar-v1"
+      },
+      "creator": "Ascent ERIS-12 public quick case",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/first-party-authorship.md",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "description": "Procedural avatar authorship record"
+        }
+      ],
+      "sha256": "0c3f10faaac18cc659e985204ac315a6c425684b554d01707f9e491ff8b043f1",
+      "public_entrypoints": ["/demo", "QuickCasePage"]
+    },
+    {
+      "id": "paper-tide-archive-room",
+      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/scene.json",
+      "tier": "green",
+      "kind": "scene",
+      "title": "Paper Tide archive room scene",
+      "source": {
+        "type": "procedural",
+        "revision": "paper-tide-archive-room-v1"
+      },
+      "creator": "Ascent ERIS-12 public quick case",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/first-party-authorship.md",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "description": "Procedural scene authorship record"
+        }
+      ],
+      "sha256": "d170965150822cd6b7a82fbc98f31e4f97f4859418d8c2ff9c6db54e7d4ee4e3",
+      "public_entrypoints": ["/demo", "QuickCasePage"]
+    },
+    {
+      "id": "archive-lamp-chime",
+      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/soundscape.json",
+      "tier": "green",
+      "kind": "sound",
+      "title": "Archive lamp completion tone",
+      "source": {
+        "type": "procedural",
+        "revision": "archive-lamp-chime-v1"
+      },
+      "creator": "Ascent ERIS-12 public quick case",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/first-party-authorship.md",
+          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "description": "Procedural sound authorship record"
+        }
+      ],
+      "sha256": "2f124e7ba2b628aa2ea0cbb74269f8aed1d562296ad85713d42e7f3ae9eb0ef2",
+      "public_entrypoints": ["/demo", "QuickCasePage"]
+    },
+    {
+      "id": "kokoro-public-voice-config",
+      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json",
+      "tier": "green",
+      "kind": "voice",
+      "title": "Public quick-case self-hosted Kokoro voice configuration",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-13-2026-12-04"
+      },
+      "creator": "Ascent ERIS-13 public quick case",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "description": "Separate code, model, and voice license verification"
+        }
+      ],
+      "sha256": "7b17130c8b9fb20c41790c4c0180100fde72dbe95e9978082a3db11c72613775",
+      "public_entrypoints": ["/demo", "QuickCasePage"],
+      "notes": "The public case requires the self-hosted Kokoro service. Browser SpeechSynthesis is not an automatic fallback."
+    },
+    {
+      "id": "kokoro-tts-model-lock",
+      "path": "assets/kokoro-model-lock.json",
+      "tier": "green",
+      "kind": "model",
+      "title": "Kokoro-82M-v1.1-zh model and runtime lock",
+      "source": {
+        "type": "upstream",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+        "revision": "v1.1-zh / sha256:b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b"
+      },
+      "creator": "hexgrad and Kokoro contributors",
+      "license": "Apache-2.0",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Kokoro-82M-v1.1-zh, Copyright hexgrad and Kokoro contributors, Apache-2.0.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "description": "Kokoro code, model, voice, and checksum provenance"
+        },
+        {
+          "path": "third-party-licenses/Apache-2.0.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "description": "Apache License 2.0 text"
+        }
+      ],
+      "sha256": "d106a8c5d6fa3a1ccd32ec5f6084569bfebea3d123dc7a591290607664e7c1e2",
+      "public_entrypoints": ["/demo", "scripts/serve_kokoro.py"],
+      "notes": "The model checkpoint is operator-downloaded and excluded from the repository. The service verifies its SHA-256 before use."
+    },
+    {
+      "id": "kokoro-zh-voice-zf-001",
+      "path": "assets/kokoro-voice-zf-001.json",
+      "tier": "green",
+      "kind": "voice",
+      "title": "Kokoro v1.1-zh voice zf_001",
+      "source": {
+        "type": "upstream",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh",
+        "revision": "v1.1-zh / voices/zf_001.pt"
+      },
+      "creator": "hexgrad and Kokoro contributors",
+      "license": "Apache-2.0",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "allowed"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": true,
+      "attribution_text": "Kokoro-82M-v1.1-zh and zf_001, Copyright hexgrad and Kokoro contributors, Apache-2.0.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/kokoro-model-provenance.md",
+          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "description": "Voice package source, license, and identity-claim record"
+        }
+      ],
+      "sha256": "ab91cc73db643ba24cb097f4e4252ac2cd365b6878dd028f006981504e79fa5e",
+      "public_entrypoints": ["/demo", "QuickCasePage"],
+      "notes": "A model-provided voice. No named real-person or identity-matched clone claim is made."
+    }
+  ]
+}

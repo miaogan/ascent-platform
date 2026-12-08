@@ -27,6 +27,10 @@ paired release manifest under `docs/release.md`.
   LightRAG configuration.
 - Added authenticated NexusFlow memory proxy routes and strict memory-agent behavior
   requiring the configured LLM, embedding endpoint, PostgreSQL, and Qdrant.
+- Added machine-readable asset passports, local-only inventory, license allowlisting,
+  evidence and hash checks, generated attribution, and CI enforcement.
+- Replaced the public `/demo` entrypoint with an original procedural digital-human
+  quick case and kept the old live demonstration behind the explicit local profile.
 
 ## [0.1.0] - 2026-12-03
 

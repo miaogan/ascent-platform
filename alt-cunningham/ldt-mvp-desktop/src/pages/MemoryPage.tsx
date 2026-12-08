@@ -10,7 +10,7 @@ import {
 import { showToast } from '../components/Toast'
 
 interface MemItem {
-  kind: 'episodic' | 'semantic'; id?: number; text: string; ts?: number; salience?: number
+  kind: 'episodic' | 'semantic'; id?: number | string; text: string; ts?: number; salience?: number
   confidence?: number; emotion?: string; shareable?: boolean; archived?: boolean; profile?: string
 }
 
@@ -54,7 +54,11 @@ export default function MemoryPage() {
         headers: token ? { 'X-Session-Token': token } : {},
       })
       if (r.status === 403) { setDenied(true); setItems([]); setError(null); return }
-      if (!r.ok) throw new Error('HTTP ' + r.status)
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}))
+        const message = body?.error?.message || body?.detail || `HTTP ${r.status}`
+        throw new Error(message)
+      }
       const b = await r.json()
       setItems(b.items || [])
       setError(null)
@@ -75,7 +79,7 @@ export default function MemoryPage() {
       void loadStats()
       showToast('已删除这条记忆', 'ok')
     } catch (e: any) {
-      showToast(`删除失败：${e?.detail || e?.message || e}`, 'err')
+      showToast(`删除失败：${e?.message || e?.detail || e}`, 'err')
     }
   }, [loadStats])
 

@@ -41,3 +41,13 @@ generated media, and model weights. Those files remain local, non-public,
 non-deliverable, and non-commercial unless a separate written authorization states
 otherwise. Presence of source references or default filenames does not grant a
 license to any excluded asset or third-party character.
+
+The public /demo quick case uses an original procedural SVG avatar and original
+persona data, the Apache-2.0 Kokoro-82M-v1.1-zh model and zf_001 voice through a
+self-hosted service, and a procedurally generated completion tone. Model and voice
+binaries are operator-downloaded and are not distributed in this repository. The
+case makes no real-person identity or voice-cloning claim.
+
+Runtime notices and the complete attribution list are generated from
+assets/asset-passports.json into assets/attribution.md. The Live2D Cubism Core is
+not distributed by this repository.

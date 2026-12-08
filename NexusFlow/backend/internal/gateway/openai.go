@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nexusflow/nexusflow/backend/internal/capability"
 	"github.com/nexusflow/nexusflow/backend/internal/identity"
+	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 )
 
 const (
@@ -110,6 +111,11 @@ type openAIUpstreamResponse struct {
 // openAIChat is the OpenAI-compatible facade over the RAG agent. It accepts
 // either an API key or a console JWT and relays citations on the response.
 func (g *Gateway) openAIChat(c *gin.Context) {
+	if principal, ok := g.effectivePrincipal(c); ok {
+		c.Request = c.Request.WithContext(tenant.With(c.Request.Context(), principal))
+	} else {
+		return
+	}
 	req, raw, ok := g.readOpenAIBody(c)
 	if !ok {
 		return

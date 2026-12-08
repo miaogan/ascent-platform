@@ -189,6 +189,10 @@ def build_cloud_chat(cfg: Any = None) -> Any | None:
     """
     from libs.backends import OpenAICompatChat
 
+    if getattr(getattr(cfg, "nexusflow", None), "enabled", False):
+        from libs.nexusflow import NexusFlowClient
+        return NexusFlowClient(cfg.nexusflow).chat_backend()
+
     dlg = getattr(cfg, "dialogue", cfg)                 # 允许传 DialogueConfig
     if dlg is None:
         return None
