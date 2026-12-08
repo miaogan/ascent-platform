@@ -112,7 +112,10 @@ jobs:
       - name: Full Agent Hub pytest
         run: python -m pytest -q -rs
       - name: Build Agent Hub image
-        run: docker build -t nexusflow/agent-hub:ci .
+        run: >-
+          docker build
+          --build-arg PIP_INDEX_URL=https://pypi.org/simple
+          -t nexusflow/agent-hub:ci .
       - name: Validate production Compose wiring
         working-directory: NexusFlow
         env:

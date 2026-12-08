@@ -141,6 +141,9 @@ cd alt-cunningham/ldt-mvp
 python -m pytest tests -q
 
 cd ../ldt-mvp-desktop
+npm test
+npm run lint
+npm run typecheck
 npm run build
 ```
 
@@ -157,6 +160,7 @@ python scripts/check-assets.py
 
 - [Import provenance and exclusions](docs/import-provenance.md)
 - [Versioned persona evolution](docs/persona-evolution.md)
+- [Persona management console](docs/persona-management.md)
 - [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
 - [User guide](docs/user-guide.md)
 - [Script index](docs/scripts.md)
