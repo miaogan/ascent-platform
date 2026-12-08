@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { loadLive2D } from '../live2d'
 import AiLabel from '../components/AiLabel'
+import { stageModelConfig } from './roomStageConfig'
 import {
   driveEmotions, getRoomPersona, listAscendedPersonas, roomSay,
   setRoomPersona, singRequest, ttsSpeak, ttsStop, authHeaders,
@@ -19,18 +20,9 @@ interface VoteState { vote_id?: string; question: string; options: string[]; cou
 
 function titleClass(t?: string) { return t === '总督' ? 'var(--err)' : t === '提督' ? 'var(--warn)' : t === '舰长' ? 'var(--accent)' : 'var(--fg-2)' }
 
-// 后端 8 个情绪标签 → 鲸鱼娘 c_0120 的 exp3 表情名（model3.json 的 Expressions.Name）。
-// 空 = neutral：清掉当前表情，回到默认脸。改名/换模型时只需要改这张表。
-const EMOTION_TO_EXP3: Record<string, string> = {
-  positive: '星星眼',
-  excited: '开心兴奋',
-  negative: '悲伤',
-  angry: '生气',
-  curious: '问号',
-  tired: '晕晕',
-  hesitant: '流汗',
-  neutral: '',
-}
+// 舞台模型与情绪表现表来自配置，不再写死某个模型。详见 roomStageConfig.ts：
+// 受限角色素材不进公开树，模型由部署方通过 VITE_ROOM_MODEL_URL 提供。
+const STAGE = stageModelConfig()
 
 export default function RoomPage() {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -117,6 +109,8 @@ export default function RoomPage() {
     audioSrc: null as any,
     // 当前情绪标签（后端 drive/say 帧里的 expr）与已落到模型上的表情，用于去重。
     expr: 'neutral', exprApplied: null as string | null, mouthActive: false,
+    // 当前情绪的参数回落目标（模型不含 exp3 表情时靠它合成表情），以及是否已落到模型上。
+    pose: {} as Record<string, number>, poseApplied: false,
     // 正在播的那句话 id（后端 /room/say 生成、say 帧带回），用于对齐字幕与打断。
     utterance: '' as string,
     // 表情幅度 0~1：乘在 Live2D expression 的插值上（0=几乎看不出，1=完整表情）。
@@ -193,19 +187,30 @@ export default function RoomPage() {
   // ---- 情绪 → Live2D 表情 ----
   // 后端每帧 drive 都带 expr，纯变脸和开口回复都走这里；只在标签变化时切，
   // 避免每 20ms 重启动一次表情淡入。
+  //
+  // 两条路径按模型能力选：模型自带该标签的 exp3 表情就用表情（保留作者的完整设计）；
+  // 没有就用参数回落合成一个近似表情。很多公开模型不含 exp3，只有参数。
   const applyExpr = useCallback((raw?: string) => {
     const r = rt.current
     const e = (raw || 'neutral').trim() || 'neutral'
     r.expr = e
     const model: any = r.model
-    const em = model?.internalModel?.motionManager?.expressionManager
-    if (!em || r.exprApplied === e) return
+    if (!model || r.exprApplied === e) return
     r.exprApplied = e
-    const name = EMOTION_TO_EXP3[e]
+    const em = model?.internalModel?.motionManager?.expressionManager
+    const spec = STAGE.emotions[e] || STAGE.emotions.neutral || {}
+    const pose = spec.pose
     try {
-      if (name) model.expression(name)
-      else em.resetExpression()
+      if (spec.exp3 && em) {
+        model.expression(spec.exp3)
+      } else if (em) {
+        em.resetExpression()
+      }
     } catch { /* 模型没有这个表情就保持原样 */ }
+    // 参数回落：无论有没有 exp3 都写一遍，exp3 存在时它只是不生效的兜底，
+    // 不存在时它就是表情本身。neutral 的 pose 是空对象，等于全部归零回默认脸。
+    r.pose = pose ? { ...pose } : {}
+    r.poseApplied = false
   }, [])
 
   // ---- 驱动通道 ----
@@ -433,7 +438,15 @@ export default function RoomPage() {
       }, 1000)
       every(() => { if (Math.random() < 0.04) r.blink.v = 1 }, 300)
 
-      // Live2D 鲸鱼娘舞台
+      // Live2D 舞台
+      //
+      // 模型来源由配置决定，不再写死。未配置时直接跳过整段舞台初始化：
+      // 既不请求任何模型路径，也不会因为「去加载一个不存在的文件」而报出
+      // 误导性的「模型加载失败」。弹幕、聊天、控制台等其余功能照常。
+      if (!STAGE.url) {
+        setModelErr('未配置舞台模型（VITE_ROOM_MODEL_URL）')
+        return
+      }
       try {
         const PIXI = await loadLive2D()
         if (r.dead()) return
@@ -444,7 +457,7 @@ export default function RoomPage() {
           height: Math.max(1, stageRef.current!.clientHeight),
         })
         r.app = app
-        const model = await PIXI.live2d.Live2DModel.from('/models/whale-girl/c_0120.model3.json', { autoInteract: false })
+        const model = await PIXI.live2d.Live2DModel.from(STAGE.url, { autoInteract: false })
         if (r.dead()) { model.destroy(); return }
         r.model = model
         setModelOk(true)
@@ -508,9 +521,28 @@ export default function RoomPage() {
           // 眨眼同理：只有确实在闭眼时才覆盖 ParamEyeOpen，
           // 否则「闭眼类」表情（开心兴奋/晕晕）会被每帧的 1 强行撑开。
           r.blink.v = Math.max(0, r.blink.v - 0.12)
-          if (r.blink.v > 0.001) {
+          const blinking = r.blink.v > 0.001
+          if (blinking) {
             cm.setParameterValueById('ParamEyeLOpen', 1 - r.blink.v)
             cm.setParameterValueById('ParamEyeROpen', 1 - r.blink.v)
+          }
+          // 参数回落表情：模型不含该情绪的 exp3 表情时，靠这里合成一个近似表情。
+          // 只在情绪切换后的第一帧写（参数是持久的，写一次即可），避免和上面
+          // 的口型/眨眼每帧抢同一个参数。
+          if (!r.poseApplied) {
+            r.poseApplied = true
+            const p = r.pose
+            const set = (id: string, val: number | undefined) => {
+              if (val !== undefined) cm.setParameterValueById(id, val)
+            }
+            set('ParamBrowLY', p.browY); set('ParamBrowRY', p.browY)
+            set('ParamBrowLAngle', p.browAngle); set('ParamBrowRAngle', p.browAngle)
+            set('ParamCheek', p.cheek)
+            // 眼睛和嘴要避开正在生效的口型/眨眼，否则会把它们按平。
+            if (!blinking) {
+              set('ParamEyeLOpen', p.eyeOpen); set('ParamEyeROpen', p.eyeOpen)
+            }
+            if (!speaking && !r.mouthActive) set('ParamMouthForm', p.mouthForm)
           }
         })
       } catch (e: any) {
@@ -800,7 +832,7 @@ export default function RoomPage() {
             {/* 合规：AI 生成内容必须常驻显式标识（见 libs/compliance.py） */}
             <AiLabel />
             {!modelOk && !modelErr && (
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg-2)' }}>正在加载鲸鱼娘…</div>
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg-2)' }}>正在加载舞台模型…</div>
             )}
             {modelErr && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--err)' }}>{modelErr}</div>}
             {/* 字幕浮层 */}
@@ -1027,7 +1059,7 @@ export default function RoomPage() {
               </div>
               {admMsg.text && <div style={{ fontSize: 12, color: admMsg.err ? 'var(--err)' : 'var(--ok)', padding: 4 }}>{admMsg.text}</div>}
               <div style={{ fontSize: 11, color: 'var(--fg-2)', borderTop: '1px solid var(--border)', paddingTop: 8 }}>
-                模型：DS 鲸鱼娘（c_0120）· OC「溟月」© 上善无形 → ZipZipPipe → 氵六青 · CC BY-NC-SA 4.0 仅限非商业
+                舞台模型：{STAGE.url ? STAGE.url : '未配置'} · 模型的许可与署名由部署方按所用素材自行标注
               </div>
             </div>
           ) : null}

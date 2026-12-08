@@ -11,6 +11,8 @@
     "build": "tsc && vite build",
     "lint": "biome check --diagnostic-level=error --formatter-enabled=false --assist-enabled=false src/features/persona-evolution src/avatar/live2d src/pages/Vtuber2DPage.tsx src/live2d.ts src/components/DiffView.tsx src/api.ts src/router.tsx src/nav.ts",
     "typecheck": "tsc --noEmit",
+    "fetch:live2d": "node scripts/fetch-live2d-sample.mjs --all",
+    "fetch:live2d:check": "node scripts/fetch-live2d-sample.mjs --all --check",
     "test:watch": "vitest",
     "preview": "vite preview",
     "electron:dev": "electron . --dev",
