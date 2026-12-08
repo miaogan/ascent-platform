@@ -1,6 +1,6 @@
 # TTS / 唱歌引擎选型追加：CosyVoice3、Ming-3.0、SoulX（2026-10-28）
 
-> 2026-10-28 复核。本文是 [ming-3.0-evaluation.md](ming-3.0-evaluation.md)（10-22）
+> 2026-10-28 复核。本文是《Ming-3.0 评估》（10-22，未随公开树发布）
 > 与 [singing-engine-survey.md](singing-engine-survey.md)（10-22）的**增量**，不推翻
 > 它们的结论：Ming 仍然不进实时链路，SoulX 仍是唱歌主线。新增的是
 > **CosyVoice3**（同家族升级，代码已支持，只差权重）和 **SoulX-Singer-SVC**

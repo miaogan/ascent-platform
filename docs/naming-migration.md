@@ -70,9 +70,17 @@
 | API、数据库、环境变量、Compose 资源 | 对外或持久化契约 | 改名需要兼容迁移 |
 | `third-party-licenses/` 内文件 | 外部许可证原文 | 不改写名称或正文 |
 
+`scripts/check-naming.py` 登记了 5 个完整路径例外：`NexusFlow/`、
+`code_learning/`、`code_learning/backend/qbank_mcp/`、
+`NexusFlow/services/agent-hub/src/nexusflow_agents/` 和
+`NexusFlow/web/src/components/ui/__tests__/`。表中
+`alt-cunningham/ldt-mvp/` 与 `alt-cunningham/ldt-mvp-desktop/` 已符合普通目录
+规则，只因模块路径和打包契约保留原名；`.github/` 等点开头目录由目录规则单独
+允许，不占完整路径例外。
+
 ## 2026-12-08 复核
 
-本轮扫描全部 1,895 个受 Git 跟踪路径，并逐个检查目录段、内容文件名、大小写
+本轮扫描全部 1,896 个受 Git 跟踪路径，并逐个检查目录段、内容文件名、大小写
 冲突、空格和非 ASCII 字符。未发现新的普通目录或内容文件符合安全迁移条件，因此
 没有为制造改动而执行无收益的 `git mv`。所有仍非 kebab-case 的目录均属于上表
 登记的生态或兼容例外。
@@ -94,10 +102,10 @@ python ./scripts/check-docs.py
 
 | 检查 | 结果 |
 | --- | --- |
-| `python scripts/check-naming.py` | 通过，1,895 个受跟踪路径 |
+| `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
 | `python scripts/check-naming-migration.py` | 通过，25 个真实 rename；4 个导入新增路径与 Git 历史一致 |
 | `python scripts/check-docs.py` | 通过，220 个本地链接、48 个权威文件和 85 个人工维护文档 |
-| `python scripts/check-public.py` | 通过，1,895 个公开文件 |
+| `python scripts/check-public.py` | 通过，1,896 个公开文件 |
 | `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
 | `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
 | `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
