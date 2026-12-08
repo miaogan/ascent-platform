@@ -109,43 +109,87 @@ def _load_state() -> None:
     if _state:
         return
     default_cfg = ROOT / "configs" / "default.yaml"
-    cfg_path = Path(_state.get("config_path") or default_cfg)
+    cfg_path = Path(
+        _state.get("config_path")
+        or os.environ.get("LDT_CONFIG_PATH")
+        or default_cfg
+    )
     cfg = load_config(cfg_path)
     # 记下**实际**用的配置路径与加载时刻。原来这里只用 _state.get() 读、
     # 从来没有写，于是 /health 说不出"当前生效的是哪份配置"，用户改了配置
     # 也没法判断是改错了还是没重启。summary.config.stale 靠这两个值算。
     _state["config_path"] = str(cfg_path)
     _state["config_loaded_at"] = time.time()
-    gateway = ToolGateway(memory_path=cfg.dialogue.memory_path, store_getter=_mem)
+    nexusflow_client = None
+    knowledge_search = None
+    if cfg.nexusflow.enabled:
+        from libs.nexusflow import NexusFlowClient
+        nexusflow_client = NexusFlowClient(cfg.nexusflow)
+
+        def knowledge_search(query: str, top_k: int = 3, *, _ctx=None) -> str:
+            rows = nexusflow_client.knowledge_search(query, top_k=top_k)
+            if not rows:
+                return "知识库无命中"
+            lines = []
+            for row in rows:
+                text = str(row.get("text") or row.get("content") or "").strip()
+                source = str(row.get("title") or row.get("source") or row.get("doc_id") or "")
+                if text:
+                    lines.append(f"[{source or '知识库'}] {text}")
+            return "\n".join(lines) or "知识库无命中"
+
+        knowledge_search.wants_ctx = True
+
+    gateway = ToolGateway(
+        memory_path=cfg.dialogue.memory_path,
+        store_getter=_mem,
+        knowledge_search=knowledge_search,
+    )
 
     # ---- Reasoner：有 LLM 降级链就用链，一条都不剩才退回 Heuristic ----
     # 注意这里判断的是「降级链上有没有可用档位」，不再是单点 llm_base_url——
     # 迁移到 dialogue.llm_chain 之后，只判 llm_base_url 会让 API 层静默退回
     # 启发式（症状：/chat 能返回，但内容是"我听到了…"这种兜底话，看不出走了 LLM）。
-    from libs.backends import backend_config_from_dialogue, build_chat_chain
+    from libs.backends import BackendChain, backend_config_from_dialogue, build_chat_chain
     from libs.cortex import LLMReasoner, HeuristicReasoner
-    endpoints = backend_config_from_dialogue(cfg.dialogue).llm_endpoints()
-    if endpoints:
-        # 多人格地基：不传 persona_path，让 LLMReasoner 每轮现读当前激活人格
-        # （data/personas/_active.txt 指针，缺省回退 cfg/旧单份）。切换激活人格即时生效。
+    if cfg.nexusflow.enabled:
         reasoner = LLMReasoner(
-            llm_base_url=endpoints[0].base_url,
-            llm_model=endpoints[0].model,
-            llm_api_key=endpoints[0].api_key,
+            llm_base_url="",
+            llm_model=cfg.nexusflow.chat_model,
+            llm_api_key="",
             persona_path=None,
             memory_path=cfg.dialogue.memory_path,
-            timeout_s=endpoints[0].timeout,
-            chat_chain=build_chat_chain(backend_config_from_dialogue(cfg.dialogue)),
+            timeout_s=cfg.nexusflow.timeout_s,
+            chat_chain=BackendChain("chat", [nexusflow_client.chat_backend()]),
+            fail_closed=True,
         )
-        _state["reasoner"] = "llm"
-        _state["llm_chain"] = [e.label or e.model for e in endpoints]
+        reasoner.available_tools = {"knowledge.search"}
+        _state["reasoner"] = "nexusflow"
+        _state["llm_chain"] = [f"nexusflow:{cfg.nexusflow.chat_model}"]
     else:
-        reasoner = HeuristicReasoner()
-        _state["reasoner"] = "heuristic"
+        endpoints = backend_config_from_dialogue(cfg.dialogue).llm_endpoints()
+        if endpoints:
+        # 多人格地基：不传 persona_path，让 LLMReasoner 每轮现读当前激活人格
+        # （data/personas/_active.txt 指针，缺省回退 cfg/旧单份）。切换激活人格即时生效。
+            reasoner = LLMReasoner(
+                llm_base_url=endpoints[0].base_url,
+                llm_model=endpoints[0].model,
+                llm_api_key=endpoints[0].api_key,
+                persona_path=None,
+                memory_path=cfg.dialogue.memory_path,
+                timeout_s=endpoints[0].timeout,
+                chat_chain=build_chat_chain(backend_config_from_dialogue(cfg.dialogue)),
+            )
+            _state["reasoner"] = "llm"
+            _state["llm_chain"] = [e.label or e.model for e in endpoints]
+        else:
+            reasoner = HeuristicReasoner()
+            _state["reasoner"] = "heuristic"
 
     _state["cortex"] = Cortex(reasoner=reasoner, gateway=gateway)
     _state["memory_path"] = cfg.dialogue.memory_path
     _state["memory_store"] = None   # 延迟到真正需要时再开连接
+    _state["nexusflow_client"] = nexusflow_client
     _state["startup_ts"] = int(time.time())
     _state["config"] = cfg
 
@@ -169,8 +213,14 @@ def _mem() -> MemoryStore:
     if _state.get("memory_store") is None:
         cfg = _state.get("config")
         backend = getattr(cfg.dialogue, "memory_embed_backend", None) if cfg else None
-        _state["memory_store"] = make_memory_store(
+        local = make_memory_store(
             _state["memory_path"], embed_backend=backend)
+        if cfg is not None and cfg.nexusflow.enabled:
+            from libs.nexusflow_memory import NexusFlowMemoryStore
+            _state["memory_store"] = NexusFlowMemoryStore(
+                _state["nexusflow_client"], local)
+        else:
+            _state["memory_store"] = local
     return _state["memory_store"]
 
 
@@ -369,6 +419,10 @@ class _DriveHub:
         self._tts_until_ms = 0
         self._tts_dur_ms = 0
         self._last_tts: tuple[str, int] | None = None
+        self._tts_started_ms = 0
+        self._tts_request_id = ""
+        self._last_source_asset_ids: list[str] = []
+        self._last_spoken_text = ""
         # 打断计数：stop_speaking 每次 +1。后台合成线程（chat-tts）在合成前记下
         # 当时的代次，合成完发现已过期就作废本句，不再入队广播。
         self._speak_gen = 0
@@ -407,7 +461,13 @@ class _DriveHub:
             segs.append((shape_text(s, p), p))
         return segs
 
-    def _synth_tts(self, text: str, persona_id: str | None = None) -> tuple[int, str, str]:
+    def _synth_tts(
+        self,
+        text: str,
+        persona_id: str | None = None,
+        *,
+        tts_override: Any | None = None,
+    ) -> tuple[int, str, str]:
         """调用 TTS 引擎合成这句，返回 (真实时长 ms, wav 的 base64, 前置提示文案)。
 
         第三个返回值是**音频显式标识**（"本内容由 AI 生成合成"）的文案——
@@ -426,9 +486,11 @@ class _DriveHub:
         """
         from services.audio.tts import trim_silence
 
-        tts = _tts()
+        tts = tts_override or _tts()
         if tts is None or not tts.produces_audio():
             return 0, "", ""
+        self._active_source_asset_ids = []
+        self._last_source_asset_ids = []
         d = _state.get("config").dialogue if _state.get("config") else None
         expressive = bool(d and getattr(d, "expression_enabled", True))
         sr = DEFAULT_SAMPLE_RATE
@@ -466,6 +528,9 @@ class _DriveHub:
         if pcm is None:
             try:
                 got = [c for c in tts.stream(text, sr) if c.size]
+                self._active_source_asset_ids.extend(
+                    getattr(tts, "last_asset_ids", []) or []
+                )
                 pcm = trim_silence(np.concatenate(got), sr) if got else None
             except Exception as e:                          # noqa: BLE001
                 log.warning("AI 语音提示合成失败（本句照常播报，下句重试）: %s", e)
@@ -502,6 +567,9 @@ class _DriveHub:
                 if not seg_text:
                     continue
                 got = [c for c in tts.stream(seg_text, sr, prosody=pros) if c.size]
+                self._active_source_asset_ids.extend(
+                    getattr(tts, "last_asset_ids", []) or []
+                )
                 if not got:
                     continue
                 pcm = np.concatenate(got)
@@ -534,6 +602,9 @@ class _DriveHub:
             if prefix_pcm is not None and getattr(prefix_pcm, "size", 0):
                 gap = np.zeros(int(sr * 0.25), dtype=np.float32)
                 pcm = np.concatenate([prefix_pcm, gap, pcm])
+            self._last_source_asset_ids = list(dict.fromkeys(
+                self._active_source_asset_ids
+            ))
         except Exception as e:                                # noqa: BLE001
             log.warning("TTS 合成失败（%s），本句改用文本估算时长 %s", e, tts.describe())
             return 0, ""
@@ -542,13 +613,18 @@ class _DriveHub:
 
     def speak(self, text: str, *, expr: str | None = None,
               intensity: float | None = None,
-              persona_id: str | None = None) -> int:
+              persona_id: str | None = None,
+              request_id: str | None = None,
+              tts_override: Any | None = None) -> int:
         """让数字人"说"这段文本，返回预计时长（毫秒）。空文本 → 0。
 
         现场选人：persona_id 显式给了就用它的音色；None 回退当前激活人格（缺省兜底）。
         """
         if not text or not text.strip():
             return 0
+        self._tts_request_id = str(request_id or "")
+        self._tts_started_ms = 0
+        self._last_source_asset_ids = []
         gen = self._speak_gen          # 记下开说时的代次，用于识别"合成期间被打断"
         # 表情强度和韵律强度用同一个数：话说得含蓄，脸就不能夸张。
         # 显式指定（前端选了表情）时给 0.85——用户选了就该看得出来。
@@ -573,7 +649,12 @@ class _DriveHub:
         self.synth.stop()                    # 有人声时别让合成包络抢戏
 
         # ---- 先问 TTS：有人声就用它的真实时长，口型才对得上 ----
-        tts_dur, tts_wav, tts_prefix = self._synth_tts(text, persona_id)
+        if tts_override is None:
+            tts_dur, tts_wav, tts_prefix = self._synth_tts(text, persona_id)
+        else:
+            tts_dur, tts_wav, tts_prefix = self._synth_tts(
+                text, persona_id, tts_override=tts_override
+            )
         if gen != self._speak_gen:
             # 合成期间用户点了「停」：这句作废——不回写 _last_tts（否则后台线程
             # 会把旧话入队、WS 照旧广播），也不铺口型窗口，避免声画不同步。
@@ -583,7 +664,8 @@ class _DriveHub:
             # 关键：口型轨和音频是同一个时长，viseme 按真人声节奏铺开。
             # 以前靠"4.5 字/秒"估算，说的快慢一变，嘴就抢拍/拖拍。
             dur = tts_dur
-            self._tts_until_ms = _now_ms() + dur
+            self._tts_started_ms = _now_ms()
+            self._tts_until_ms = self._tts_started_ms + dur
             self._tts_dur_ms = dur
             self.synth.stop()
         else:
@@ -594,6 +676,7 @@ class _DriveHub:
         from libs.expression import detect_language
         # 语音提示已混在音频开头：viseme 轨必须连提示一起铺，否则嘴比声音慢几秒。
         spoken = (tts_prefix + text) if tts_prefix else text
+        self._last_spoken_text = spoken
         self._zh_ratio = 1.0 if detect_language(spoken) in ("zh", "ja") else 0.0
         self.viseme.start(spoken, _now_ms(), dur, zh_ratio=self._zh_ratio)
 
@@ -613,6 +696,9 @@ class _DriveHub:
         self.tracker.reset()
         self._tts_until_ms = 0
         self._tts_dur_ms = 0
+        self._tts_started_ms = 0
+        self._tts_request_id = ""
+        self._last_spoken_text = ""
         self._last_tts = None
 
     def push_audio(self, pcm: np.ndarray, ts_ms: int | None = None, *,
@@ -646,7 +732,8 @@ class _DriveHub:
             v = self.viseme.weights(ts_ms)
             mv = round(max(v.values()), 4) if v else 0.0
             tf = DriveFrame(mouth=mv, blink=round(blink, 4), energy=mv,
-                            expr=self._expr, source="tts", ts_ms=int(ts_ms), visemes=v)
+                            expr=self._expr, source="tts", ts_ms=int(ts_ms),
+                            visemes=v, request_id=self._tts_request_id)
             self.last_source = "tts"
             return self._with_a2d(tf, ts_ms, speaking=True)
         if self._tts_until_ms:               # 刚播完 → 收尾，别留尾巴
@@ -735,6 +822,21 @@ def _tts_status(cfg) -> dict:
         from services.audio.tts import edge_tts_readiness
         ok, why = edge_tts_readiness()
         return {"engine": "edge", "will_speak": ok, "loaded": False, "reason": why}
+    if d.tts_engine == "nexusflow":
+        from libs import nexusflow_auth
+        from services.audio.tts import nexusflow_readiness
+
+        try:
+            provider = nexusflow_auth.provider_from_dialogue(d)
+        except nexusflow_auth.NexusFlowAuthError as exc:
+            provider = str(exc)
+        ok, why = nexusflow_readiness(
+            getattr(d, "tts_nexusflow_url", ""),
+            provider,
+            getattr(d, "tts_nexusflow_voice_profile", ""),
+            getattr(d, "tts_nexusflow_voice_model", ""),
+        )
+        return {"engine": "nexusflow", "will_speak": ok, "loaded": False, "reason": why}
     if d.tts_engine == "gptsovits":
         import os
         ok = os.path.isfile(d.tts_prompt_wav or "")
@@ -938,6 +1040,11 @@ def _sync_tts_prompt(tts, persona_id: str | None = None) -> None:
     现场选人：persona_id 显式给了就切它的音色；None 回退当前激活人格（缺省兜底）。
     只在引擎支持 set_prompt（CosyVoiceTTS）且参考音变了时才切——避免每句重设。
     """
+    # 共享语音适配器按人格选择稳定模型版本；这发生在 legacy set_voice 之前。
+    set_persona = getattr(tts, "set_persona", None)
+    if callable(set_persona):
+        set_persona(persona_id or _active_persona_id())
+
     # Edge 这类单音色引擎没有 set_prompt，但必须按人格换「源音色」：
     # 源音色性别与人格不一致 = 跨性别变声（禁止），所以未登记也回落到默认音色。
     set_voice = getattr(tts, "set_voice", None)
@@ -1007,13 +1114,20 @@ _TTS_OUTBOX: "Queue[dict]" = Queue(maxsize=8)
 
 
 def _queue_tts_audio(wav_b64: str, duration_ms: int, expr: str,
-                     utterance_id: str | None = None) -> None:
+                     utterance_id: str | None = None,
+                     *, media_id: str = "",
+                     source_asset_ids: list[str] | None = None) -> None:
     # utterance_id 把「一次对话回复」的文字 / 音频 / 情绪 / 口型绑成同一句：
     # /room/say 生成它并同步返回给前端，say 帧再带回来，前端据此对齐字幕与打断。
     payload = {"type": "say", "audio_b64": wav_b64, "mime": "audio/wav",
                "duration_ms": int(duration_ms), "expr": expr,
                "utterance_id": utterance_id,
                "sample_rate": DEFAULT_SAMPLE_RATE}
+    if media_id:
+        payload["media_id"] = media_id
+        payload["request_id"] = media_id
+    if source_asset_ids:
+        payload["source_asset_ids"] = list(source_asset_ids)
     if _TTS_OUTBOX.full():                   # 没人接就丢最旧的，别无限堆
         try:
             _TTS_OUTBOX.get_nowait()
@@ -1228,6 +1342,60 @@ class AscendApplyRequest(BaseModel):
     team_id: str | None = None                    # 团队地基：里程碑/事实挂团队（缺省=_default）
 
 
+class EvolutionMaterialRequest(BaseModel):
+    """Ingest one persona source document through the tenant NexusFlow KB."""
+    title: str
+    text: str
+    persona_id: str
+    team_id: str | None = None
+    categories: list[str] = []
+    kb_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    wait_seconds: float = 0.0
+
+
+class EvolutionExtractRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 8
+    wait_seconds: float = 0.0
+
+
+class EvolutionDraftRequest(BaseModel):
+    persona_id: str
+    evidence_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    instruction: str = ""
+
+
+class EvolutionPublishRequest(BaseModel):
+    persona_id: str
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    note: str = ""
+
+
+class EvolutionReflectionRequest(BaseModel):
+    persona_id: str
+    signal: str
+    instruction: str = ""
+    version_id: str | None = None
+    team_id: str | None = None
+    profile: str = "private"
+    shareable: bool = False
+    top_k: int = 6
+
+
+class EvolutionRollbackRequest(EvolutionPublishRequest):
+    pass
+
+
 # ---------------------------------------------------------------- 生命周期
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -1266,6 +1434,12 @@ async def lifespan(app: FastAPI):
 
 # ---------------------------------------------------------------- 应用
 app = FastAPI(title="LDT-MVP API", version="0.1.0", lifespan=lifespan)
+
+from libs.nexusflow import NexusFlowError  # noqa: E402
+
+@app.exception_handler(NexusFlowError)
+async def _structured_capability_error(request: Request, exc: NexusFlowError):
+    return JSONResponse(status_code=exc.status, content=exc.envelope())
 
 
 # ================================================================ 身份地基（v1.5）
@@ -1512,9 +1686,22 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
     _history = _chat_history_get(_hkey, _turns)
 
     t0 = time.perf_counter()
-    result = _state["cortex"].run(req.user_input, goal=req.goal or req.user_input,
-                                  trace_id=trace_id, persona_id=_pid_for_state,
-                                  team_id=_tid_for_state, history=_history)
+    from libs.nexusflow import request_scope
+    with request_scope(
+        account_id=account,
+        persona_id=_pid_for_state,
+        team_id=_tid_for_state,
+        profile=_d.profile if _d is not None else "private",
+        trace_id=trace_id,
+    ):
+        result = _state["cortex"].run(
+            req.user_input,
+            goal=req.goal or req.user_input,
+            trace_id=trace_id,
+            persona_id=_pid_for_state,
+            team_id=_tid_for_state,
+            history=_history,
+        )
     elapsed = (time.perf_counter() - t0) * 1000.0
 
     # 把 memory.recall 的输出单独拎出来给前端（UI 可以选不显示）
@@ -1525,7 +1712,14 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
             break
 
     # 红线过闸（批 3）：回复对外可见前过政治/色情/暴力三类检测，命中即拦+留痕
-    reply_text, hit = _gate_output(result.response_text)
+    with request_scope(
+        account_id=account,
+        persona_id=_pid_for_state,
+        team_id=_tid_for_state,
+        profile=_d.profile if _d is not None else "private",
+        trace_id=trace_id,
+    ):
+        reply_text, hit = _gate_output(result.response_text)
     hit_reason = None if hit.ok else hit.category
 
     # 回写短期历史。两条**不写**：
@@ -1550,6 +1744,28 @@ def _chat_impl(req: ChatRequest, account: str, role: str,
     )
 
 
+def _audit_memory(
+    mem: Any,
+    action: str,
+    reason: str,
+    actor: str,
+    ts: int | None = None,
+) -> None:
+    """Write a local audit row for either local or NexusFlow memory adapters."""
+    event = getattr(mem, "audit_event", None)
+    if callable(event):
+        event(action, reason, actor, ts=ts)
+        return
+    ts = int(ts or time.time() * 1000)
+    with mem._lock:                                      # noqa: SLF001
+        mem._db.execute(                                 # noqa: SLF001
+            "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
+            " VALUES (?,?,?,?,?,?)",
+            (ts, action, None, None, reason, actor),
+        )
+        mem._db.commit()                                 # noqa: SLF001
+
+
 def _gate_output(text: str, actor: str = "unknown") -> tuple[str, Any]:
     """红线过闸包装：留痕走记忆审计链（redline.category+命中词进 audit）。
 
@@ -1561,37 +1777,35 @@ def _gate_output(text: str, actor: str = "unknown") -> tuple[str, Any]:
     mem = _mem()
 
     def _audit(category: str, word: str) -> None:
-        ts = int(time.time() * 1000)
-        with mem._lock:                                    # noqa: SLF001
-            mem._db.execute(                               # noqa: SLF001
-                "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                " VALUES (?,?,?,?,?,?)",
-                (ts, "redline", None, None, f"{category}:{word}", actor))
-            mem._db.commit()
+        _audit_memory(mem, "redline", f"{category}:{word}", actor)
 
     text, hit = _rl.gate_output(text, actor=actor, audit_fn=_audit)
     if hit.ok:
         # 关键词路放行 → 云端 LLM 语义分类二次裁决（批 4 装路；异常内部 fail-open）
         from libs import sandbox as _sb
-        chat = _sb.build_cloud_chat(_state.get("config"))
+        cfg = _state.get("config")
+        chat = (
+            _state["nexusflow_client"].chat_backend()
+            if cfg is not None and cfg.nexusflow.enabled
+            else _sb.build_cloud_chat(cfg)
+        )
         if chat is not None:
             # llm_classify 返回 RedlineHit（放行=ALLOW）；被拦时输出替换为话术
             # （与 gate_output 关键词路同语义）。修复：此前按二元组解包会
             # TypeError——classify_fn=None 时走不到这行才一直没炸。
-            lhit = _rl.llm_classify(text, _sb.make_cloud_classify_fn(chat))
+            lhit = _rl.llm_classify(
+                text,
+                _sb.make_cloud_classify_fn(chat),
+                fail_closed=bool(cfg and cfg.nexusflow.enabled),
+            )
             if lhit.blocked:
                 text = lhit.message
                 hit = lhit
                 # LLM 路命中同样留痕（word 记来源，与关键词路可区分）
                 try:
-                    ts = int(time.time() * 1000)
-                    with mem._lock:                        # noqa: SLF001
-                        mem._db.execute(
-                            "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                            " VALUES (?,?,?,?,?,?)",
-                            (ts, "redline", None, None,
-                             f"{hit.category}:llm", actor))
-                        mem._db.commit()
+                    _audit_memory(
+                        mem, "redline", f"{hit.category}:llm", actor
+                    )
                 except Exception:                          # noqa: BLE001
                     pass
                 _rl.kill_switch().record_hit(hit.category)
@@ -1610,13 +1824,7 @@ def _autonomous_write_allowed(actor: str) -> bool:
         return True
     try:
         mem = _mem()
-        ts = int(time.time() * 1000)
-        with mem._lock:                                    # noqa: SLF001
-            mem._db.execute(                               # noqa: SLF001
-                "INSERT INTO memory_audit(ts, action, table_name, row_id, reason, actor)"
-                " VALUES (?,?,?,?,?,?)",
-                (ts, "write_denied", None, None, "kill_switch_tripped", actor))
-            mem._db.commit()
+        _audit_memory(mem, "write_denied", "kill_switch_tripped", actor)
     except Exception:                                      # noqa: BLE001
         pass
     return False
@@ -3133,7 +3341,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--dry-run", action="store_true",
                         help="只加载配置并打印端点，不启动服务")
+    parser.add_argument("--config", default="",
+                        help="覆盖 configs/default.yaml 的配置文件路径")
     args = parser.parse_args(argv)
+    if args.config:
+        os.environ["LDT_CONFIG_PATH"] = str(Path(args.config).expanduser().resolve())
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         # 需要对外暴露时显式确认，别让一个默认值把本地服务暴露到局域网。
         print(f"拒绝绑定 {args.host!r}：API Server 承载记忆与媒体链路，"
@@ -3152,6 +3364,11 @@ def main(argv: list[str] | None = None) -> int:
             ("/sing/request", "POST"), ("/sing/status", "GET"), ("/sing/clear", "POST"),
             ("/memory/list", "GET"),
             ("/tts/speak", "POST"), ("/drive/emotion", "POST"), ("/drive/emotions", "GET"),
+            ("/avatar/media", "GET/POST"),
+            ("/avatar/media/{id}", "GET"),
+            ("/avatar/media/{id}/audio", "GET"),
+            ("/avatar/media/{id}/frames", "GET"),
+            ("/avatar/media/{id}/preview", "GET"),
             ("/room/announce", "GET/POST"), ("/room/autorule", "GET/POST"),
             ("/room/persona", "GET/POST"),
             ("/persona", "GET/POST"), ("/memory/fact", "POST"), ("/memory/narrative", "POST"),
@@ -3179,6 +3396,7 @@ def main(argv: list[str] | None = None) -> int:
 # 此时 main 已完全初始化，避免循环导入。
 # 共享符号访问走 api.xxx（见 routers/__init__.py），保住测试对 api_main 的 monkeypatch。
 from services.api.routers import ascend as _r_ascend  # noqa: E402
+from services.api.routers import avatar_media as _r_avatar_media  # noqa: E402
 from services.api.routers import chat as _r_chat  # noqa: E402
 from services.api.routers import compliance as _r_compliance  # noqa: E402
 from services.api.routers import group as _r_group  # noqa: E402
@@ -3201,8 +3419,10 @@ from services.api.routers import voice_model as _r_voice_model  # noqa: E402
 from services.api.routers import voice_ref as _r_voice_ref  # noqa: E402
 from services.api.routers import wizard as _r_wizard  # noqa: E402
 from services.api.routers import proposal as _r_proposal  # noqa: E402
+from services.api.routers import evolution as _r_evolution  # noqa: E402
 
 app.include_router(_r_ascend.router)
+app.include_router(_r_avatar_media.router)
 app.include_router(_r_chat.router)
 app.include_router(_r_compliance.router)
 app.include_router(_r_group.router)
@@ -3225,6 +3445,7 @@ app.include_router(_r_voice_model.router)
 app.include_router(_r_voice_ref.router)
 app.include_router(_r_wizard.router)
 app.include_router(_r_proposal.router)
+app.include_router(_r_evolution.router)
 
 
 if __name__ == "__main__":

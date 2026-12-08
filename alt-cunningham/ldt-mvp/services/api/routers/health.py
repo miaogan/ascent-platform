@@ -36,7 +36,14 @@ def _asr_summary(cfg) -> dict[str, Any]:
         return {"ready": False, "why": "ASR 体检异常: %s" % e}
 
 
-def _summary(tts: dict, asr: dict, backend: str, cfg_src: str, loaded_at: float) -> dict:
+def _summary(
+    tts: dict,
+    asr: dict,
+    backend: str,
+    cfg_src: str,
+    loaded_at: float,
+    nexusflow: dict,
+) -> dict:
     """把四个统计桶里淹掉的关键结论提到最前面，给状态页和排障用。"""
     try:
         stale = bool(os.path.getmtime(cfg_src) > loaded_at + 0.5)
@@ -53,6 +60,8 @@ def _summary(tts: dict, asr: dict, backend: str, cfg_src: str, loaded_at: float)
         degraded.append("ASR 不可用")
     if "PG" not in backend:
         degraded.append("记忆用 SQLite")
+    if nexusflow.get("enabled") and not nexusflow.get("ready"):
+        degraded.append("NexusFlow 不可用或未完成认证")
     if stale:
         degraded.append("配置已改，需重启")
     return {
@@ -60,6 +69,7 @@ def _summary(tts: dict, asr: dict, backend: str, cfg_src: str, loaded_at: float)
                 "fallback": bool(tts.get("fallback")), "why": tts.get("reason")},
         "asr": asr,
         "memory": {"backend": backend, "path": api._state.get("memory_path", "")},
+        "nexusflow": nexusflow,
         "config": {"source": Path(cfg_src).name, "loaded_at": int(loaded_at),
                    "stale": stale},
         "degraded": degraded,
@@ -77,17 +87,27 @@ def health() -> dict[str, Any]:
         mem_stats = {"error": str(e)}
     tts_info = api._tts_health()
     asr_info = _asr_summary(api._state.get("config"))
+    nf_client = api._state.get("nexusflow_client")
+    nf_info = nf_client.health() if nf_client is not None else {
+        "enabled": False,
+        "configured": False,
+        "reachable": False,
+        "authenticated": False,
+        "ready": False,
+        "last_failure": "",
+    }
     backend = type(m).__name__
     cfg_src = str(api._state.get("config_path") or "configs/default.yaml")
     loaded_at = float(api._state.get("config_loaded_at")
                       or api._state.get("startup_ts") or 0)
     return {
-        "ok": True,
+        "ok": bool(not nf_info.get("enabled") or nf_info.get("ready")),
         "version": api.app.version,
         "uptime_s": int(time.time()) - api._state["startup_ts"],
         "cortex": True,
         "reasoner": api._state.get("reasoner", "heuristic"),
         "llm_chain": api._state.get("llm_chain", []),
+        "nexusflow": nf_info,
         "memory_path": api._state["memory_path"],
         "memory_backend": type(m).__name__,
         "memory": mem_stats,
@@ -108,5 +128,7 @@ def health() -> dict[str, Any]:
         },
         # 关键结论提到最前面：上面 memory.by_* 四个统计桶有一千多字节，
         # 状态页想回答"现在到底用的什么引擎、为什么退了 Edge"得翻半天。
-        "summary": _summary(tts_info, asr_info, backend, cfg_src, loaded_at),
+        "summary": _summary(
+            tts_info, asr_info, backend, cfg_src, loaded_at, nf_info
+        ),
     }

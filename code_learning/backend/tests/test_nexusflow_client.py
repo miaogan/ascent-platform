@@ -90,6 +90,11 @@ def test_search_normalizes_results_and_forwards_contract_fields(
     assert seen["method"] == "POST"
     assert seen["path"] == "/v1/search"
     assert seen["auth"] == "Bearer jwt-token"
+    assert seen["body"]["routes"] == [
+        {"type": "vector", "top_k": 5},
+        {"type": "bm25", "top_k": 5},
+    ]
+    seen["body"].pop("routes")
     assert seen["body"] == {
         "query": "Redis",
         "final_top_n": 5,

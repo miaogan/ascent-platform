@@ -7,7 +7,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test tests/*.test.mjs && vitest run",
     "build": "tsc && vite build",
+    "lint": "biome check --diagnostic-level=error --formatter-enabled=false --assist-enabled=false src/features/persona-evolution src/avatar/live2d src/pages/Vtuber2DPage.tsx src/live2d.ts src/components/DiffView.tsx src/api.ts src/router.tsx src/nav.ts",
+    "typecheck": "tsc --noEmit",
+    "test:watch": "vitest",
     "preview": "vite preview",
     "electron:dev": "electron . --dev",
     "electron:start": "electron .",
@@ -22,11 +26,16 @@
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
+    "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.ldtmvp.desktop",

@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING, Iterator
 
 import numpy as np
 
+from libs import nexusflow_auth
+
 if TYPE_CHECKING:                      # 只在类型检查时引入，运行时不碰（避免路径问题）
     from libs.expression import Prosody
 
@@ -614,6 +616,215 @@ class KokoroTTS(BaseTTS):
         return "KokoroTTS(%s @ %s, 零素材预置音色)" % (self.voice, self.url)
 
 
+class NexusFlowTTS(BaseTTS):
+    """Digital-human adapter for the shared Ascent voice contract.
+
+    Persona/realtime/render orchestration stays in this product. This class
+    sends text plus stable voice IDs to NexusFlow, which owns consent, tenant
+    isolation, published model versions, inference and generated-audio assets.
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        voice_profile_id: str,
+        voice_model_id: str,
+        token: str = "",
+        token_provider: nexusflow_auth.NexusFlowTokenProvider | None = None,
+        product_id: str = "alt_cunningham",
+        account_id: str = "",
+        persona_id: str = "",
+        project_id: str = "",
+        persona_models: dict[str, str] | None = None,
+        timeout: float = 300.0,
+        log=None,
+    ) -> None:
+        self.base_url = (base_url or "").rstrip("/")
+        self.token = (token or "").strip()
+        self.token_provider = token_provider
+        self.voice_profile_id = (voice_profile_id or "").strip()
+        self.voice_model_id = (voice_model_id or "").strip()
+        self.product_id = (product_id or "alt_cunningham").strip()
+        self.account_id = (account_id or "").strip()
+        self.persona_id = (persona_id or "").strip()
+        self.project_id = (project_id or "").strip()
+        self.persona_models = {
+            str(key): str(value).strip()
+            for key, value in (persona_models or {}).items()
+            if str(value).strip()
+        }
+        self.timeout = float(timeout)
+        self.log = log
+        self.configured_voice = self.voice_model_id
+        # Stable output assets returned by NexusFlow. The product keeps these
+        # IDs (never a local path) so generated speech remains auditable.
+        self.last_asset_ids: list[str] = []
+
+    def available(self) -> bool:
+        auth_ok = bool(self.token)
+        if self.token_provider is not None:
+            auth_ok = self.token_provider.configured()[0]
+        return bool(
+            self.base_url
+            and auth_ok
+            and self.voice_profile_id
+            and self.voice_model_id
+        )
+
+    def set_voice(self, voice: str) -> None:
+        # Legacy _sync_tts_prompt still supplies Edge/Kokoro labels. Only an
+        # explicit shared model version may replace the configured model.
+        value = (voice or "").strip()
+        if value and value in self.persona_models.values():
+            self.voice_model_id = value
+            self.configured_voice = value
+
+    def set_persona(self, persona_id: str | None) -> None:
+        pid = (persona_id or "").strip()
+        if not pid:
+            return
+        self.persona_id = pid
+        model_id = self.persona_models.get(pid)
+        if model_id:
+            self.voice_model_id = model_id
+            self.configured_voice = model_id
+
+    def prosody_parts(self) -> set[str]:
+        # NexusFlow accepts speed today; pitch/energy are applied to PCM by the
+        # existing expression layer.
+        return {"rate"}
+
+    def stream(self, text: str, sample_rate: int, *,
+               prosody: Prosody | None = None) -> Iterator[np.ndarray]:
+        import json as _json
+        import urllib.error
+        import urllib.request
+
+        import soundfile as sf
+
+        if not self.available():
+            raise RuntimeError("NexusFlow voice IDs or credentials are not configured")
+        self.last_asset_ids = []
+        speed = 1.0
+        if prosody is not None:
+            speed = _clamp(float(prosody.rate or 1.0), 0.75, 1.30)
+        body = _json.dumps({
+            "text": text,
+            "voice_profile_id": self.voice_profile_id,
+            "voice_model_version_id": self.voice_model_id,
+            "product_id": self.product_id,
+            "account_id": self.account_id,
+            "persona_id": self.persona_id,
+            "project_id": self.project_id,
+            "format": "wav",
+            "speed": round(speed, 3),
+        }, ensure_ascii=False).encode("utf-8")
+        try:
+            if self.token_provider is not None:
+                raw = self.token_provider.request(
+                    "POST",
+                    self.base_url + "/v1/audio/speech",
+                    body=body,
+                    content_type="application/json",
+                    timeout=self.timeout,
+                )
+            else:
+                req = urllib.request.Request(
+                    self.base_url + "/v1/audio/speech",
+                    data=body,
+                    headers={
+                        "Authorization": "Bearer " + self.token,
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                    method="POST",
+                )
+                with _open_local(req, self.timeout) as response:
+                    raw = response.read()
+            payload = _json.loads(raw or b"{}")
+        except nexusflow_auth.NexusFlowAuthError as exc:
+            raise RuntimeError(str(exc)) from exc
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:500].decode("utf-8", "replace")
+            safe = nexusflow_auth.redact_sensitive(detail)
+            raise RuntimeError(f"NexusFlow TTS failed HTTP {exc.code}: {safe}") from exc
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            safe = nexusflow_auth.redact_sensitive(exc)
+            raise RuntimeError(f"NexusFlow TTS is unavailable: {safe}") from exc
+        asset_id = str(payload.get("asset_id") or "").strip()
+        if not asset_id:
+            raise RuntimeError("NexusFlow TTS response did not include asset_id")
+        self.last_asset_ids = [asset_id]
+
+        try:
+            if self.token_provider is not None:
+                data = self.token_provider.request(
+                    "GET",
+                    self.base_url + "/v1/assets/" + asset_id,
+                    headers={"Accept": "audio/wav"},
+                    timeout=self.timeout,
+                )
+            else:
+                asset_req = urllib.request.Request(
+                    self.base_url + "/v1/assets/" + asset_id,
+                    headers={
+                        "Authorization": "Bearer " + self.token,
+                        "Accept": "audio/wav",
+                    },
+                    method="GET",
+                )
+                with _open_local(asset_req, self.timeout) as response:
+                    data = response.read()
+        except nexusflow_auth.NexusFlowAuthError as exc:
+            raise RuntimeError(str(exc)) from exc
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:500].decode("utf-8", "replace")
+            safe = nexusflow_auth.redact_sensitive(detail)
+            raise RuntimeError(
+                f"NexusFlow asset download failed HTTP {exc.code}: {safe}"
+            ) from exc
+        except (urllib.error.URLError, OSError) as exc:
+            safe = nexusflow_auth.redact_sensitive(exc)
+            raise RuntimeError(f"NexusFlow asset download failed: {safe}") from exc
+        if not data:
+            return
+        audio, source_rate = sf.read(io.BytesIO(data), dtype="float32")
+        if getattr(audio, "ndim", 1) > 1:
+            audio = audio.mean(axis=1)
+        yield _resample(audio, source_rate, sample_rate)
+
+    def describe(self) -> str:
+        return f"NexusFlowTTS({self.voice_profile_id}/{self.voice_model_id})"
+
+
+def nexusflow_readiness(
+    base_url: str,
+    auth: str | nexusflow_auth.NexusFlowTokenProvider,
+    voice_profile_id: str,
+    voice_model_id: str,
+) -> tuple[bool, str]:
+    missing = []
+    if not (base_url or "").strip():
+        missing.append("tts_nexusflow_url")
+    if isinstance(auth, nexusflow_auth.NexusFlowTokenProvider):
+        configured, auth_reason = auth.configured()
+        if not configured:
+            missing.append(auth_reason)
+    elif not (auth or "").strip():
+        missing.append(
+            "tts_nexusflow_api_key_ref or "
+            "tts_nexusflow_username_ref/tts_nexusflow_password_ref"
+        )
+    if not (voice_profile_id or "").strip():
+        missing.append("tts_nexusflow_voice_profile")
+    if not (voice_model_id or "").strip():
+        missing.append("tts_nexusflow_voice_model")
+    if missing:
+        return False, "缺少共享语音配置：" + ", ".join(missing)
+    return True, "共享语音网关、运行时凭据引用与稳定声线版本 ID 已配置"
+
+
 def kokoro_readiness(url: str, timeout: float = 1.5) -> tuple[bool, str]:
     """Kokoro 服务在不在。探的是 /health，不是"能不能 import"。
 
@@ -774,6 +985,48 @@ def build_tts(d, log=None) -> BaseTTS:
     权重没下完时直接去 load，会先卡很久再抛一个跟"缺资源"毫无关系的错；
     先把三样（包 / 权重 / 参考音）查清，能立刻告诉人该补什么。
     """
+    if d.tts_engine == "nexusflow":
+        base_url = getattr(d, "tts_nexusflow_url", "")
+        profile_id = getattr(d, "tts_nexusflow_voice_profile", "")
+        model_id = getattr(d, "tts_nexusflow_voice_model", "")
+        try:
+            token_provider = nexusflow_auth.provider_from_dialogue(d)
+        except nexusflow_auth.NexusFlowAuthError as exc:
+            token_provider = None
+            auth_error = str(exc)
+        else:
+            auth_error = ""
+        ok, why = nexusflow_readiness(
+            base_url,
+            token_provider or auth_error,
+            profile_id,
+            model_id,
+        )
+        if not ok:
+            if log:
+                log.warning("NexusFlow TTS 不可用（%s）→ 保持静默占位，不切换到其他音色", why)
+            return _mark_fallback(PassthroughTTS(log, reason=why), why)
+        try:
+            return NexusFlowTTS(
+                base_url=base_url,
+                voice_profile_id=profile_id,
+                voice_model_id=model_id,
+                token_provider=token_provider,
+                product_id=getattr(d, "tts_nexusflow_product", "alt_cunningham"),
+                account_id=getattr(d, "tts_nexusflow_account", ""),
+                persona_id=getattr(d, "tts_nexusflow_persona", ""),
+                project_id=getattr(d, "tts_nexusflow_project", ""),
+                persona_models=getattr(d, "tts_nexusflow_persona_models", {}),
+                timeout=float(getattr(d, "tts_nexusflow_timeout_s", 300.0) or 300.0),
+                log=log,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if log:
+                log.warning("NexusFlow TTS 初始化失败：%s", exc)
+            reason = f"NexusFlow TTS 初始化失败: {exc}"
+            return _mark_fallback(
+                PassthroughTTS(log, reason=reason), reason
+            )
     if d.tts_engine == "cosyvoice":
         root = getattr(d, "tts_cosyvoice_root", "")
         ok, why = cosyvoice_readiness(d.tts_model_dir, d.tts_prompt_wav,

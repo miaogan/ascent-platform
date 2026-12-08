@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/nexusflow/nexusflow/backend/internal/apikey"
+	"github.com/nexusflow/nexusflow/backend/internal/identity"
 	"github.com/nexusflow/nexusflow/backend/internal/tenant"
 )
 
@@ -285,5 +286,35 @@ func TestAPIKeyKnowledgeBaseScope(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAPIKeyFileWriteGetsEditorRole(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	g := &Gateway{}
+
+	cases := []struct {
+		name   string
+		scopes []string
+		role   string
+	}{
+		{name: "viewer", scopes: []string{apikey.ScopeSearchUse}, role: identity.KBRoleViewer},
+		{name: "editor", scopes: []string{apikey.ScopeFileWrite}, role: identity.KBRoleEditor},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req = req.WithContext(apikey.With(req.Context(), apikey.Key{
+				AllowedKBIDs: []string{"kb-a"},
+				Scopes:       tc.scopes,
+			}))
+			c.Request = req
+
+			kbID, role, ok := g.resolveKnowledgeBase(c, "kb-a")
+			if !ok || kbID != "kb-a" || role != tc.role {
+				t.Fatalf("resolved = %q, %q, %v; want kb-a, %q, true", kbID, role, ok, tc.role)
+			}
+		})
 	}
 }

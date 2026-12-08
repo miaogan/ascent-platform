@@ -1,0 +1,36 @@
+dialogue:
+  memory_path: data/avatar-media-e2e/memory.db
+  tts_engine: nexusflow
+  tts_nexusflow_url: ${LDT_NEXUSFLOW_URL}
+  tts_nexusflow_auth_mode: ${LDT_NEXUSFLOW_AUTH_MODE}
+  tts_nexusflow_api_key_ref: ${LDT_NEXUSFLOW_API_KEY_REF}
+  tts_nexusflow_username_ref: ${LDT_NEXUSFLOW_USERNAME_REF}
+  tts_nexusflow_password_ref: ${LDT_NEXUSFLOW_PASSWORD_REF}
+  tts_nexusflow_tenant_id: ${LDT_NEXUSFLOW_TENANT_ID}
+  tts_nexusflow_local_secret_file: ${LDT_NEXUSFLOW_LOCAL_SECRET_FILE}
+  # Deprecated local debugging only; normal operation uses the refs above.
+  tts_nexusflow_token: ""
+  tts_nexusflow_voice_profile: ${LDT_NEXUSFLOW_PROFILE}
+  tts_nexusflow_voice_model: ${LDT_NEXUSFLOW_MODEL_VERSION}
+  tts_nexusflow_engine: voxcpm2
+  tts_nexusflow_product: alt_cunningham
+  tts_nexusflow_account: ${LDT_NEXUSFLOW_ACCOUNT}
+  tts_nexusflow_persona: ${LDT_NEXUSFLOW_PERSONA}
+  tts_nexusflow_project: ${LDT_NEXUSFLOW_PROJECT}
+  tts_nexusflow_timeout_s: 300
+  voice_ref_backend: nexusflow
+  voice_nexusflow_authorization_source: ${LDT_NEXUSFLOW_AUTHORIZATION}
+  expression_enabled: true
+  prosody_enabled: true
+
+reflect:
+  memory_path: data/avatar-media-e2e/memory.db
+
+compliance:
+  enabled: true
+  audio_announce: true
+  audio_announce_text: "本内容由人工智能生成合成，声音为虚拟合成，非真人。"
+
+control:
+  host: 127.0.0.1
+  port: 8765

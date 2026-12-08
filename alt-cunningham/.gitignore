@@ -71,6 +71,12 @@ ldt-mvp/scripts/seed_*_personas.py
 public/models/personas/
 ldt-mvp-desktop/public/models/personas/
 
+# Live2D technical-validation assets. Cubism Core is proprietary; the sample
+# model is fetched explicitly under Live2D's terms and must not be published by
+# this repository.
+ldt-mvp-desktop/public/models/live2d/
+ldt-mvp-desktop/public/vendor/live2dcubismcore.min.js
+
 # 流水线/团队工作流日志（瞬时 scratch，运行结束由宿主归档，不入库）
 logs/
 

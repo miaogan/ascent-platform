@@ -204,9 +204,20 @@ async def rolling(url: str, password: str, targets: list[str]) -> dict[str, Any]
                 method = "GET"
                 body = None
             elif "query-service" in target:
-                path = "/api/rag/search"
+                # Use the platform search route for a replica-resilience probe.
+                # The learner RAG route intentionally fails closed when its
+                # temporary evidence fixture has been cleaned, which would make
+                # an empty-but-healthy Query Service look like a replica outage.
+                path = "/v1/search"
                 method = "POST"
-                body = {"query": "Redis 缓存故障降级", "mode": "hybrid", "limit": 5}
+                body = {
+                    "query": "redis replica health probe",
+                    "routes": [
+                        {"type": "vector", "top_k": 5},
+                        {"type": "bm25", "top_k": 5},
+                    ],
+                    "final_top_n": 5,
+                }
             elif "backend" in target:
                 path = "/api/me"
                 method = "GET"

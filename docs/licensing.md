@@ -42,6 +42,36 @@ images or a hosted service, generate an SBOM and a transitive third-party notice
 from the exact image contents. Verify model and dataset licenses separately from the
 software license.
 
+### Kokoro quick-case TTS
+
+The public digital-human quick case uses `hexgrad/Kokoro-82M-v1.1-zh` and the
+`zf_001` voice under Apache-2.0, through the `kokoro==0.9.4` inference package.
+The Chinese G2P dependency is `misaki==0.9.4`, also Apache-2.0. Code, model
+checkpoint, and voice package are recorded separately in
+[`kokoro-model-lock.json`](../assets/kokoro-model-lock.json) and
+[`kokoro-voice-zf-001.json`](../assets/kokoro-voice-zf-001.json). The source lock
+is public; model and voice binaries are downloaded by the operator and excluded
+from this repository. The model and `zf_001` package SHA-256 values are verified
+by the service before use.
+
+The public case does not make a real-person identity or voice-cloning claim. Its
+record is engineering provenance, not a legal opinion or a guarantee against
+third-party claims.
+
+## Managed creative and media assets
+
+Tracked creative/media files and bundled browser runtimes are enumerated in
+[asset-passports.json](../assets/asset-passports.json). The automated gate checks
+source, license, permission matrix, consent, attribution, evidence hashes, and the
+asset's own SHA-256. Only green assets may be tracked in the public tree; unknown or
+incomplete terms fail closed.
+
+See [the asset-control guide](../assets/README.md), the
+[public quick case](public-digital-human-quick-case.md), the generated
+[asset register](../assets/asset-register.md), generated
+[attribution list](../assets/attribution.md), and the
+[takedown/replacement procedure](../assets/takedown-and-replacement.md).
+
 ## Excluded private material
 
 The public snapshot does not include user résumés, uploaded customer documents,

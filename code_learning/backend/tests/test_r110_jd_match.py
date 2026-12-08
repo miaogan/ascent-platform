@@ -227,6 +227,7 @@ def test_fusion_without_token_never_calls_upstream(
     from app.routers import jd as jd_router
 
     monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    monkeypatch.setenv("AUTH_MODE", "local")
     get_settings.cache_clear()
     called = {"value": False}
 
@@ -241,3 +242,34 @@ def test_fusion_without_token_never_calls_upstream(
 
     assert called["value"] is False
     assert all(item["kb_evidence"] == [] for item in body["keywords"])
+
+
+def test_fusion_kb_outage_keeps_local_jd_result(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Supplemental KB evidence is optional; its 503 must not erase JD analysis."""
+    from app.core.config import get_settings
+    from app.core.errors import CAPABILITY_UNAVAILABLE, AppError
+    from app.routers import jd as jd_router
+
+    monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(jd_router.nf_auth, "token_from_request", lambda _request: "jwt")
+
+    async def unavailable(
+        _token: str, _terms: list[str], **_kwargs: Any
+    ) -> dict[str, list[dict[str, Any]]]:
+        raise AppError(
+            CAPABILITY_UNAVAILABLE,
+            "retrieval unavailable",
+            status=503,
+            retryable=True,
+        )
+
+    monkeypatch.setattr(jd_router.nexusflow, "jd_evidence", unavailable)
+    response = client.post("/api/jd-match", json={"jd_text": JD})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["keywords"]
+    assert all(item["kb_evidence"] == [] for item in body["keywords"])
+    assert "补课材料暂不可用" in body["notice"]

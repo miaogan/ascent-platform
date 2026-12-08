@@ -1,21 +1,25 @@
 @echo off
-REM Æô¶¯ Kokoro-82M ÁãËØ²Ä TTS ·şÎñ£¨¶ÀÁ¢½ø³Ì£¬ÈÃ API Ö÷½ø³ÌÎŞ torch£©£º
-REM Ö÷½ø³ÌÅÜÏµÍ³ Python 3.13£¨ÎŞ torch£©£¬±¾½Å±¾ÓÃÍ³Ò»»·¾³ .venv-ml¡£
+REM å¯åŠ¨ Kokoro-82M é›¶ç´ æ TTS æœåŠ¡ï¼ˆç‹¬ç«‹è¿›ç¨‹ï¼Œè®© API ä¸»è¿›ç¨‹æ—  torchï¼‰ï¼š
+REM ä¸»è¿›ç¨‹è·‘ç³»ç»Ÿ Python 3.13ï¼ˆæ—  torchï¼‰ï¼Œæœ¬è„šæœ¬ç”¨ç»Ÿä¸€ç¯å¢ƒ .venv-mlã€‚
 REM
-REM ±àÂëËµÃ÷£º±¾ÎÄ¼şÊÇ GBK(936) + CRLF£¬Óë Windows cmd Ä¬ÈÏÒ»ÖÂ¡£
-REM           ²»Òª´æ³É UTF-8£ºcmd »á°´µ±Ç°´úÂëÒ³½âÎö£¬UTF-8 ÖĞÎÄ»á±»²ğ³ÉÂÒÂëÖ´ĞĞ¡£
+REM UTF-8 source is safe here because all executable lines are ASCII.
 setlocal
 set "ROOT=%~dp0.."
-REM Í³Ò»»·¾³£¨¾ÉÈıÌ× venv ÒÑÓÚ 2026-11-21 ÇåÀí£¬²»ÔÙ»ØÍË .venv-tts£©
-set "PY=%ROOT%\.venv-ml\Scripts\python.exe"
+REM ç»Ÿä¸€ç¯å¢ƒï¼ˆæ—§ä¸‰å¥— venv å·²äº 2026-11-21 æ¸…ç†ï¼Œä¸å†å›é€€ .venv-ttsï¼‰
+if defined LDT_TTS_PYTHON (
+  set "PY=%LDT_TTS_PYTHON%"
+) else if exist "%ROOT%\.venv-tts\Scripts\python.exe" (
+  set "PY=%ROOT%\.venv-tts\Scripts\python.exe"
+) else (
+  set "PY=%ROOT%\.venv-ml\Scripts\python.exe"
+)
 if not exist "%PY%" (
-  echo [kokoro] ÕÒ²»µ½ .venv-ml µÄ½âÊÍÆ÷
-  echo [kokoro] ÏÈ½¨Í³Ò»»·¾³£ºscripts\setup_ml_env.bat
+  echo [kokoro] Python environment not found.
+  echo [kokoro] CPU: scripts\setup_tts_cpu.bat
+  echo [kokoro] CUDA: scripts\setup_ml_env.bat
   exit /b 1
 )
-REM ÏµÍ³ÈôÉèÁË PYTHONUTF8=1£¬¿ØÖÆÌ¨ÊÇ GBK¡¢Á½Õß²»Ò»ÖÂÊ±ÖĞÎÄÈÕÖ¾»áÂÒÂë¡£
-REM Ö»ÔÚ±¾½Å±¾×÷ÓÃÓòÄÚ¸Ä»Ø GBK£¬²»¶¯ÏµÍ³ÉèÖÃ¡£
-set "PYTHONUTF8="
-set "PYTHONIOENCODING=gbk:replace"
-REM --warm Ô¤ÈÈÒ»¾ä£º²»Ô¤ÈÈµÄ»°µÚÒ»¾äÒªµÈÄ£ĞÍ¼ÓÔØ£¨Êµ²â 11 Ãë£©
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8:replace"
+REM --warm é¢„çƒ­ä¸€å¥ï¼šä¸é¢„çƒ­çš„è¯ç¬¬ä¸€å¥è¦ç­‰æ¨¡å‹åŠ è½½ï¼ˆå®æµ‹ 11 ç§’ï¼‰
 "%PY%" "%ROOT%\scripts\serve_kokoro.py" --port 9881 --warm %*

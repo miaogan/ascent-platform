@@ -4,17 +4,20 @@
 
 | 角色 | 推荐阅读 | 内容 |
 | --- | --- | --- |
+| Shared voice runtime | [Runtime and migration](./shared-voice-runtime.md) | Engine dispatch, worker environments, real E2E, compatibility cleanup and rollback |
 | 首次体验 | [快速上手](./quickstart.md) | 10 分钟启动、导入示例数据、走通上传→检索→问答→工作流→审批 |
 | 业务/运营 | [用户使用指南](./user-guide.md) | 控制台各页面、知识库与权限、检索问答、审批、API Key、Webhook、连接器、常见问题 |
 | 调试/排障 | [用户使用指南 · 智能问答](./user-guide.md#33-智能问答) | 运行轨迹坞、调试画布、步骤回放、子 Agent 内部循环、上下文统计、重新问答与回退 |
 | 集成开发 | [用户使用指南 · API 速查](./user-guide.md#4-api-速查) | 认证方式、接口清单、OpenAI 兼容端点、Webhook 签名 |
 | 运维/SRE | [部署指南](./deployment.md) | Kubernetes 部署、HPA、存储、沙箱后端、功能开关与回滚 |
 | 语音能力 | [离线 ASR/TTS](./speech-capabilities.md) | `asset_id`、应用接口、工作流节点、队列/超时、计费审计与失败语义 |
+| 语音工作台 | [共享语音训练与产物](./voice-workbench.md) | 素材/授权、能力 schema、训练任务、产物、版本、grant 与归档 |
+| 共享声线 | [共享语音底座](./shared-voice-foundation.md) | Profile、授权、模型版本、训练、产品 grant、审计、迁移与回滚 |
 | 安全/合规 | [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
 | 架构评审 | [系统架构](./architecture.md) | 服务边界、数据流、检索与 Agent 调度设计 |
 | 数据/平台 | [数据模型](./schema-enterprise-v1-1-to-1-5.sql) | 企业版表结构（身份、知识库、审批、审计等） |
 | 质量验证 | [全流程验证证据](./e2e-evidence.md) | 一次真实运行的 ID、召回数量、引用与工作流结果 |
-| 项目展示 | [项目海报（HTML）](./poster.html) / [PNG](./poster.png) | 一页式项目介绍，可直接投屏或导出图片 |
+| 项目展示 | [项目海报（HTML）](./poster.html) | 一页式项目介绍；公开版不含预置口令或截图导出 |
 
 其他资源：
 

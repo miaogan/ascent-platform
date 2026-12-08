@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	KindAudioInput  = "audio_input"
-	KindAudioOutput = "audio_output"
+	KindAudioInput         = "audio_input"
+	KindAudioOutput        = "audio_output"
+	KindVoiceModelArtifact = "voice_model_artifact"
 )
 
 var ErrNotFound = errors.New("asset not found")

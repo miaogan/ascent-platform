@@ -19,9 +19,18 @@ import (
 // express. The llm-gateway already enforces guardrails, quotas and upstream
 // failover, so this proxy stays a thin transport.
 type llmProxy struct {
-	baseURL      string
-	serviceToken string
-	client       *http.Client
+	baseURL          string
+	serviceToken     string
+	embeddingBaseURL string
+	embeddingAPIKey  string
+	embeddingModel   string
+	client           *http.Client
+}
+
+func (p *llmProxy) withEmbeddings(rawURL, apiKey, model string) {
+	p.embeddingBaseURL = strings.TrimRight(strings.TrimSpace(rawURL), "/")
+	p.embeddingAPIKey = strings.TrimSpace(apiKey)
+	p.embeddingModel = strings.TrimSpace(model)
 }
 
 func newLLMProxy(raw, serviceToken string) *llmProxy {
@@ -74,8 +83,67 @@ func (p *llmProxy) models(w http.ResponseWriter, r *http.Request) error {
 // forward replays raw JSON to the llm-gateway and copies the response back,
 // flushing SSE frames as they arrive so tokens are not buffered.
 func (p *llmProxy) forward(w http.ResponseWriter, r *http.Request, raw []byte, stream bool) llmResult {
+	return p.forwardPath(w, r, "/v1/chat/completions", raw, stream)
+}
+
+// embeddings forwards raw OpenAI-compatible embedding requests.
+func (p *llmProxy) embeddings(w http.ResponseWriter, r *http.Request, raw []byte) llmResult {
+	if p.embeddingBaseURL == "" {
+		writeOpenAIErrorCtx(w, http.StatusServiceUnavailable, "embedding provider is not configured", "service_unavailable")
+		return llmResult{Status: http.StatusServiceUnavailable, ErrorCode: "service_unavailable", UsageSource: capability.UsageSourceMissing}
+	}
+	endpoint := p.embeddingBaseURL
+	if !strings.HasSuffix(endpoint, "/embeddings") {
+		endpoint += "/embeddings"
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		writeOpenAIErrorCtx(w, http.StatusBadRequest, "invalid json", "invalid_request_error")
+		return llmResult{Status: http.StatusBadRequest, ErrorCode: "invalid_request_error", UsageSource: capability.UsageSourceMissing}
+	}
+	if p.embeddingModel != "" {
+		payload["model"] = p.embeddingModel
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		writeOpenAIErrorCtx(w, http.StatusBadGateway, "build embedding request failed", "upstream_error")
+		return llmResult{Status: http.StatusBadGateway, ErrorCode: "upstream_error", UsageSource: capability.UsageSourceMissing}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if p.embeddingAPIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+p.embeddingAPIKey)
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		writeOpenAIErrorCtx(w, http.StatusServiceUnavailable, "embedding provider unavailable", "service_unavailable")
+		return llmResult{Status: http.StatusServiceUnavailable, ErrorCode: "service_unavailable", UsageSource: capability.UsageSourceMissing}
+	}
+	defer resp.Body.Close()
+	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if readErr != nil {
+		writeOpenAIErrorCtx(w, http.StatusBadGateway, "embedding response interrupted", "upstream_error")
+		return llmResult{Status: http.StatusBadGateway, ErrorCode: "upstream_error", UsageSource: capability.UsageSourceMissing}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(responseBody)
+	result := llmResult{Status: resp.StatusCode, UsageSource: capability.UsageSourceMissing}
+	if resp.StatusCode >= 400 {
+		result.ErrorCode = "upstream_error"
+	}
+	return result
+}
+
+func (p *llmProxy) forwardPath(
+	w http.ResponseWriter,
+	r *http.Request,
+	path string,
+	raw []byte,
+	stream bool,
+) llmResult {
 	req, err := http.NewRequestWithContext(
-		r.Context(), http.MethodPost, p.baseURL+"/v1/chat/completions", bytes.NewReader(raw),
+		r.Context(), http.MethodPost, p.baseURL+path, bytes.NewReader(raw),
 	)
 	if err != nil {
 		writeOpenAIErrorCtx(w, http.StatusBadGateway, "build upstream request failed", "upstream_error")

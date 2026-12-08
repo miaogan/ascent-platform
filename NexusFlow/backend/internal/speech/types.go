@@ -101,25 +101,36 @@ type ASRResponse struct {
 }
 
 type TTSRequest struct {
-	Text     string  `json:"text"`
-	Voice    string  `json:"voice,omitempty"`
-	Format   string  `json:"format,omitempty"`
-	Speed    float64 `json:"speed,omitempty"`
-	Priority string  `json:"priority,omitempty"`
+	Text                string  `json:"text"`
+	Voice               string  `json:"voice,omitempty"`
+	VoiceProfileID      string  `json:"voice_profile_id,omitempty"`
+	VoiceModelID        string  `json:"voice_model_id,omitempty"`
+	VoiceModelVersionID string  `json:"voice_model_version_id,omitempty"`
+	ProductID           string  `json:"product_id,omitempty"`
+	AccountID           string  `json:"account_id,omitempty"`
+	PersonaID           string  `json:"persona_id,omitempty"`
+	ProjectID           string  `json:"project_id,omitempty"`
+	Operation           string  `json:"operation,omitempty"`
+	Format              string  `json:"format,omitempty"`
+	Speed               float64 `json:"speed,omitempty"`
+	Priority            string  `json:"priority,omitempty"`
 }
 
 type TTSResponse struct {
-	AssetID       string `json:"asset_id"`
-	ContentType   string `json:"content_type"`
-	SizeBytes     int64  `json:"size_bytes"`
-	Model         string `json:"model"`
-	Voice         string `json:"voice"`
-	Provider      string `json:"provider"`
-	Device        string `json:"device,omitempty"`
-	LatencyMS     int64  `json:"latency_ms"`
-	BillableUnits int64  `json:"billable_units"`
-	BillingUnit   string `json:"billing_unit"`
-	TraceID       string `json:"trace_id"`
+	AssetID             string `json:"asset_id"`
+	ContentType         string `json:"content_type"`
+	SizeBytes           int64  `json:"size_bytes"`
+	Model               string `json:"model"`
+	Voice               string `json:"voice"`
+	VoiceProfileID      string `json:"voice_profile_id,omitempty"`
+	VoiceModelVersionID string `json:"voice_model_version_id,omitempty"`
+	VoiceModelVersion   int    `json:"voice_model_version,omitempty"`
+	Provider            string `json:"provider"`
+	Device              string `json:"device,omitempty"`
+	LatencyMS           int64  `json:"latency_ms"`
+	BillableUnits       int64  `json:"billable_units"`
+	BillingUnit         string `json:"billing_unit"`
+	TraceID             string `json:"trace_id"`
 }
 
 type TranscribeInput struct {
@@ -140,11 +151,21 @@ type Transcription struct {
 }
 
 type SynthesisInput struct {
-	Text   string
-	Voice  string
-	Format string
-	Speed  float64
-	Meta   Meta
+	Text                string
+	Voice               string
+	Format              string
+	Speed               float64
+	Meta                Meta
+	VoiceProfileID      string
+	VoiceModelVersionID string
+	VoiceModelVersion   int
+	VoiceEngine         string
+	ReferenceAssetID    string
+	ReferenceText       string
+	ArtifactAssetID     string
+	ProductID           string
+	Operation           string
+	Scope               VoiceScope
 }
 
 type Synthesis struct {

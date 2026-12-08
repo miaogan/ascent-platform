@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "scenario": "model-missing",
+  "renderer_evidence": "local Live2D sample model in a real WebGL browser",
+  "not_real_voxcpm2_e2e": true,
+  "dom": {
+    "renderer_status": "fallback",
+    "error_code": "MODEL_MISSING",
+    "render_fps": 0.0,
+    "rendered_frames": 0,
+    "placeholder_visibility": "visible"
+  },
+  "images": {
+    "files": [
+      "live2d-model-missing-a.png"
+    ],
+    "sha256": [
+      "fdb90ef0c7b8c144715f9a0a387b6c996d3bccf73d7313eba7d5dea5813c3db3"
+    ],
+    "stage_extrema": [
+      11,
+      255
+    ],
+    "stage_brightness_std": 57.564,
+    "idle_changed_pixels": 0
+  },
+  "checks": {
+    "expected_status": true,
+    "visible_failure_reason": true,
+    "placeholder_rollback_visible": true,
+    "stage_nonblank": true
+  },
+  "limitations": [
+    "This checks the live model renderer and failure states without a VoxCPM2 request.",
+    "Real TTS/media evidence must be produced separately with an authorized profile, model version and reference asset."
+  ]
+}

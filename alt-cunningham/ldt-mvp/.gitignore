@@ -66,6 +66,8 @@ data/figure/*
 # 或者另存 configs/local.yaml（见下一行）。
 configs/default.yaml
 configs/*.local.yaml
+configs/secrets/
+configs/nexusflow.local.env
 
 # 本地密钥/环境文件
 .env

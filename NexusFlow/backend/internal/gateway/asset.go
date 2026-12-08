@@ -91,7 +91,11 @@ func (g *Gateway) getAsset(c *gin.Context) {
 	c.Header("Cache-Control", "private, max-age=3600")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Status(http.StatusOK)
-	_, _ = io.Copy(c.Writer, io.LimitReader(reader, asset.MaxAudioBytes))
+	limit := int64(asset.MaxAudioBytes)
+	if meta.Kind == asset.KindVoiceModelArtifact {
+		limit = asset.MaxVoiceModelBytes
+	}
+	_, _ = io.Copy(c.Writer, io.LimitReader(reader, limit))
 }
 
 func (g *Gateway) deleteAsset(c *gin.Context) {

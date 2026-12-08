@@ -163,6 +163,9 @@ export default function Layout() {
 
   const nav = [
     ...NAV,
+    ...(hasPermission("voice:manage")
+      ? [{ to: "/voice-workbench", label: "语音工作台" }]
+      : []),
     ...(hasPermission("kb:write") ? [{ to: "/connectors", label: "数据连接器" }] : []),
     ...(hasPermission("workflow:run") ? [{ to: "/approvals", label: "审批中心" }] : []),
     ...(hasPermission("trace:read") ? [{ to: "/audit", label: "审计日志" }] : []),

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core import nf_auth
 from app.core.config import get_settings
-from app.core.errors import AUTH_REQUIRED, AppError
+from app.core.errors import CAPABILITY_UNAVAILABLE, AppError
 from app.deps import current_user
 from app.schemas import JdKbEvidenceItem, JdMatchRequest, JdMatchResult
 from app.services import nexusflow
@@ -81,14 +81,24 @@ async def read_jd_match(payload: JdMatchRequest, request: Request) -> JdMatchRes
         return result
     access = nf_auth.token_from_request(request)
     if not access:
-        raise AppError(AUTH_REQUIRED, "登录已失效，请重新登录", status=401)
         # dual / local 档没有 JWT：保持本地纯函数结果，不发后厂请求。
         return result
     # 只给画像里没证据的技术词补材料：已经找到证据的条目不缺课。
     targets = [item.name for item in result.keywords if item.status != "evidence"]
     if not targets:
         return result
-    evidence = await nexusflow.jd_evidence(access, targets)
+    try:
+        evidence = await nexusflow.jd_evidence(access, targets)
+    except AppError as exc:
+        # JD matching is a local, zero-AI contract. System-KB course/question
+        # enrichment is supplemental and must not turn a valid JD response into
+        # a 503 when the optional retrieval path is unavailable.
+        if exc.code != CAPABILITY_UNAVAILABLE:
+            raise
+        notice = "JD 对位已完成；系统知识库补课材料暂不可用，请稍后重试。"
+        if result.notice:
+            notice = f"{result.notice}；{notice}"
+        return result.model_copy(update={"notice": notice})
     if not evidence:
         return result
     keywords = [

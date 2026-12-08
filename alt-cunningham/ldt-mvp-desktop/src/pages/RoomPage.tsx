@@ -711,7 +711,7 @@ export default function RoomPage() {
       body: JSON.stringify(payload),
     })
     const b = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(b.detail || `HTTP ${res.status}`)
+    if (!res.ok) throw new Error(b?.error?.message || b?.detail || `HTTP ${res.status}`)
     return b
   }
   const admin = (payload: any) => postApi('/room/admin', payload)

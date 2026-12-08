@@ -1,0 +1,14 @@
+{
+  "id": "paper-tide-archive-room",
+  "title": "纸潮档案站",
+  "description": "A quiet circular archive room above a slow luminous data tide.",
+  "generation_method": "CSS gradients and inline SVG geometry",
+  "elements": [
+    "round midnight window",
+    "paper-card constellations",
+    "amber desk lamp",
+    "slow tide lines"
+  ],
+  "external_assets": [],
+  "notes": "The scene is drawn in the page at runtime and has no file dependency."
+}

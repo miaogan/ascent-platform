@@ -17,6 +17,7 @@ import Webhooks from "./pages/Webhooks";
 import Connectors from "./pages/Connectors";
 import Feedback from "./pages/Feedback";
 import Guardrail from "./pages/Guardrail";
+import VoiceWorkbenchPage from "./features/voice-workbench/VoiceWorkbenchPage";
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/approvals" element={<Approvals />} />
         <Route path="/audit" element={<Audit />} />
         <Route path="/guardrail" element={<Guardrail />} />
+        <Route path="/voice-workbench" element={<VoiceWorkbenchPage />} />
         <Route path="/sandbox" element={<Sandbox />} />
         <Route path="/subagents" element={<SubAgents />} />
         <Route path="/users" element={<Users />} />

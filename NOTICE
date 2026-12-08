@@ -32,6 +32,13 @@ preserve the notices required by those upstream packages and models. The reposit
 does not grant a license to user-uploaded résumés, documents, model weights, or
 third-party datasets that are not committed here.
 
+Bundled browser runtimes
+------------------------
+
+The digital-human desktop client vendors PixiJS 7.4.2 and
+`pixi-live2d-display` 0.4.0 under `alt-cunningham/ldt-mvp-desktop/public/vendor/`.
+Both are MIT licensed. Their upstream notices remain in the bundled files.
+
 Digital-human assets
 --------------------
 
@@ -41,3 +48,19 @@ generated media, and model weights. Those files remain local, non-public,
 non-deliverable, and non-commercial unless a separate written authorization states
 otherwise. Presence of source references or default filenames does not grant a
 license to any excluded asset or third-party character.
+
+The public /demo quick case uses an original procedural SVG avatar and original
+persona data, the Apache-2.0 Kokoro-82M-v1.1-zh model and zf_001 voice through a
+self-hosted service, and a procedurally generated completion tone. Model and voice
+binaries are operator-downloaded and are not distributed in this repository. The
+case makes no real-person identity or voice-cloning claim.
+
+Runtime notices and the complete attribution list are generated from
+assets/asset-passports.json into assets/attribution.md. The Live2D Cubism Core is
+not distributed by this repository.
+
+Live2D technical-validation model and Cubism Core files are also excluded. The
+model is subject to Live2D's Sample Data Terms and the Core is subject to the
+Live2D Proprietary Software License Agreement; neither party grants rights to
+these files through this repository. See
+`alt-cunningham/docs/live2d-avatar.md`.

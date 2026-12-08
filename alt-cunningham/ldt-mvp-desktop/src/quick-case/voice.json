@@ -1,0 +1,25 @@
+{
+  "id": "kokoro-zh-voice-zf-001",
+  "title": "Kokoro-82M-v1.1-zh built-in Mandarin voice zf_001",
+  "engine": "kokoro-self-hosted-http",
+  "model_repository": "hexgrad/Kokoro-82M-v1.1-zh",
+  "model_release": "v1.1-zh",
+  "model_sha256": "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b",
+  "license": "Apache-2.0",
+  "voice_id": "zf_001",
+  "language": "zh-CN",
+  "speed": 0.94,
+  "capabilities_endpoint": "/capabilities",
+  "speech_endpoint": "/audio/speech",
+  "distribution": "self-hosted runtime; model weights are downloaded by the operator and excluded from the repository",
+  "voice_identity_claim": "none; this is a model-provided voice, not a clone of a named real person",
+  "fallback": "No automatic browser speech fallback. If the self-hosted service, model, voice, device, or timeout check fails, show an explicit CAPABILITY_UNAVAILABLE state and keep only the text/avatar path.",
+  "external_assets": [
+    {
+      "repository": "hexgrad/Kokoro-82M-v1.1-zh",
+      "release": "v1.1-zh",
+      "license": "Apache-2.0",
+      "voice_package": "voices/zf_001.pt"
+    }
+  ]
+}

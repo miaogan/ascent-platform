@@ -8,6 +8,32 @@
 # 硬件基准：RTX 4070 Laptop 8GB + 32GB RAM
 # 修改后可用 `python -m services.supervisor --dry-run` 校验
 
+# ---------------------------------------------------------------- NexusFlow
+# fusion 模式下，文本生成、Embedding、知识检索和长期记忆只走 NexusFlow。
+# 不可用时返回 CAPABILITY_UNAVAILABLE；不会回退到 HeuristicChat、本地模型或本地向量库。
+# 密钥只从环境变量读取。本机默认 127.0.0.1:18080，容器内把 use_container_url 设为 true。
+nexusflow:
+  enabled: false
+  base_url: http://127.0.0.1:18080
+  container_base_url: http://edge:8080
+  use_container_url: false
+  tenant_id: ${NEXUSFLOW_TENANT_ID}
+  account_id: ${NEXUSFLOW_ACCOUNT_ID}
+  persona_id: _default
+  team_id: _default
+  profile: private
+  shareable: false
+  chat_model: deepseek-chat
+  embedding_model: BAAI/bge-m3
+  knowledge_base_id: default
+  api_key: ${NEXUSFLOW_API_KEY}
+  jwt: ${NEXUSFLOW_JWT}
+  timeout_s: 20
+  stream_timeout_s: 120
+  max_retries: 1
+  retry_backoff_s: 0.25
+  verify_tls: true
+
 video:
   source: 0                 # 摄像头索引，Windows 下多摄像头可试 1 / 2
   width: 1280
@@ -112,7 +138,7 @@ dialogue:
   memory_token_budget: 400     # 记忆摘要段注入 prompt 的 token 硬上限
   system_prompt: "你是主播的数字分身，用第一人称、口语化、简短地回答。每次回答控制在 2 句话以内，不用列表和标题。"
   history_turns: 6
-  tts_engine: cosyvoice        # cosyvoice | kokoro | edge | gptsovits | none
+  tts_engine: nexusflow        # 共享 VoxCPM2 默认；cosyvoice 等仅作显式本地回滚
   # 三条路，按"要不要自己的音色"分叉：
   #   cosyvoice —— 零样本克隆，需要本人参考音 + 逐字稿（音色最像你）
   #   kokoro    —— **零素材**：模型自带预置音色，不要任何本人录音（音色不是你）
@@ -136,6 +162,30 @@ dialogue:
   # 按人格区分音色请配 tts_persona_voice，值同样填 Kokoro 音色 id。
   tts_kokoro_voice: zf_001
   tts_kokoro_speed: 1.0
+  # 共享语音底座：产品只引用稳定 ID，不保存参考音/模型本机路径。
+  tts_nexusflow_url: ""
+  # Runtime auth stores references only; access/refresh tokens stay in memory.
+  tts_nexusflow_auth_mode: auto
+  tts_nexusflow_api_key_ref: env:LDT_NEXUSFLOW_API_KEY
+  tts_nexusflow_username_ref: env:LDT_NEXUSFLOW_USERNAME
+  tts_nexusflow_password_ref: env:LDT_NEXUSFLOW_PASSWORD
+  tts_nexusflow_tenant_id: ""
+  tts_nexusflow_local_secret_file: configs/secrets/nexusflow.local.env
+  # Deprecated local debugging only; normal operation uses the refs above.
+  tts_nexusflow_token: ""
+  tts_nexusflow_voice_profile: ""
+  tts_nexusflow_voice_model: ""
+  tts_nexusflow_engine: voxcpm2
+  tts_nexusflow_product: alt_cunningham
+  tts_nexusflow_account: ""
+  tts_nexusflow_persona: ""
+  tts_nexusflow_project: ""
+  tts_nexusflow_persona_models: {}
+  tts_nexusflow_timeout_s: 300
+  # nexusflow uploads persona references and creates shared Profile/version IDs.
+  # local is the explicit rollback path. Authorization source is mandatory.
+  voice_ref_backend: nexusflow
+  voice_nexusflow_authorization_source: ""
   tts_cosyvoice_root: ""
   vad_rms_threshold: 0.012
   vad_silence_ms: 450

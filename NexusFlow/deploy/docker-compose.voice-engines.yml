@@ -1,0 +1,132 @@
+# Real shared voice engines. Each model implementation runs in its own process
+# because VoxCPM2 and CosyVoice have incompatible Python/torch environments.
+#
+# Model directories are operator-supplied and mounted read-only. Set
+# SPEECH_VOICE_ENGINE_TOKEN to the same value in speech-service and all workers.
+services:
+  voice-voxcpm2:
+    profiles: ["voice-engines"]
+    build:
+      context: ../services/voice-worker
+      args:
+        BASE_IMAGE: ${VOICE_VOXCPM_BASE_IMAGE:?set a VoxCPM2-capable Python/torch image}
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "9910"
+    environment:
+      VOICE_ENGINE: voxcpm2
+      VOICE_WORKER_TOKEN: ${SPEECH_VOICE_ENGINE_TOKEN:?set SPEECH_VOICE_ENGINE_TOKEN}
+      VOICE_DEVICE: ${VOICE_DEVICE:-cuda}
+      VOICE_VOXCPM_MODEL_DIR: /models/voxcpm
+      VOICE_VOXCPM_REPO: /opt/VoxCPM-main
+      VOICE_VOXCPM_PYTHON: ${VOICE_VOXCPM_PYTHON:-python}
+      VOICE_VOXCPM_DATASET_SCRIPT: /opt/voice-scripts/build_voxcpm_dataset.py
+      VOICE_VOXCPM_TRAIN_SCRIPT: /opt/voice-scripts/train_voxcpm_lora.py
+      VOICE_VOXCPM_EVAL_SCRIPT: /opt/voice-scripts/eval_voxcpm_lora.py
+      VOICE_TRAINING_DIR: /var/lib/voice-training
+      VOICE_TRAINING_IDLE_TIMEOUT_S: ${VOICE_TRAINING_IDLE_TIMEOUT_S:-1800}
+      VOICE_TRAINING_TOTAL_TIMEOUT_S: ${VOICE_TRAINING_TOTAL_TIMEOUT_S:-86400}
+      VOICE_TRAINING_QUEUE_TIMEOUT_S: ${VOICE_TRAINING_QUEUE_TIMEOUT_S:-21600}
+    volumes:
+      - ${VOICE_VOXCPM_MODEL_HOST_DIR:?set VOICE_VOXCPM_MODEL_HOST_DIR}:/models/voxcpm:ro
+      - ${VOICE_VOXCPM_REPO_HOST_DIR:?set VOICE_VOXCPM_REPO_HOST_DIR}:/opt/VoxCPM-main:ro
+      - ${VOICE_VOXCPM_TRAINING_SCRIPTS_HOST_DIR:?set VOICE_VOXCPM_TRAINING_SCRIPTS_HOST_DIR}:/opt/voice-scripts:ro
+      - ${VOICE_TRAINING_HOST_DIR:?set VOICE_TRAINING_HOST_DIR}:/var/lib/voice-training
+    gpus: all
+    read_only: true
+    tmpfs:
+      - /tmp:size=8g
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:9910/healthz',headers={'Authorization':'Bearer '+os.environ['VOICE_WORKER_TOKEN']}); urllib.request.urlopen(r,timeout=3)"
+
+  voice-cosyvoice:
+    profiles: ["voice-engines"]
+    build:
+      context: ../services/voice-worker
+      args:
+        BASE_IMAGE: ${VOICE_COSYVOICE_BASE_IMAGE:?set a CosyVoice-capable image}
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "9911"
+    environment:
+      VOICE_ENGINE: cosyvoice
+      VOICE_WORKER_TOKEN: ${SPEECH_VOICE_ENGINE_TOKEN:?set SPEECH_VOICE_ENGINE_TOKEN}
+      VOICE_DEVICE: ${VOICE_DEVICE:-cuda}
+      VOICE_COSYVOICE_MODEL_DIR: /models/cosyvoice
+      VOICE_COSYVOICE_ROOT: /opt/CosyVoice
+      VOICE_TRUST_LOCAL_MODEL_PICKLES: ${VOICE_TRUST_LOCAL_MODEL_PICKLES:-0}
+    volumes:
+      - ${VOICE_COSYVOICE_MODEL_HOST_DIR:?set VOICE_COSYVOICE_MODEL_HOST_DIR}:/models/cosyvoice:ro
+      - ${VOICE_COSYVOICE_REPO_HOST_DIR:?set VOICE_COSYVOICE_REPO_HOST_DIR}:/opt/CosyVoice:ro
+    gpus: all
+    read_only: true
+    tmpfs:
+      - /tmp:size=8g
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:9911/healthz',headers={'Authorization':'Bearer '+os.environ['VOICE_WORKER_TOKEN']}); urllib.request.urlopen(r,timeout=3)"
+
+  voice-rvc:
+    profiles: ["voice-engines"]
+    build:
+      context: ../services/voice-worker
+      args:
+        BASE_IMAGE: ${VOICE_RVC_BASE_IMAGE:?set an RVC-capable image}
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "9912"
+    environment:
+      VOICE_ENGINE: rvc
+      VOICE_WORKER_TOKEN: ${SPEECH_VOICE_ENGINE_TOKEN:?set SPEECH_VOICE_ENGINE_TOKEN}
+      VOICE_DEVICE: ${VOICE_DEVICE:-cuda}
+      VOICE_COSYVOICE_MODEL_DIR: /models/cosyvoice
+      VOICE_COSYVOICE_ROOT: /opt/CosyVoice
+      VOICE_RVC_ROOT: /opt/RVC
+      VOICE_TRUST_LOCAL_MODEL_PICKLES: ${VOICE_TRUST_LOCAL_MODEL_PICKLES:-0}
+    volumes:
+      - ${VOICE_COSYVOICE_MODEL_HOST_DIR:?set VOICE_COSYVOICE_MODEL_HOST_DIR}:/models/cosyvoice:ro
+      - ${VOICE_COSYVOICE_REPO_HOST_DIR:?set VOICE_COSYVOICE_REPO_HOST_DIR}:/opt/CosyVoice:ro
+      - ${VOICE_RVC_REPO_HOST_DIR:?set VOICE_RVC_REPO_HOST_DIR}:/opt/RVC:ro
+    gpus: all
+    read_only: true
+    tmpfs:
+      - /tmp:size=12g
+    healthcheck:
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:9912/healthz',headers={'Authorization':'Bearer '+os.environ['VOICE_WORKER_TOKEN']}); urllib.request.urlopen(r,timeout=3)"
+
+  speech-service:
+    environment:
+      SPEECH_VOICE_VOXCPM_URL: http://voice-voxcpm2:9910
+      SPEECH_VOICE_COSYVOICE_URL: http://voice-cosyvoice:9911
+      SPEECH_VOICE_RVC_URL: http://voice-rvc:9912
+      SPEECH_VOICE_ENGINE_TOKEN: ${SPEECH_VOICE_ENGINE_TOKEN:?set SPEECH_VOICE_ENGINE_TOKEN}
+      SPEECH_VOICE_ENGINE_TIMEOUT: ${SPEECH_VOICE_ENGINE_TIMEOUT:-5m}

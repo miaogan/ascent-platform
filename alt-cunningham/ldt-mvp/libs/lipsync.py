@@ -84,6 +84,9 @@ class DriveFrame:
     visemes: Mapping[str, float] = field(default_factory=dict)
     source: str = "idle"
     ts_ms: int = 0
+    # Stable correlation ID for one media request. Empty keeps the legacy
+    # wire shape unchanged for microphone and synthetic frames.
+    request_id: str = ""
     # 2D 虚拟主播参数（libs/vtuber2d.py 的 Avatar2DFrame.to_dict()）。
     # **附加字段**：3D 前端（vrm.html）不读它，2D 前端（vtuber2d.html）读它。
     # 两条路共用同一条 WS、同一帧率，切换渲染器不用重连。
@@ -103,6 +106,8 @@ class DriveFrame:
             d["visemes"] = {k: round(float(v), 4) for k, v in self.visemes.items()}
         if self.a2d:
             d["a2d"] = dict(self.a2d)
+        if self.request_id:
+            d["request_id"] = self.request_id
         return d
 
 

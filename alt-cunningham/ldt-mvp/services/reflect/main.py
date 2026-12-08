@@ -50,10 +50,18 @@ def run_once(cfg: AppConfig, *, now: int | None = None,
     """跑一次反思并落日报。任何一步失败都不应让"记忆"和"人格"受损。"""
     rc = cfg.reflect
     persona = _load_persona(rc.persona_path)
-    reasoner = reasoner or _build_reasoner(rc, persona)
+    reasoner = reasoner or _build_reasoner(cfg, persona)
 
     now_ms = int(time.time() * 1000) if now is None else int(now)
-    memory = MemoryStore(rc.memory_path, persona=persona)
+    local_memory = MemoryStore(rc.memory_path, persona=persona)
+    if cfg.nexusflow.enabled:
+        from libs.nexusflow import NexusFlowClient
+        from libs.nexusflow_memory import NexusFlowMemoryStore
+        memory = NexusFlowMemoryStore(
+            NexusFlowClient(cfg.nexusflow), local_memory, persona=persona
+        )
+    else:
+        memory = local_memory
     try:
         outcome = reflect_once(
             memory, persona=persona, now=now_ms,
@@ -86,7 +94,17 @@ def _load_persona(path: str):
     return None
 
 
-def _build_reasoner(rc, persona):
+def _build_reasoner(cfg: AppConfig, persona):
+    rc = cfg.reflect
+    if cfg.nexusflow.enabled:
+        from libs.nexusflow import NexusFlowClient
+        return LLMReasoner(
+            base_url="",
+            model=cfg.nexusflow.chat_model,
+            persona=persona,
+            chat=NexusFlowClient(cfg.nexusflow).chat_backend(),
+            fail_closed=True,
+        )
     if rc.reasoner == "llm":
         return LLMReasoner(base_url=rc.llm_base_url, model=rc.llm_model,
                            api_key=rc.llm_api_key, persona=persona)

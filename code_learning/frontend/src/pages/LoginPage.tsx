@@ -7,6 +7,10 @@ import { PRODUCT_DESCRIPTION, PRODUCT_FOCUS, PRODUCT_NAME, PRODUCT_NAME_EN } fro
 import { login } from '../state/auth'
 import { takeAuthNotice } from '../state/authNotice'
 
+// Accounts may be identified by username or email. The HTML email constraint
+// would otherwise block the seeded `admin` username before React submits.
+export const LOGIN_IDENTIFIER_INPUT_TYPE = 'text'
+
 /**
  * r23 登录页：邮箱 + 密码（不开放自助注册，账号由管理员用 `admin_cli.py` 创建）。
  * 成功后服务端种 HttpOnly 会话 Cookie，本页随登录态切到工作台自动卸载。
@@ -51,7 +55,7 @@ export default function LoginPage() {
           <label className="sc-field">
             <span className="sc-field-label">邮箱</span>
             <input
-              type="email"
+              type={LOGIN_IDENTIFIER_INPUT_TYPE}
               autoComplete="username"
               required
               value={email}

@@ -152,10 +152,12 @@ class DialogueConfig:
         "每次回答控制在 2 句话以内，不用列表和标题。"
     )
     history_turns: int = 6
-    # cosyvoice | kokoro | edge | gptsovits | none
+    # nexusflow is the shared VoxCPM2 default. The old local engines remain
+    # explicit rollback options during the bounded compatibility window.
+    # nexusflow | cosyvoice | kokoro | edge | gptsovits | none
     # cosyvoice 装不上时会自动退到 edge（见 services/audio/tts.build_tts）；
     # kokoro 服务没起时同样退到 edge，不会哑掉。
-    tts_engine: str = "cosyvoice"
+    tts_engine: str = "nexusflow"
     tts_voice: str = "zh-CN-XiaoyiNeural"    # EdgeTTS 默认音色（未登记人格走这里）
     # —— 零素材引擎（Kokoro-82M）：不碰任何本人录音，用模型自带音色包 ——
     # 它跑在独立进程（.venv-ml），API 主进程不装 torch，故走 HTTP。
@@ -166,6 +168,36 @@ class DialogueConfig:
     # 拿它喂 Kokoro 会被服务端拒（见 KokoroTTS.set_voice）。
     tts_kokoro_voice: str = "zf_001"
     tts_kokoro_speed: float = 1.0
+    # 共享语音底座（Ascent/NexusFlow）。产品只保存稳定 ID，不依赖本机路径；
+    # 授权、租户隔离、模型版本、试听/推理与生成音频资产均由共享层管理。
+    tts_nexusflow_url: str = ""
+    # Runtime credential chain. The configuration contains only secret
+    # references; API keys, passwords and short-lived tokens never enter YAML.
+    # Supported refs: env:NAME, file:path and dotenv:path#NAME.
+    tts_nexusflow_auth_mode: str = "auto"
+    tts_nexusflow_api_key_ref: str = "env:LDT_NEXUSFLOW_API_KEY"
+    tts_nexusflow_username_ref: str = "env:LDT_NEXUSFLOW_USERNAME"
+    tts_nexusflow_password_ref: str = "env:LDT_NEXUSFLOW_PASSWORD"
+    tts_nexusflow_tenant_id: str = ""
+    # Explicit local-development fallback. The file is ignored by Git and may
+    # contain NEXUSFLOW_API_KEY or NEXUSFLOW_USERNAME/PASSWORD.
+    tts_nexusflow_local_secret_file: str = "configs/secrets/nexusflow.local.env"
+    # Deprecated explicit token escape hatch for local debugging only. Normal
+    # operation resolves a scoped API key or service-account credential above.
+    tts_nexusflow_token: str = ""
+    tts_nexusflow_voice_profile: str = ""
+    tts_nexusflow_voice_model: str = ""
+    tts_nexusflow_engine: str = "voxcpm2"
+    tts_nexusflow_product: str = "alt_cunningham"
+    tts_nexusflow_account: str = ""
+    tts_nexusflow_persona: str = ""
+    tts_nexusflow_project: str = ""
+    tts_nexusflow_persona_models: dict = field(default_factory=dict)
+    tts_nexusflow_timeout_s: float = 300.0
+    # Reference/voice-model control plane. "local" is the explicit rollback
+    # path; the default uploads references and creates shared Profile/version IDs.
+    voice_ref_backend: str = "nexusflow"
+    voice_nexusflow_authorization_source: str = ""
     # 按人格覆盖 Edge 源音色。硬规则：源音色必须与人格性别一致，
     # 不允许女声源转男声（或反向）——RVC 只换音色，不换性别。
     # 新增角色时在这里登记；未登记的会回落到 tts_voice。
@@ -206,6 +238,54 @@ class DialogueConfig:
     # 首包超时（默认 3s）或报错就换下一档，全挂才落到零依赖启发式。
     # api_key 支持 ${ENV_VAR}，不想把密钥写进配置文件时用。
     llm_chain: list = field(default_factory=list)
+
+
+@dataclass
+class NexusFlowConfig:
+    """Authenticated platform boundary for all fused AI capabilities.
+
+    ``enabled`` is intentionally explicit. When false, the legacy local
+    development stack keeps working; when true, callers must fail closed and
+    must not fall back to a local model, vector store, heuristic reply or silent
+    media placeholder.
+    """
+
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:18080"
+    container_base_url: str = "http://edge:8080"
+    use_container_url: bool = False
+    tenant_id: str = "default"
+    account_id: str = ""
+    persona_id: str = "_default"
+    team_id: str = "_default"
+    profile: str = "private"
+    shareable: bool = False
+    chat_model: str = "deepseek-chat"
+    embedding_model: str = "BAAI/bge-m3"
+    knowledge_base_id: str = "default"
+    api_key: str = ""
+    jwt: str = ""
+    timeout_s: float = 20.0
+    stream_timeout_s: float = 120.0
+    max_retries: int = 1
+    retry_backoff_s: float = 0.25
+    verify_tls: bool = True
+
+    def resolved_base_url(self) -> str:
+        raw = self.container_base_url if self.use_container_url else self.base_url
+        return str(raw or "").rstrip("/")
+
+    @property
+    def bearer_token(self) -> str:
+        return str(self.jwt or self.api_key or "").strip()
+
+    @property
+    def auth_mode(self) -> str:
+        if self.jwt:
+            return "jwt"
+        if self.api_key:
+            return "api_key"
+        return "none"
 
 
 @dataclass
@@ -383,6 +463,7 @@ class AppConfig:
     control: ControlConfig = field(default_factory=ControlConfig)
     avatar: AvatarConfig = field(default_factory=AvatarConfig)
     dialogue: DialogueConfig = field(default_factory=DialogueConfig)
+    nexusflow: NexusFlowConfig = field(default_factory=NexusFlowConfig)
     singing: SingingConfig = field(default_factory=SingingConfig)
     reflect: ReflectConfig = field(default_factory=ReflectConfig)
     autonomy: AutonomyConfig = field(default_factory=AutonomyConfig)
@@ -409,7 +490,15 @@ class AppConfig:
                 "avatar.engine=musetalk 尚未实现（services/avatar/musetalk.py 里 "
                 "IMPLEMENTED=False）——配了它画面会是静止底图，日志里看不出问题。"
                 "请改用 wav2lip；真要实现请按顺序补齐上述三处，再把 IMPLEMENTED 改回 True。")
-        _require(self.dialogue.tts_engine in ("cosyvoice", "kokoro", "edge", "gptsovits", "none"), "dialogue.tts_engine 只能是 cosyvoice / kokoro / edge / gptsovits / none")
+        _require(self.dialogue.tts_engine in ("cosyvoice", "kokoro", "edge", "gptsovits", "nexusflow", "none"), "dialogue.tts_engine 只能是 cosyvoice / kokoro / edge / gptsovits / nexusflow / none")
+        _require(
+            self.dialogue.tts_nexusflow_engine in ("voxcpm2", "cosyvoice", "rvc"),
+            "dialogue.tts_nexusflow_engine 只能是 voxcpm2 / cosyvoice / rvc",
+        )
+        _require(
+            self.dialogue.voice_ref_backend in ("local", "nexusflow"),
+            "dialogue.voice_ref_backend 只能是 local / nexusflow",
+        )
         if self.dialogue.tts_engine == "kokoro":
             # 只校验"形状"（zf_001 这种），不去抄一份音色全集——上游会加音色，
             # 本地抄一份迟早过期。真正的白名单在服务端（未知音色回 400）。
@@ -440,6 +529,7 @@ class AppConfig:
             "singing.out_queue 只能是 converted_audio / singing_audio")
         self._validate_llm_chain()
         self._validate_shared_paths()
+        self._validate_nexusflow()
 
     def _validate_shared_paths(self) -> None:
         """对话与反思共用的库/人格路径默认必须一致。
@@ -494,6 +584,26 @@ class AppConfig:
                         f"要么补 api_key，要么改用 ${{ENV_VAR}} 形式。"
                     )
 
+    def _validate_nexusflow(self) -> None:
+        nf = self.nexusflow
+        _require(nf.profile in ("private", "public"),
+                 "nexusflow.profile must be private or public")
+        _require(float(nf.timeout_s) > 0, "nexusflow.timeout_s must be positive")
+        _require(float(nf.stream_timeout_s) > 0,
+                 "nexusflow.stream_timeout_s must be positive")
+        _require(int(nf.max_retries) >= 0, "nexusflow.max_retries cannot be negative")
+        if not nf.enabled:
+            return
+        _require(bool(nf.resolved_base_url()), "nexusflow.base_url cannot be empty")
+        _require(bool(str(nf.chat_model).strip()),
+                 "nexusflow.chat_model cannot be empty")
+        _require(bool(str(nf.embedding_model).strip()),
+                 "nexusflow.embedding_model cannot be empty")
+        _require(bool(nf.bearer_token),
+                 "nexusflow requires api_key or jwt when enabled")
+        _require(bool(str(nf.account_id).strip()),
+                 "nexusflow.account_id cannot be empty when enabled")
+
 
 def _build(cls, data: dict[str, Any]):
     known = {f.name for f in fields(cls)}
@@ -518,6 +628,7 @@ def load_config(path: str | Path) -> AppConfig:
         control=_build(ControlConfig, raw.get("control", {})),
         avatar=_build(AvatarConfig, raw.get("avatar", {})),
         dialogue=_build(DialogueConfig, raw.get("dialogue", {})),
+        nexusflow=_build(NexusFlowConfig, raw.get("nexusflow", {})),
         singing=_build(SingingConfig, raw.get("singing", {})),
         reflect=_build(ReflectConfig, raw.get("reflect", {})),
         autonomy=_build(AutonomyConfig, raw.get("autonomy", {})),

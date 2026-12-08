@@ -15,6 +15,13 @@ def test_default_paths_are_consistent():
     AppConfig().validate()          # 不抛即通过
 
 
+def test_default_voice_paths_use_shared_voxcpm2():
+    cfg = AppConfig()
+    assert cfg.dialogue.tts_engine == "nexusflow"
+    assert cfg.dialogue.voice_ref_backend == "nexusflow"
+    assert cfg.dialogue.tts_nexusflow_engine == "voxcpm2"
+
+
 def test_divergent_memory_path_is_rejected():
     cfg = AppConfig()
     cfg.reflect.memory_path = "data/memory/archive.db"
@@ -64,7 +71,7 @@ def test_validation_survives_python_O():
         "from libs.config import AppConfig;"
         "c = AppConfig(); c.video.fps = 99; c.validate()"
     )
-    r = subprocess.run([sys.executable, "-O", "-c", code],
+    r = subprocess.run([sys.executable, "-O", "-c", code], check=False,
                        capture_output=True, text=True, cwd=root, timeout=30)
     assert r.returncode != 0, "python -O 下非法配置竟然通过了校验"
     assert "ValueError" in r.stderr, r.stderr[-500:]

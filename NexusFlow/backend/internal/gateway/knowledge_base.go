@@ -245,7 +245,11 @@ func (g *Gateway) resolveKnowledgeBase(c *gin.Context, rawID string) (string, st
 		}
 		c.Set(ctxKeyKBIndexID, indexID)
 		c.Set(ctxKeyKBReadOnly, indexID != id)
-		return id, identity.KBRoleViewer, true
+		role := identity.KBRoleViewer
+		if key.HasScope(apikey.ScopeFileWrite) {
+			role = identity.KBRoleEditor
+		}
+		return id, role, true
 	}
 	if g.knowledgeBases == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "knowledge base service not configured"})

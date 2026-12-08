@@ -69,6 +69,17 @@ type Config struct {
 	SpeechASRAPIKey  string
 	SpeechTTSBaseURL string
 	SpeechTTSAPIKey  string
+	// Shared voice engines are independently addressable model workers. A
+	// published VoiceModelVersion selects exactly one endpoint; the generic TTS
+	// endpoint above remains the compatibility path for callers without stable
+	// voice IDs.
+	SpeechVoiceVoxCPMURL       string
+	SpeechVoiceCosyVoiceURL    string
+	SpeechVoiceRVCURL          string
+	SpeechVoiceEngineToken     string
+	SpeechVoiceEngineTimeout   time.Duration
+	SpeechVoiceTrainingURL     string
+	SpeechVoiceTrainingTimeout time.Duration
 	// Legacy single-provider settings remain for deployments where one service
 	// implemented both capabilities.
 	SpeechProviderBaseURL string
@@ -203,9 +214,11 @@ type Config struct {
 	OpenSandboxPythonImage string
 	OpenSandboxNodeImage   string
 
-	VectorStoreURL string
-	EmbeddingModel string
-	LlamaIndexURL  string
+	VectorStoreURL   string
+	EmbeddingModel   string
+	EmbeddingAPIBase string
+	EmbeddingAPIKey  string
+	LlamaIndexURL    string
 	// QueryGraphRouteEnabled registers the optional LightRAG-backed graph
 	// route. It stays off unless the configured LlamaIndex graph backend is
 	// known to be available; enabling it without LightRAG fails searches closed.
@@ -318,45 +331,56 @@ func Load() Config {
 	return Config{
 		Env: appEnv,
 
-		GatewayHTTPAddr:        env("GATEWAY_HTTP_ADDR", ":8080"),
-		IngestionGRPCAddr:      env("INGESTION_GRPC_ADDR", ":9095"),
-		IngestionHTTPAddr:      env("INGESTION_HTTP_ADDR", ":9098"),
-		ConnectorTarget:        env("CONNECTOR_TARGET", ""),
-		ProcessingGRPCAddr:     env("PROCESSING_GRPC_ADDR", ":9092"),
-		ProcessingHTTPAddr:     env("PROCESSING_HTTP_ADDR", ""),
-		ProcessingTarget:       env("PROCESSING_TARGET", ""),
-		SandboxGRPCAddr:        env("SANDBOX_GRPC_ADDR", ":9093"),
-		QueryGRPCAddr:          env("QUERY_GRPC_ADDR", ":9094"),
-		AuthGRPCAddr:           env("AUTH_GRPC_ADDR", ":9096"),
-		UserGRPCAddr:           env("USER_GRPC_ADDR", ":9097"),
-		WorkflowHTTPAddr:       env("WORKFLOW_HTTP_ADDR", ":8081"),
-		WorkflowTarget:         env("WORKFLOW_TARGET", "http://127.0.0.1:8081"),
-		WorkflowServiceToken:   env("WORKFLOW_SERVICE_TOKEN", ""),
-		WorkflowAgentNode:      envBool("WORKFLOW_AGENT_NODE", false),
-		WorkflowHITL:           envBool("HITL_ENABLED", false),
-		WorkflowRunStoreDriver: env("WORKFLOW_RUN_STORE_DRIVER", "memory"),
-		WorkflowRunDatabaseURL: env("WORKFLOW_RUN_DATABASE_URL", ""),
-		AgentHubURL:            env("AGENT_HUB_URL", "http://127.0.0.1:8001"),
-		AgentHubToken:          env("AGENT_HUB_TOKEN", ""),
-		AgentHubTimeout:        envDuration("AGENT_HUB_TIMEOUT", 30*time.Second),
-		SpeechHTTPAddr:         env("SPEECH_HTTP_ADDR", ":8083"),
-		SpeechTarget:           env("SPEECH_TARGET", "http://127.0.0.1:8083"),
-		SpeechServiceToken:     env("SPEECH_SERVICE_TOKEN", ""),
-		SpeechASRBaseURL:       speechASRBaseURL,
-		SpeechASRAPIKey:        speechASRAPIKey,
-		SpeechTTSBaseURL:       speechTTSBaseURL,
-		SpeechTTSAPIKey:        speechTTSAPIKey,
-		SpeechProviderBaseURL:  legacySpeechBaseURL,
-		SpeechProviderAPIKey:   legacySpeechAPIKey,
-		SpeechASRModel:         env("SPEECH_ASR_MODEL", "whisper-1"),
-		SpeechTTSModel:         env("SPEECH_TTS_MODEL", "tts-1"),
-		SpeechRequestTimeout:   envDuration("SPEECH_REQUEST_TIMEOUT", 3*time.Minute),
-		SpeechProviderTimeout:  envDuration("SPEECH_PROVIDER_TIMEOUT", 2*time.Minute),
-		SpeechMaxConcurrency:   envInt("SPEECH_MAX_CONCURRENCY", 1),
-		SpeechMaxPending:       envInt("SPEECH_MAX_PENDING", 8),
-		SpeechQuotaDriver:      env("SPEECH_QUOTA_DRIVER", "memory"),
-		SpeechQuotaPrefix:      env("SPEECH_QUOTA_PREFIX", "nexusflow:speech:quota"),
-		SpeechMonthlyRequests:  envInt64("SPEECH_MONTHLY_REQUEST_LIMIT", 10000),
+		GatewayHTTPAddr:         env("GATEWAY_HTTP_ADDR", ":8080"),
+		IngestionGRPCAddr:       env("INGESTION_GRPC_ADDR", ":9095"),
+		IngestionHTTPAddr:       env("INGESTION_HTTP_ADDR", ":9098"),
+		ConnectorTarget:         env("CONNECTOR_TARGET", ""),
+		ProcessingGRPCAddr:      env("PROCESSING_GRPC_ADDR", ":9092"),
+		ProcessingHTTPAddr:      env("PROCESSING_HTTP_ADDR", ""),
+		ProcessingTarget:        env("PROCESSING_TARGET", ""),
+		SandboxGRPCAddr:         env("SANDBOX_GRPC_ADDR", ":9093"),
+		QueryGRPCAddr:           env("QUERY_GRPC_ADDR", ":9094"),
+		AuthGRPCAddr:            env("AUTH_GRPC_ADDR", ":9096"),
+		UserGRPCAddr:            env("USER_GRPC_ADDR", ":9097"),
+		WorkflowHTTPAddr:        env("WORKFLOW_HTTP_ADDR", ":8081"),
+		WorkflowTarget:          env("WORKFLOW_TARGET", "http://127.0.0.1:8081"),
+		WorkflowServiceToken:    env("WORKFLOW_SERVICE_TOKEN", ""),
+		WorkflowAgentNode:       envBool("WORKFLOW_AGENT_NODE", false),
+		WorkflowHITL:            envBool("HITL_ENABLED", false),
+		WorkflowRunStoreDriver:  env("WORKFLOW_RUN_STORE_DRIVER", "memory"),
+		WorkflowRunDatabaseURL:  env("WORKFLOW_RUN_DATABASE_URL", ""),
+		AgentHubURL:             env("AGENT_HUB_URL", "http://127.0.0.1:8001"),
+		AgentHubToken:           env("AGENT_HUB_TOKEN", ""),
+		AgentHubTimeout:         envDuration("AGENT_HUB_TIMEOUT", 30*time.Second),
+		SpeechHTTPAddr:          env("SPEECH_HTTP_ADDR", ":8083"),
+		SpeechTarget:            env("SPEECH_TARGET", "http://127.0.0.1:8083"),
+		SpeechServiceToken:      env("SPEECH_SERVICE_TOKEN", ""),
+		SpeechASRBaseURL:        speechASRBaseURL,
+		SpeechASRAPIKey:         speechASRAPIKey,
+		SpeechTTSBaseURL:        speechTTSBaseURL,
+		SpeechTTSAPIKey:         speechTTSAPIKey,
+		SpeechVoiceVoxCPMURL:    env("SPEECH_VOICE_VOXCPM_URL", ""),
+		SpeechVoiceCosyVoiceURL: env("SPEECH_VOICE_COSYVOICE_URL", ""),
+		SpeechVoiceRVCURL:       env("SPEECH_VOICE_RVC_URL", ""),
+		SpeechVoiceEngineToken:  env("SPEECH_VOICE_ENGINE_TOKEN", ""),
+		SpeechVoiceEngineTimeout: envDuration(
+			"SPEECH_VOICE_ENGINE_TIMEOUT", 5*time.Minute,
+		),
+		SpeechVoiceTrainingURL: env("SPEECH_VOICE_TRAINING_URL", ""),
+		SpeechVoiceTrainingTimeout: envDuration(
+			"SPEECH_VOICE_TRAINING_TIMEOUT", 10*time.Minute,
+		),
+		SpeechProviderBaseURL: legacySpeechBaseURL,
+		SpeechProviderAPIKey:  legacySpeechAPIKey,
+		SpeechASRModel:        env("SPEECH_ASR_MODEL", "whisper-1"),
+		SpeechTTSModel:        env("SPEECH_TTS_MODEL", "tts-1"),
+		SpeechRequestTimeout:  envDuration("SPEECH_REQUEST_TIMEOUT", 3*time.Minute),
+		SpeechProviderTimeout: envDuration("SPEECH_PROVIDER_TIMEOUT", 2*time.Minute),
+		SpeechMaxConcurrency:  envInt("SPEECH_MAX_CONCURRENCY", 1),
+		SpeechMaxPending:      envInt("SPEECH_MAX_PENDING", 8),
+		SpeechQuotaDriver:     env("SPEECH_QUOTA_DRIVER", "memory"),
+		SpeechQuotaPrefix:     env("SPEECH_QUOTA_PREFIX", "nexusflow:speech:quota"),
+		SpeechMonthlyRequests: envInt64("SPEECH_MONTHLY_REQUEST_LIMIT", 10000),
 
 		IngestionTarget: env("INGESTION_TARGET", "127.0.0.1:9095"),
 		QueryTarget:     env("QUERY_TARGET", "127.0.0.1:9094"),
@@ -440,6 +464,8 @@ func Load() Config {
 
 		VectorStoreURL:         env("VECTOR_STORE_URL", "http://127.0.0.1:6333"),
 		EmbeddingModel:         env("EMBEDDING_MODEL", "text-embedding-3-large"),
+		EmbeddingAPIBase:       env("EMBEDDING_API_BASE", ""),
+		EmbeddingAPIKey:        env("EMBEDDING_API_KEY", ""),
 		LlamaIndexURL:          env("LLAMAINDEX_URL", ""),
 		QueryGraphRouteEnabled: envBool("QUERY_GRAPH_ROUTE_ENABLED", false),
 
