@@ -5,8 +5,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$nexusDir = Join-Path $repoRoot "NexusFlow\deploy"
-$codeDir = Join-Path $repoRoot "code_learning"
+$nexusDir = Join-Path $repoRoot "nexus-flow\deploy"
+$codeDir = Join-Path $repoRoot "code-learning"
 $envFile = Join-Path $nexusDir ".env"
 $localOverlay = Join-Path $repoRoot "deploy\compose.local.yml"
 $projectName = "ascent-single"

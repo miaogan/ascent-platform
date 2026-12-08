@@ -40,12 +40,12 @@ ENGLISH_STOPWORD = re.compile(
 GENERATED_OR_EXTERNAL_DOC_PATHS = {
     "assets/asset-register.md",
     "assets/attribution.md",
-    "NexusFlow/docs/e2e-evidence.md",
-    "code_learning/docs/question-bank-staging/notice-fe-interview.md",
+    "nexus-flow/docs/e2e-evidence.md",
+    "code-learning/docs/question-bank-staging/notice-fe-interview.md",
 }
 GENERATED_OR_EXTERNAL_DOC_PREFIXES = (
     "alt-cunningham/ldt-mvp/docs/evidence/soak-",
-    "code_learning/docs/eval/",
+    "code-learning/docs/eval/",
     "third-party-licenses/",
 )
 GENERATED_SCENARIO_DOC = re.compile(r"^docs/e2e-scenarios/\d{2}-.+\.md$")

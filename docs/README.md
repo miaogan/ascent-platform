@@ -8,9 +8,9 @@
 | 产品与系统边界 | [架构](architecture.md) |
 | 运行时与失败边界 | [能力边界](capability-boundary.md) |
 | 数字人与 NexusFlow 集成 | [Alt Cunningham 集成](alt-cunningham-nexusflow-integration.md) |
-| 离线 ASR/TTS 能力与失败契约 | [语音能力](../NexusFlow/docs/speech-capabilities.md) |
-| 共享语音档案、授权、版本与迁移 | [共享语音底座](../NexusFlow/docs/shared-voice-foundation.md) |
-| 共享语音引擎分发与真实运行证据 | [共享语音运行时](../NexusFlow/docs/shared-voice-runtime.md) |
+| 离线 ASR/TTS 能力与失败契约 | [语音能力](../nexus-flow/docs/speech-capabilities.md) |
+| 共享语音档案、授权、版本与迁移 | [共享语音底座](../nexus-flow/docs/shared-voice-foundation.md) |
+| 共享语音引擎分发与真实运行证据 | [共享语音运行时](../nexus-flow/docs/shared-voice-runtime.md) |
 | 数字人导入来源与排除项 | [导入来源](../alt-cunningham/docs/import-provenance.md) |
 | 公开数字人快速案例 | [绿色资产演示](public-digital-human-quick-case.md) |
 | 数字人集成回归 | [集成回归](integration-regression.md) |

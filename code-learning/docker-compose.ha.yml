@@ -1,0 +1,85 @@
+# Local HA overlay: apply after the fusion overlay.
+#
+#   docker compose \
+#     -f docker-compose.yml \
+#     -f docker-compose.fusion.yml \
+#     -f docker-compose.ha.yml \
+#     --project-name epic-blend-ha-apps \
+#     --env-file ../nexus-flow/deploy/.env up -d
+#
+# It shares the NexusFlow HA network but uses distinct project/container names.
+# PostgreSQL is authoritative and the SQLite fallback stays disabled.
+
+services:
+  backend:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+    environment:
+      # This is a production-like local harness, not a public deployment. HTTP
+      # cookies are enabled only so browser E2E can use 127.0.0.1:18080.
+      APP_ENV: development
+      AUTH_MODE: jwt
+      NEXUSFLOW_ENABLED: "true"
+      VECTOR_MODE: nexusflow
+      # Use the stable HA edge for server-side platform calls too. It retries a
+      # terminated gateway replica without leaving code_learning pinned to a
+      # stale Docker DNS address.
+      NEXUSFLOW_BASE_URL: http://edge:8080
+      # Use the caller's JWT in this fresh local identity database. The
+      # single-node workspace's service token points at a seeded QA account
+      # that does not exist in the isolated HA project.
+      NEXUSFLOW_SERVICE_TOKEN: ""
+      JWT_ALG: RS256
+      JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
+      JWT_SECRET: ""
+      DATABASE_URL: postgresql://nexusflow:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/sc_app
+      REDIS_URL: redis://redis:6379/1
+      DB_MODE: postgres
+      DB_REPLICA_ENABLED: "false"
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://127.0.0.1:${HA_WEB_PORT:-18080}
+      RATE_LIMIT_ENABLED: "true"
+      BREAKER_ENABLED: "true"
+      RAG_SEED_TUTORIALS: "false"
+      RAG_SEED_QUESTIONS: "false"
+      OTEL_ENABLED: "false"
+    volumes: !override
+      - ../nexus-flow/deploy/secrets/jwt_public_keys.json:/run/secrets/jwt_public_keys.json:ro
+    depends_on: !reset []
+    networks:
+      - default
+      - nexusflow
+
+  frontend:
+    restart: unless-stopped
+    deploy:
+      replicas: ${HA_APP_REPLICAS:-2}
+    ports: !reset []
+    networks:
+      - default
+      - nexusflow
+
+  edge:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    command: ["nginx", "-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:${HA_WEB_PORT:-18080}:8080"
+    volumes:
+      - ./deploy/ha/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    networks:
+      - default
+
+networks:
+  default:
+    external: true
+    name: epic-blend-ha
+  nexusflow:
+    external: true
+    name: epic-blend-ha

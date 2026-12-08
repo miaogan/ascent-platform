@@ -57,34 +57,34 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: NexusFlow/backend/go.mod
-          cache-dependency-path: NexusFlow/backend/go.sum
+          go-version-file: nexus-flow/backend/go.mod
+          cache-dependency-path: nexus-flow/backend/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: NexusFlow/services/faster-whisper/pyproject.toml
+          cache-dependency-path: nexus-flow/services/faster-whisper/pyproject.toml
       - name: Install ASR service test dependencies
-        working-directory: NexusFlow/services/faster-whisper
+        working-directory: nexus-flow/services/faster-whisper
         run: pip install -r requirements-dev.txt
       - name: Lint ASR service
-        working-directory: NexusFlow/services/faster-whisper
+        working-directory: nexus-flow/services/faster-whisper
         run: ruff check app tests
       - name: ASR protocol and negative-path tests
-        working-directory: NexusFlow/services/faster-whisper
+        working-directory: nexus-flow/services/faster-whisper
         run: python -m pytest -q
       - name: Speech Go tests
-        working-directory: NexusFlow/backend
+        working-directory: nexus-flow/backend
         run: go test ./internal/config ./internal/speech ./internal/gateway ./internal/workflow
       - name: Voice PostgreSQL integration tests
-        working-directory: NexusFlow/backend
+        working-directory: nexus-flow/backend
         run: go test ./internal/speech -run TestPostgresVoiceStoreLifecycle -count=1 -v
 
   voice-worker:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: NexusFlow/services/voice-worker
+        working-directory: nexus-flow/services/voice-worker
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,7 +102,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: NexusFlow/services/agent-hub
+        working-directory: nexus-flow/services/agent-hub
     services:
       postgres:
         image: postgres:16
@@ -126,7 +126,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: NexusFlow/services/agent-hub/pyproject.toml
+          cache-dependency-path: nexus-flow/services/agent-hub/pyproject.toml
       - name: Install Agent Hub dependencies
         run: python -m pip install -e ".[dev]"
       - name: Lint
@@ -156,7 +156,7 @@ jobs:
           --build-arg PIP_INDEX_URL=https://pypi.org/simple
           -t nexusflow/agent-hub:ci .
       - name: Validate production Compose wiring
-        working-directory: NexusFlow
+        working-directory: nexus-flow
         env:
           JWT_ACTIVE_KID: ci
           SEED_ADMIN_PASSWORD: ci-not-a-secret

@@ -58,7 +58,7 @@ def main() -> int:
     parser.add_argument("--tenant-id", default="code_learning")
     parser.add_argument(
         "--env-file",
-        default="NexusFlow/deploy/.env",
+        default="nexus-flow/deploy/.env",
         help="read SEED_ADMIN_PASSWORD from this ignored local env file",
     )
     parser.add_argument("--text", default="灯还亮着，我会把每一条来源记清楚。")

@@ -46,7 +46,7 @@
 
 ## 复跑与自动化
 
-- 自动化入口：`powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action redis-fault; ./code_learning/scripts/ha/local_ha.ps1 -Action rolling`
+- 自动化入口：`powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action redis-fault; ./code-learning/scripts/ha/local_ha.ps1 -Action rolling`
 - 静态截图检查：`python scripts/check-e2e-scenarios.py`
 
 ## 清理结果

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$nexusRoot = Join-Path $repoRoot "NexusFlow"
+$nexusRoot = Join-Path $repoRoot "nexus-flow"
 $nexusDeploy = Join-Path $nexusRoot "deploy"
 $nexusEnv = Join-Path $nexusDeploy ".env"
 $nexusExample = Join-Path $nexusRoot ".env.production.example"
@@ -13,8 +13,8 @@ $keyScript = Join-Path $nexusRoot "scripts\generate_jwt_keys.py"
 $secretDir = Join-Path $nexusDeploy "secrets"
 $publicKeyFile = Join-Path $secretDir "jwt_public_keys.json"
 $privateKeyFile = Join-Path $secretDir "jwt_signing_key.pem"
-$codeEnv = Join-Path $repoRoot "code_learning\backend\.env"
-$fusionEnv = Join-Path $repoRoot "code_learning\backend\.env.fusion"
+$codeEnv = Join-Path $repoRoot "code-learning\backend\.env"
+$fusionEnv = Join-Path $repoRoot "code-learning\backend\.env.fusion"
 
 function New-RandomSecret {
     param([int]$Bytes = 32)

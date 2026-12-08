@@ -12,14 +12,14 @@ Bundled third-party learning material
    Source: https://github.com/haizlin/fe-interview
    License: MIT
    Copyright (c) 2019 haizhilin
-   Location: code_learning/docs/question-bank-staging/04-fe-interview20.json
-   Full notice: code_learning/docs/question-bank-staging/notice-fe-interview.md
+   Location: code-learning/docs/question-bank-staging/04-fe-interview20.json
+   Full notice: code-learning/docs/question-bank-staging/notice-fe-interview.md
 
 2. Alibaba Cloud ACP learning quizzes
    Source: https://atomgit.com/alibabaclouddocs/aliyun_acp_learning
    License: Apache License 2.0
-   Location: code_learning/docs/question-bank-staging/14-acp-official-quizzes.json
-   Provenance: code_learning/docs/question-bank-staging/provenance.md
+   Location: code-learning/docs/question-bank-staging/14-acp-official-quizzes.json
+   Provenance: code-learning/docs/question-bank-staging/provenance.md
    License text: third-party-licenses/Apache-2.0.txt
 
 Runtime dependencies

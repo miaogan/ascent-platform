@@ -13,7 +13,7 @@ Ascent 只支持一种运行架构：融合栈。`code_learning` 是学习者应
 | 使用 FAISS、SQLite 向量或 Milvus 的独立学习者后端 | 无 | 不支持 |
 | 带有本地模型降级的学习者后端 | 无 | 不支持 |
 
-`code_learning/legacy/` 下的文件是历史迁移参考，不受支持的启动脚本引用，也不得
+`code-learning/legacy/` 下的文件是历史迁移参考，不受支持的启动脚本引用，也不得
 用于创建第二套应用栈。
 
 `alt-cunningham/` 导入与学习者应用使用同一融合 AI 边界。融合模式下，文本生成、

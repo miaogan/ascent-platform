@@ -60,18 +60,18 @@ git ls-tree -r --name-only source/nexusflow-epic-blend | Select-String '^NexusFl
 
 本地单节点：
 
-1. NexusFlow: `NexusFlow/deploy/docker-compose.yml`
-2. Learner: `code_learning/docker-compose.yml`
-3. Fusion overlay: `code_learning/docker-compose.fusion.yml`
+1. NexusFlow: `nexus-flow/deploy/docker-compose.yml`
+2. Learner: `code-learning/docker-compose.yml`
+3. Fusion overlay: `code-learning/docker-compose.fusion.yml`
 4. Local HTTP overlay: `deploy/compose.local.yml`
 
 本地高可用：
 
-1. NexusFlow: `NexusFlow/deploy/docker-compose.yml`
-2. NexusFlow HA overlay: `NexusFlow/deploy/docker-compose.ha.yml`
-3. Learner: `code_learning/docker-compose.yml`
-4. Fusion overlay: `code_learning/docker-compose.fusion.yml`
-5. Learner HA overlay: `code_learning/docker-compose.ha.yml`
+1. NexusFlow: `nexus-flow/deploy/docker-compose.yml`
+2. NexusFlow HA overlay: `nexus-flow/deploy/docker-compose.ha.yml`
+3. Learner: `code-learning/docker-compose.yml`
+4. Fusion overlay: `code-learning/docker-compose.fusion.yml`
+5. Learner HA overlay: `code-learning/docker-compose.ha.yml`
 
 高可用覆盖层是备选部署配置，不是生产高可用认证。
 

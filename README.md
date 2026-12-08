@@ -7,9 +7,9 @@
 本仓库根目录是 Ascent 唯一的开发、发布和部署来源，合并了两个长期产品项目以及新
 导入的数字人应用：
 
-- `code_learning/` 是面向学习者的应用，负责简历解析、能力证据、面试与评估流程、
+- `code-learning/` 是面向学习者的应用，负责简历解析、能力证据、面试与评估流程、
   报告、练习以及管理员产品体验。
-- `NexusFlow/` 是 AI 平台，负责统一身份、网关、知识库、文档处理、检索与重排、
+- `nexus-flow/` 是 AI 平台，负责统一身份、网关、知识库、文档处理、检索与重排、
   Agent、工作流、沙箱执行、离线语音能力、计量和可观测性。
 - `alt-cunningham/` 是数字人应用，负责实时形象、采集、本地媒体传输、口型、唱歌、
   人格领域状态和本地语音工作流。融合模式下，其文本生成、嵌入、知识检索和长期
@@ -59,9 +59,9 @@ E2E 路径。
 - 离线 ASR/TTS 资产流、严格不可用错误、原生工作流节点和能力级计费/审计记录。
   ERIS-18 还验证了本地 Kokoro WAV 经原生 `tts -> asr` 工作流进入 CUDA 上的
   faster-whisper `large-v3-turbo`；配置与限制见
-  [本地语音](NexusFlow/docs/local-faster-whisper-asr.md)。
+  [本地语音](nexus-flow/docs/local-faster-whisper-asr.md)。
 - 共享语音档案、同意与产品授权、版本化模型产物、训练任务、跨产品推理与审计，见
-  [共享语音底座](NexusFlow/docs/shared-voice-foundation.md)。
+  [共享语音底座](nexus-flow/docs/shared-voice-foundation.md)。
 - 当前测试证据汇总在[测试](docs/testing.md)。
 
 ### 尚未完成生产验证
@@ -113,8 +113,8 @@ flowchart LR
 
 ```text
 .
-├── code_learning/          学习者产品、API、Web UI、测试和 Compose 覆盖层
-├── NexusFlow/              AI 平台、Go 服务、Python AI 服务和控制台
+├── code-learning/          学习者产品、API、Web UI、测试和 Compose 覆盖层
+├── nexus-flow/              AI 平台、Go 服务、Python AI 服务和控制台
 ├── alt-cunningham/         数字人后端、桌面客户端和媒体服务
 ├── deploy/                 Ascent 级本地 Compose 覆盖层和发布资产
 ├── docs/                   权威公开架构、部署、高可用和证据
@@ -123,11 +123,11 @@ flowchart LR
 
 常用入口：
 
-- `code_learning/backend/` — FastAPI 学习者后端
-- `code_learning/frontend/` — React 学习者 UI
-- `NexusFlow/backend/` — Go 网关和平台服务
-- `NexusFlow/services/` — LlamaIndex 和 Agent Hub 服务
-- `NexusFlow/web/` — React 平台控制台
+- `code-learning/backend/` — FastAPI 学习者后端
+- `code-learning/frontend/` — React 学习者 UI
+- `nexus-flow/backend/` — Go 网关和平台服务
+- `nexus-flow/services/` — LlamaIndex 和 Agent Hub 服务
+- `nexus-flow/web/` — React 平台控制台
 - `alt-cunningham/ldt-mvp/` — Python 对话、形象、媒体和 API 服务
 - `alt-cunningham/ldt-mvp-desktop/` — React 与 Electron 数字人客户端
 
@@ -146,13 +146,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 
 初始化命令只创建被忽略的本地文件：
 
-- `NexusFlow/deploy/.env`
-- `NexusFlow/deploy/secrets/jwt_public_keys.json`
-- `NexusFlow/deploy/secrets/jwt_signing_key.pem`
-- `code_learning/backend/.env.fusion`
+- `nexus-flow/deploy/.env`
+- `nexus-flow/deploy/secrets/jwt_public_keys.json`
+- `nexus-flow/deploy/secrets/jwt_signing_key.pem`
+- `code-learning/backend/.env.fusion`
 
 它会生成强本地密码和密钥，不覆盖已有配置，也不打印密钥值。从
-`NexusFlow/deploy/.env` 读取生成的初始管理员密码。
+`nexus-flow/deploy/.env` 读取生成的初始管理员密码。
 
 打开 <http://127.0.0.1:8080>。默认种子用户名为 `admin`；首次登录后修改生成的
 密码。学习者 API 位于 `/api` 后，平台 API 位于 `/v1` 后。
@@ -183,9 +183,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 仓库内高可用夹具启动独立项目，不会触碰单节点栈：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2
-powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action down
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2
+powershell -NoProfile -ExecutionPolicy Bypass -File ./code-learning/scripts/ha/local_ha.ps1 -Action down
 ```
 
 高可用入口为 <http://127.0.0.1:18080>。拓扑、故障演练、容量重跑、已知限制和清理
@@ -206,11 +206,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/l
 
 配置模板：
 
-- `NexusFlow/.env.example`
-- `NexusFlow/.env.production.example`
-- `code_learning/backend/.env.example`
-- `code_learning/backend/.env.production.example`
-- `code_learning/docker.env.example`
+- `nexus-flow/.env.example`
+- `nexus-flow/.env.production.example`
+- `code-learning/backend/.env.example`
+- `code-learning/backend/.env.production.example`
+- `code-learning/docker.env.example`
 
 真实密钥、生成密钥、本地数据库、上传文档、日志和构建输出均被忽略。发布或部署前
 阅读[安全](docs/security.md)。
@@ -235,11 +235,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 子项目测试入口：
 
 ```powershell
-cd code_learning/backend
+cd code-learning/backend
 python -m pytest -q
 python -m ruff check app tests
 
-cd ../../NexusFlow/backend
+cd ../../nexus-flow/backend
 go test ./...
 go vet ./...
 
@@ -254,7 +254,7 @@ npm run build
 ## 故障排查
 
 - **缺少必需 Compose 变量**：运行 `scripts/setup-local.ps1`，或在不打印密钥值的情况下
-  检查生成的 `NexusFlow/deploy/.env`。
+  检查生成的 `nexus-flow/deploy/.env`。
 - **登录后返回 `401`**：核对公钥文件和活动 Key ID 是否匹配；生产中不得重新引入共享
   HS256 密钥。
 - **受保护请求返回 `503`**：Redis 不可用或不健康。这是预期的失败关闭行为；恢复

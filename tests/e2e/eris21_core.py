@@ -44,9 +44,9 @@ def read_env(path: Path) -> dict[str, str]:
 
 
 ENV = {
-    **read_env(ROOT / "NexusFlow" / "deploy" / ".env"),
-    **read_env(ROOT / "code_learning" / "backend" / ".env"),
-    **read_env(ROOT / "code_learning" / "backend" / ".env.fusion"),
+    **read_env(ROOT / "nexus-flow" / "deploy" / ".env"),
+    **read_env(ROOT / "code-learning" / "backend" / ".env"),
+    **read_env(ROOT / "code-learning" / "backend" / ".env.fusion"),
 }
 ADMIN_PASSWORD = ENV.get("SEED_ADMIN_PASSWORD", "")
 TENANT = ENV.get("SEED_TENANT_ID", "code_learning")

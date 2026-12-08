@@ -3,7 +3,7 @@
 ## 第一方代码
 
 根目录 [LICENSE](../LICENSE) 对 Ascent 第一方代码适用 MIT 条款。原学习者应用
-也保留自己的 MIT 许可证：`code_learning/LICENSE`。
+也保留自己的 MIT 许可证：`code-learning/LICENSE`。
 
 ## 随仓库分发的第三方学习材料
 
@@ -14,14 +14,14 @@
 - 版权：2019 haizhilin
 - 用途：基于上游 HTML/CSS/JavaScript 主题，由 AI 改写的 20 道客观题。
 - 完整上游许可证和改编声明：
-  `code_learning/docs/question-bank-staging/notice-fe-interview.md`。
+  `code-learning/docs/question-bank-staging/notice-fe-interview.md`。
 
 ### Alibaba Cloud ACP learning quizzes
 
 - 来源：<https://atomgit.com/alibabaclouddocs/aliyun_acp_learning>
 - 许可证：Apache License 2.0
 - 用途：从官方开放教程整理 32 道客观题，并移除展示标记。
-- 来源记录：`code_learning/docs/question-bank-staging/provenance.md`。
+- 来源记录：`code-learning/docs/question-bank-staging/provenance.md`。
 - 许可证原文：[Apache-2.0](../third-party-licenses/Apache-2.0.txt)。
 
 其他题库条目在来源文件中记录为自建或 AI 生成并经过人工审核。数量和转换过程的

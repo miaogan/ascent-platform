@@ -2690,7 +2690,7 @@ def ha_cross_replica(runner: Runner) -> Scenario:
             ],
             automation=(
                 "powershell -NoProfile -ExecutionPolicy Bypass -File "
-                "./code_learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2"
+                "./code-learning/scripts/ha/local_ha.ps1 -Action verify -Replicas 2"
             ),
             cleanup_notes=["HA harness 清理一次性用户、API Key、知识库和上传任务。"],
         )
@@ -2706,7 +2706,7 @@ def ha_cross_replica(runner: Runner) -> Scenario:
             return
         script = (
             runner_git_root()
-            / "code_learning"
+            / "code-learning"
             / "scripts"
             / "ha"
             / "verify_local_ha.py"
@@ -2785,8 +2785,8 @@ def ha_recovery(runner: Runner) -> Scenario:
             ],
             automation=(
                 "powershell -NoProfile -ExecutionPolicy Bypass -File "
-                "./code_learning/scripts/ha/local_ha.ps1 -Action redis-fault; "
-                "./code_learning/scripts/ha/local_ha.ps1 -Action rolling"
+                "./code-learning/scripts/ha/local_ha.ps1 -Action redis-fault; "
+                "./code-learning/scripts/ha/local_ha.ps1 -Action rolling"
             ),
             cleanup_notes=["故障演练恢复所有暂停/停止的容器；不删除 HA 数据卷。"],
         )
@@ -2804,7 +2804,7 @@ def ha_recovery(runner: Runner) -> Scenario:
         env.update(ENV)
         script = (
             runner_git_root()
-            / "code_learning"
+            / "code-learning"
             / "scripts"
             / "ha"
             / "ha_fault_drill.py"

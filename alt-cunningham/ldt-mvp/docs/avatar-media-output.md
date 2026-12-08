@@ -67,8 +67,8 @@ python scripts/avatar_media_e2e.py `
   --digital-human http://127.0.0.1:8766 `
   --output-dir <evidence-dir> `
   --auth-mode service_account `
-  --username-ref "dotenv:../../NexusFlow/deploy/.env#SEED_ADMIN_USERNAME" `
-  --password-ref "dotenv:../../NexusFlow/deploy/.env#SEED_ADMIN_PASSWORD" `
+  --username-ref "dotenv:../../nexus-flow/deploy/.env#SEED_ADMIN_USERNAME" `
+  --password-ref "dotenv:../../nexus-flow/deploy/.env#SEED_ADMIN_PASSWORD" `
   --profile <profile-id> `
   --model-version <version-id> `
   --reference <reference-asset-id>

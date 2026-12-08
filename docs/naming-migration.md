@@ -38,6 +38,10 @@
 | `NexusFlow/docs/schema_enterprise_v1_1_to_1_5.sql` | `NexusFlow/docs/schema-enterprise-v1-1-to-1-5.sql` | 文档资源使用小写 kebab-case |
 | `THIRD_PARTY_LICENSES/` | `third-party-licenses/` | 资产容器使用小写 kebab-case |
 
+该表保留 `aa6a58b` 时点的历史事实。2026-12-08 顶层目录改名后，其中 `code_learning/`
+前缀的当前路径对应 `code-learning/`，`NexusFlow/` 前缀的当前路径对应
+`nexus-flow/`；左侧“旧路径”继续按当时提交记录保留。
+
 ### alt-cunningham 导入历史核验（不是改名）
 
 `git log --follow --name-status` 和导入提交的 `git show --name-status` 均显示，
@@ -58,35 +62,37 @@
 
 | 路径或名称 | 原因 | 引用边界 |
 | --- | --- | --- |
-| `NexusFlow/` | 产品名、Go 工作区、镜像和 Compose 构建上下文 | 仅顶层根保留 |
-| `code_learning/` | 产品历史、Python 导入和 Compose 构建上下文 | 仅顶层根保留 |
-| `alt-cunningham/ldt-mvp/` | `ldtflow` 和部署脚本路径 | 模块根保留 |
-| `alt-cunningham/ldt-mvp-desktop/` | Electron 打包标识和桌面构建 | 模块根保留 |
-| `code_learning/backend/qbank_mcp/` | Python 可导入包名 | 包目录保留 |
-| `NexusFlow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 | 包目录保留 |
-| `NexusFlow/web/src/components/ui/__tests__/` | Vitest 测试发现约定 | 测试目录保留 |
+| `code-learning/backend/qbank_mcp/` | Python 可导入包名 | 包目录保留 |
+| `nexus-flow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 | 包目录保留 |
+| `nexus-flow/web/src/components/ui/__tests__/` | Vitest 测试发现约定 | 测试目录保留 |
 | `*.tsx`、`*.ts`、`*.py`、`*.go` 源文件 | 语言生态和框架约定 | 内容文件名规则不适用 |
 | `*.pb.go`、`*_grpc.pb.go`、锁文件 | 生成器输出 | 不由人工改名 |
 | API、数据库、环境变量、Compose 资源 | 对外或持久化契约 | 改名需要兼容迁移 |
 | `third-party-licenses/` 内文件 | 外部许可证原文 | 不改写名称或正文 |
 
-`scripts/check-naming.py` 登记了 5 个完整路径例外：`NexusFlow/`、
-`code_learning/`、`code_learning/backend/qbank_mcp/`、
-`NexusFlow/services/agent-hub/src/nexusflow_agents/` 和
-`NexusFlow/web/src/components/ui/__tests__/`。表中
-`alt-cunningham/ldt-mvp/` 与 `alt-cunningham/ldt-mvp-desktop/` 已符合普通目录
-规则，只因模块路径和打包契约保留原名；`.github/` 等点开头目录由目录规则单独
-允许，不占完整路径例外。
+`scripts/check-naming.py` 登记了 3 个完整路径例外：
+`code-learning/backend/qbank_mcp/`、
+`nexus-flow/services/agent-hub/src/nexusflow_agents/` 和
+`nexus-flow/web/src/components/ui/__tests__/`。`.github/` 等点开头目录由目录规则
+单独允许，不占完整路径例外。
 
-## 2026-12-08 复核
+## 2026-12-08 顶层产品目录改名
 
-本轮扫描全部 1,896 个受 Git 跟踪路径，并逐个检查目录段、内容文件名、大小写
-冲突、空格和非 ASCII 字符。未发现新的普通目录或内容文件符合安全迁移条件，因此
-没有为制造改动而执行无收益的 `git mv`。所有仍非 kebab-case 的目录均属于上表
-登记的生态或兼容例外。
+ERIS-38 以 `873f178e29aac198f618e73cf2f117d89e3ecbcf` 之后的 `main` 为基线，
+使用 `git mv` 迁移两个仍不符合规则的顶层产品容器：
 
-命名检查器已按完整路径登记例外，不再豁免 `NexusFlow/` 或 `code_learning/` 的
-整个子树。新增的普通目录必须在产品根内部继续使用小写 kebab-case。
+| 旧路径 | 新路径 | 原因 |
+| --- | --- | --- |
+| `NexusFlow/` | `nexus-flow/` | 顶层第一方产品容器统一为小写 kebab-case |
+| `code_learning/` | `code-learning/` | 顶层第一方产品容器统一为小写 kebab-case |
+
+产品显示名 `NexusFlow` 以及租户、产品、指标和容器前缀 `code_learning` 不是文件
+系统路径，保持原值。迁移同步更新 CI `working-directory`、GitHub Actions 路径、
+Compose bind mount、初始化与高可用 PowerShell、E2E Python 工作目录、文档链接、
+测试命令和仓库说明。
+
+迁移一致性检查器现在会拒绝重新出现在受跟踪路径中的两个旧根，并要求本节登记
+两项顶层目录 rename。Git 历史检查从实际 rename 记录读取，不依赖文档自述。
 
 验证命令：
 
@@ -103,10 +109,21 @@ python ./scripts/check-docs.py
 | 检查 | 结果 |
 | --- | --- |
 | `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
-| `python scripts/check-naming-migration.py` | 通过，25 个真实 rename；4 个导入新增路径与 Git 历史一致 |
+| `python scripts/check-naming-migration.py` | 通过，25 个历史 rename、2 个顶层目录 rename；4 个导入新增路径与 Git 历史一致 |
 | `python scripts/check-docs.py` | 通过，220 个本地链接、48 个权威文件和 85 个人工维护文档 |
 | `python scripts/check-public.py` | 通过，1,896 个公开文件 |
 | `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
 | `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
 | `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
 | `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |
+| `go test ./...`、`go vet ./...`（`nexus-flow/backend`） | 通过 |
+| 学习者后端 `ruff` 与 66 个路径相关 pytest | 通过；完整 1,700+ 用例本轮未跑完，不计为通过 |
+| 学习者前端测试、typecheck、lint、build | 735 个测试通过，其余步骤通过 |
+| NexusFlow Web 测试、typecheck、build | 21 个测试通过，其余步骤通过 |
+| Electron 桌面端测试、typecheck、lint、build | 49 个测试通过，其余步骤通过 |
+| Agent Hub、faster-whisper、voice-worker、LlamaIndex pytest | 共 373 个测试通过 |
+| 清洁工作树执行 `setup-local.ps1` 和 `local.ps1 -Action config` | 路径初始化与单节点、高可用 Compose 渲染通过 |
+
+Alt Cunningham 的完整 pytest 套件本轮得到 1,745 个通过、73 个跳过、31 个失败和
+8 个错误；失败集中在未跟踪的本机配置缺少远端 LLM API Key、AI 标识端点及心跳
+夹具，与本次目录改名路径无关，因此不计为通过。桌面端相关测试已单独通过。

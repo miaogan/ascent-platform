@@ -31,18 +31,16 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 
 | 路径或名称 | 保留原因 |
 | --- | --- |
-| `NexusFlow/` | Go 工作区、Compose 构建上下文、镜像和历史记录依赖该名称 |
-| `code_learning/` | Python 导入、构建上下文、Compose 和历史记录依赖该名称 |
-| `alt-cunningham/ldt-mvp/` | `ldtflow`、脚本和部署约定依赖该模块路径 |
-| `alt-cunningham/ldt-mvp-desktop/` | Electron 打包标识、构建脚本和桌面客户端约定依赖该路径 |
-| `code_learning/backend/qbank_mcp/` | 可导入的 Python 包名 |
-| `NexusFlow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 |
-| `NexusFlow/web/src/components/ui/__tests__/` | Vitest 约定的测试目录名 |
+| `code-learning/backend/qbank_mcp/` | 可导入的 Python 包名 |
+| `nexus-flow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 |
+| `nexus-flow/web/src/components/ui/__tests__/` | Vitest 约定的测试目录名 |
 | `.github/` 等点开头目录 | Git、编辑器和 CI 工具的约定目录 |
 
-`NexusFlow/` 与 `code_learning/` 的例外只适用于顶层产品根，不延伸到整个子树。
-产品根内部新增的普通目录仍须使用小写 `kebab-case`。Python 包、React 组件、
-Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规则。
+顶层第一方产品容器同样使用小写 `kebab-case`：`code-learning/`、`nexus-flow/`
+和 `alt-cunningham/`。`NexusFlow` 仍可作为产品显示名、服务名和代码标识符使用，
+但不得再作为真实文件系统目录名。产品根内部新增的普通目录也须使用小写
+`kebab-case`。Python 包、React 组件、Go 测试、迁移文件和受工具控制的文件继续
+遵循各自生态规则。
 
 ## 对外契约例外
 
@@ -69,8 +67,8 @@ Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规�
 - 产品名、标准名、引用标题和无法可靠翻译的专有名词；
 - `third_party/`、`vendor/`、许可证原文和明确生成的报告或证据文件。当前生成
   例外包括 `assets/asset-register.md`、`assets/attribution.md`、
-  `NexusFlow/docs/e2e-evidence.md`、`docs/e2e-scenarios/` 下的编号场景记录、
-  `code_learning/docs/eval/` 报告和 `alt-cunningham/ldt-mvp/docs/evidence/` 的
+  `nexus-flow/docs/e2e-evidence.md`、`docs/e2e-scenarios/` 下的编号场景记录、
+  `code-learning/docs/eval/` 报告和 `alt-cunningham/ldt-mvp/docs/evidence/` 的
   长跑证据。
 
 翻译时必须同步核对事实，不得只替换语言。端口、权限、路径、命令和限制以当前
@@ -119,13 +117,22 @@ Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规�
 产品根、模块根、Python 包、React 组件、TypeScript 模块、锁文件、数据库标识、
 环境变量和对外契约继续保留生态名称。
 
-2026-12-08 再次检查全部 1,896 个受 Git 跟踪路径，没有发现可安全迁移的普通目录
-或内容文件名。当前出现的 `PascalCase`、`snake_case` 和大写名称均属于源码生态、
-测试约定或已登记契约，因此本轮没有新增 `git mv`。
+2026-12-08 的 ERIS-38 审计重新扫描全部受 Git 跟踪路径，并迁移了此前错误保留的
+两个顶层产品目录：
 
-以下风险继续显式保留：源码模块、产品根、Compose 资源、环境变量和已公开脚本
-仍位于既有路径。源码模块迁移需要导入依赖分析、镜像重建和兼容迁移，不能在
-文档整理中顺带完成。
+| 原路径 | 当前路径 | 处理 |
+| --- | --- | --- |
+| `NexusFlow/` | `nexus-flow/` | 使用 `git mv` 迁移全部受跟踪文件 |
+| `code_learning/` | `code-learning/` | 使用 `git mv` 迁移全部受跟踪文件 |
+
+同步更新了 CI 工作目录、Go/Python/TypeScript 路径消费者、Compose bind mount、
+PowerShell 初始化与高可用脚本、E2E 夹具、Markdown 链接和文档命令。
+`NexusFlow` 品牌名、`code_learning` 租户/产品和指标标识不属于文件系统路径，
+保持原值。当前普通受跟踪目录均符合小写 `kebab-case`；剩余非 kebab-case 目录只限
+上表的 Python、Vitest 和工具约定例外。
+
+源码模块、Compose 服务名、容器名、卷名、环境变量、租户 ID、产品 ID、指标名和
+已公开脚本命令仍是外部或持久化契约，本轮没有按外观做无依据的字符串替换。
 
 ## 检查方式
 
@@ -150,8 +157,8 @@ python ./scripts/check-naming-migration.py
 - `rag_legacy_unsupported.py`
 - `rag_api_unsupported.py`
 
-这些文件仅作为 `code_learning/legacy/` 或
-`code_learning/backend/tests/legacy/` 中的历史资料保留。
-`code_learning/docker-compose.yml`、`docker-compose.fusion.yml` 和
+这些文件仅作为 `code-learning/legacy/` 或
+`code-learning/backend/tests/legacy/` 中的历史资料保留。
+`code-learning/docker-compose.yml`、`docker-compose.fusion.yml` 和
 `docker-compose.ha.yml` 是受支持的部署入口。`VECTOR_MODE=nexusflow` 是兼容标记，
 不是可选模式；生产启动会拒绝 pgvector、SQLite、FAISS 和 Milvus 配置。
