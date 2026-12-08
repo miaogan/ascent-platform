@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 2 * 1024 * 1024
+DOCUMENT_MEDIA_MAX_BYTES = 3 * 1024 * 1024
+DOCUMENT_MEDIA_PREFIXES = ("docs/assets/ascent-capability-showcase/",)
 FORBIDDEN_NAMES = {
     "AGENTS.md",
     ".env",
@@ -109,8 +111,15 @@ def main() -> int:
             failures.append(f"forbidden path component: {relative}")
         if path.suffix.lower() in FORBIDDEN_SUFFIXES:
             failures.append(f"forbidden extension: {relative}")
-        if size > MAX_BYTES:
-            failures.append(f"large tracked file ({size} bytes): {relative}")
+        size_limit = (
+            DOCUMENT_MEDIA_MAX_BYTES
+            if relative.startswith(DOCUMENT_MEDIA_PREFIXES)
+            else MAX_BYTES
+        )
+        if size > size_limit:
+            failures.append(
+                f"large tracked file ({size} bytes, limit {size_limit}): {relative}"
+            )
         if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
         try:

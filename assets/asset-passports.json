@@ -552,6 +552,191 @@
       "sha256": "ab91cc73db643ba24cb097f4e4252ac2cd365b6878dd028f006981504e79fa5e",
       "public_entrypoints": ["/demo", "QuickCasePage"],
       "notes": "A model-provided voice. No named real-person or identity-matched clone claim is made."
+    },
+    {
+      "id": "ascent-platform-overview-gif",
+      "path": "docs/assets/ascent-capability-showcase/ascent-platform-overview.gif",
+      "tier": "green",
+      "kind": "video",
+      "title": "Ascent platform overview capability GIF",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-41-2026-12-08"
+      },
+      "creator": "Ascent ERIS-41 capability showcase",
+      "license": "LicenseRef-Live2D-Free-Material",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "Per Live2D Free Material License and Sample Data Terms for eligible users",
+      "attribution_required": true,
+      "attribution_text": "This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/ascent-capability-gif-provenance.md",
+          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "description": "ERIS-41 GIF source, material boundaries, Live2D terms, and hashes"
+        }
+      ],
+      "sha256": "08ed6378901c5e9144352fd9889d14372636376489d75809e6a663fd87e0801d",
+      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "notes": "Composition and product-card overlays are first-party. The GIF includes an unmodified Hiyori Momose page capture; no Live2D model, Cubism Core binary, or SDK licence is distributed."
+    },
+    {
+      "id": "digital-human-interaction-gif",
+      "path": "docs/assets/ascent-capability-showcase/digital-human-interaction.gif",
+      "tier": "green",
+      "kind": "video",
+      "title": "Digital Human interaction capability GIF",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-41-2026-12-08"
+      },
+      "creator": "Ascent ERIS-41 capability showcase",
+      "license": "LicenseRef-Live2D-Free-Material",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "Per Live2D Free Material License and Sample Data Terms for eligible users",
+      "attribution_required": true,
+      "attribution_text": "This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/ascent-capability-gif-provenance.md",
+          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "description": "ERIS-41 GIF source, material boundaries, Live2D terms, and hashes"
+        }
+      ],
+      "sha256": "a4c6e08851db0ef697b3ebc7b0bf6849319640ca67461b3c5eb904463a8aef24",
+      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "notes": "The Live2D page capture does not change the Hiyori design. The animation explicitly marks the interaction chain as a capability illustration, not a live model recording."
+    },
+    {
+      "id": "code-learning-ai-learning-gif",
+      "path": "docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif",
+      "tier": "green",
+      "kind": "video",
+      "title": "Code Learning AI learning capability GIF",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-41-2026-12-08"
+      },
+      "creator": "Ascent ERIS-41 capability showcase",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/ascent-capability-gif-provenance.md",
+          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "description": "ERIS-41 GIF source, material boundaries, and hashes"
+        }
+      ],
+      "sha256": "14c69a4884a07c158d65aa9d6a9a1fb45264c271101c6540458c0695a0299e18",
+      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "notes": "The tutorial and coach page are captures; the spoken-workflow panel is an explicit capability illustration and does not claim TTS or playback success."
+    },
+    {
+      "id": "nexusflow-enterprise-ai-foundation-gif",
+      "path": "docs/assets/ascent-capability-showcase/nexusflow-enterprise-ai-foundation.gif",
+      "tier": "green",
+      "kind": "video",
+      "title": "NexusFlow enterprise AI foundation capability GIF",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-41-2026-12-08"
+      },
+      "creator": "Ascent ERIS-41 capability showcase",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/ascent-capability-gif-provenance.md",
+          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "description": "ERIS-41 GIF source, material boundaries, and hashes"
+        }
+      ],
+      "sha256": "d9d9569cc87cabc172758ffcb573fe2b720186dc3dc6c7061f58632b1ee21e67",
+      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "notes": "Console, workflow, and authorization pages are captures; retrieval and cited-answer panels are explicit capability illustrations."
+    },
+    {
+      "id": "ascent-shared-voice-foundation-gif",
+      "path": "docs/assets/ascent-capability-showcase/ascent-shared-voice-foundation.gif",
+      "tier": "green",
+      "kind": "video",
+      "title": "Ascent shared voice foundation capability GIF",
+      "source": {
+        "type": "self_authored",
+        "revision": "ERIS-41-2026-12-08"
+      },
+      "creator": "Ascent ERIS-41 capability showcase",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "documented"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/ascent-capability-gif-provenance.md",
+          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "description": "ERIS-41 GIF source, material boundaries, and hashes"
+        }
+      ],
+      "sha256": "743c1f8122b1ed93825ac2f5c7aee6204bb61c44264c7b0d0e1afc8ce023c431",
+      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "notes": "Uses existing voice workbench and authorization captures plus a previously verified non-silent WAV metric; does not claim a new training or inference success."
     }
   ]
 }

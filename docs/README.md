@@ -7,6 +7,7 @@
 | --- | --- |
 | 产品与系统边界 | [架构](architecture.md) |
 | 运行时与失败边界 | [能力边界](capability-boundary.md) |
+| 五种产品能力动效与素材边界 | [Ascent 能力展示](ascent-capability-showcase.md) |
 | 数字人与 NexusFlow 集成 | [Digital Human 集成](digital-human-nexusflow-integration.md) |
 | 离线 ASR/TTS 能力与失败契约 | [语音能力](../nexus-flow/docs/speech-capabilities.md) |
 | 共享语音档案、授权、版本与迁移 | [共享语音底座](../nexus-flow/docs/shared-voice-foundation.md) |
