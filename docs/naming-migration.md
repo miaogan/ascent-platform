@@ -116,7 +116,7 @@ python ./scripts/check-docs.py
 
 本轮验证结果记录在[测试与证据](testing.md)及拉取请求说明中。
 
-## 本轮验证
+## ERIS-38 验证
 
 | 检查 | 结果 |
 | --- | --- |
@@ -140,3 +140,27 @@ Digital Human（当时称 Alt Cunningham）的完整 pytest 套件本轮得到 1
 73 个跳过、31 个失败和
 8 个错误；失败集中在未跟踪的本机配置缺少远端 LLM API Key、AI 标识端点及心跳
 夹具，与本次目录改名路径无关，因此不计为通过。桌面端相关测试已单独通过。
+
+## ERIS-40 验证
+
+ERIS-40 在上述验证基础上重新运行了改名直接影响的门禁：
+
+| 检查 | 结果 |
+| --- | --- |
+| `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
+| `python scripts/check-naming-migration.py` | 通过，25 个历史 rename、3 个顶层目录 rename；4 个导入新增路径与 Git 历史一致 |
+| `python scripts/check-docs.py` | 通过，221 个本地链接、48 个权威文件和 85 个人工维护文档 |
+| `python scripts/check-public.py` | 通过，1,896 个公开文件 |
+| `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
+| `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
+| `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
+| `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |
+| Digital Human 桌面端 `npm test` | 5 个 Node 测试和 44 个 Vitest 测试通过 |
+| Digital Human 桌面端 lint、typecheck、build | 通过 |
+| Digital Human Python 相关 TTS、NexusFlow、媒体和配置测试 | 60 个通过 |
+| Digital Human Go orchestrator `go test ./...` | 全部包通过 |
+| `nexus-flow/backend` `go test ./...` | 全部包通过 |
+| `shared_voice_e2e.py --help` 与 E2E 脚本 `py_compile` | 通过 |
+
+本轮没有重新跑完 Digital Human 的全部 1,700+ Python 用例，因此沿用上一节列出的
+外部配置限制，不把历史部分通过或本次聚焦测试写成完整套件通过。
