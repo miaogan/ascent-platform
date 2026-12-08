@@ -18,15 +18,66 @@
 数字人内部的 `ldt-mvp/` 与 `ldt-mvp-desktop/` 是兼容目录名，确保现有构建路径、
 测试和项目文档继续有效；顶层产品目录统一使用小写 `kebab-case`。
 
-Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 `code_learning` 栈、
+Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 Code Learning 栈、
 本地 pgvector/FAISS/Milvus 索引、本地模型或本地长期记忆存储。完整失败契约见
 [能力边界](docs/capability-boundary.md)。
 
 导入的 `digital-human/` 快照包含 NexusFlow 融合适配器。旧本地适配器只用于显式
 开发模式；融合开启时，绝不会在 NexusFlow 能力失败后提供降级。
 
-不存在嵌套的 `ascent-platform` 检出。请从本仓库根目录运行文档命令；独立维护的
-`code_learning` 和 `NexusFlow` GitHub 仓库仍作为原分支的归档来源。
+不存在嵌套的 `ascent-platform` 检出。请从本仓库根目录运行文档命令；Code Learning
+和 NexusFlow 的原始独立仓库仍作为归档来源。
+
+## 能力与架构一览
+
+> **一个共享 AI 底座，多个产品能力面。** NexusFlow 提供统一身份与权限、
+> RAG/知识检索、记忆、共享语音、模型接入、工作流和审计等共用能力，支撑
+> Code Learning、Digital Human 与 NexusFlow 企业 AI 控制面。
+
+![Ascent 由 Code Learning、Digital Human、NexusFlow 和一个共享 AI 底座组成](docs/assets/ascent-capability-showcase/ascent-platform-overview.gif)
+
+*Ascent 一屏看懂：产品卡片使用真实页面截帧，底座关系使用能力示意。*
+
+<details>
+<summary><strong>展开 4 张产品能力 GIF</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/digital-human-interaction.gif" alt="Digital Human 从人格选择、语音对话到 Live2D 响应的能力链路" width="100%" loading="lazy"></a><br>
+      <strong>Digital Human · 数字人交互</strong><br>
+      人格选择、语音对话、知识/记忆检索，以及 Live2D 口型、表情和动作。
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif" alt="Code Learning 从学习资料到可回放口播学习资源的链路" width="100%" loading="lazy"></a><br>
+      <strong>Code Learning · AI 口播学习</strong><br>
+      学习主题、口播稿与句级时间轴、声音合成、音频清单和学习播放器。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/nexusflow-enterprise-ai-foundation.gif" alt="NexusFlow 的身份权限、工作流、RAG、记忆和审计链路" width="100%" loading="lazy"></a><br>
+      <strong>NexusFlow · 企业 AI 底座</strong><br>
+      统一身份与授权、工作流、RAG/向量检索、记忆、来源回答和审计追踪。
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/ascent-shared-voice-foundation.gif" alt="Ascent 共享语音从参考音到产品复用和审计的能力链路" width="100%" loading="lazy"></a><br>
+      <strong>Ascent · 共享语音底座</strong><br>
+      参考音、声线 Profile、模型版本、产品授权、跨产品复用与审计。
+    </td>
+  </tr>
+</table>
+
+</details>
+
+完整能力链路、素材来源与使用边界见[能力展示详解](docs/ascent-capability-showcase.md)；
+统一身份与权限、RAG/知识检索、记忆、共享语音、模型接入和审计共同构成上述产品面
+的共用底座。运行时组件关系见后文[架构](#架构)。
+
+这些 GIF 由真实页面截帧与明确标注的能力示意组成，不是同一时点采集的端到端运行
+录屏；未展示实际模型生成、检索、ASR/TTS、训练或播放成功的环节，不作为已经执行
+的证据。可运行范围以[能力边界](docs/capability-boundary.md)和[测试](docs/testing.md)
+为准。
 
 ## 当前成熟度
 
@@ -79,8 +130,8 @@ E2E 路径。
 
 ```mermaid
 flowchart LR
-  User[Learner / administrator] --> Web[code_learning web]
-  Web --> Backend[code_learning backend]
+  User[Learner / administrator] --> Web[Code Learning web]
+  Web --> Backend[Code Learning backend]
   Web --> Gateway[NexusFlow Gateway]
   Backend --> Gateway
   Gateway --> Auth[Auth Service]
@@ -268,11 +319,8 @@ npm run build
 
 ## 发布谱系
 
-合并树基于：
-
-- `code_learning` branch `epic/blend` at `2f0db9e`
-- `NexusFlow` branch `epic/blend` at `a568f36`
-- local `alt_cunningham` branch `master` at `39f1a41`
+合并树基于 Code Learning、NexusFlow 和 Digital Human 三个产品根目录各自的归档
+来源与导入基线，具体源仓库、分支、commit、路径范围和回滚契约见[发布](docs/release.md)。
 
 单一根仓库包含两个项目的路径范围历史。公开历史在所有提交中排除内部任务目录、
 Agent 指令、本地路径和仅内部使用的源文档。谱系检查、成对清单和回滚契约见
