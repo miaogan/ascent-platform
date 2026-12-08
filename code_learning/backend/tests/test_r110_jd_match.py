@@ -227,6 +227,7 @@ def test_fusion_without_token_never_calls_upstream(
     from app.routers import jd as jd_router
 
     monkeypatch.setenv("NEXUSFLOW_ENABLED", "true")
+    monkeypatch.setenv("AUTH_MODE", "local")
     get_settings.cache_clear()
     called = {"value": False}
 
