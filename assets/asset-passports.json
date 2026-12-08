@@ -325,7 +325,10 @@
         }
       ],
       "sha256": "45392ee5c5cf22554d9bd31873d340e4c83a1d25bfce182a1286d6af437c4b4b",
-      "public_entrypoints": ["/demo", "QuickCasePage"]
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ]
     },
     {
       "id": "chengxian-procedural-avatar",
@@ -361,7 +364,10 @@
         }
       ],
       "sha256": "0c3f10faaac18cc659e985204ac315a6c425684b554d01707f9e491ff8b043f1",
-      "public_entrypoints": ["/demo", "QuickCasePage"]
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ]
     },
     {
       "id": "paper-tide-archive-room",
@@ -397,7 +403,10 @@
         }
       ],
       "sha256": "d170965150822cd6b7a82fbc98f31e4f97f4859418d8c2ff9c6db54e7d4ee4e3",
-      "public_entrypoints": ["/demo", "QuickCasePage"]
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ]
     },
     {
       "id": "archive-lamp-chime",
@@ -433,7 +442,10 @@
         }
       ],
       "sha256": "2f124e7ba2b628aa2ea0cbb74269f8aed1d562296ad85713d42e7f3ae9eb0ef2",
-      "public_entrypoints": ["/demo", "QuickCasePage"]
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ]
     },
     {
       "id": "kokoro-public-voice-config",
@@ -469,7 +481,10 @@
         }
       ],
       "sha256": "7b17130c8b9fb20c41790c4c0180100fde72dbe95e9978082a3db11c72613775",
-      "public_entrypoints": ["/demo", "QuickCasePage"],
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ],
       "notes": "The public case requires the self-hosted Kokoro service. Browser SpeechSynthesis is not an automatic fallback."
     },
     {
@@ -512,7 +527,10 @@
         }
       ],
       "sha256": "d106a8c5d6fa3a1ccd32ec5f6084569bfebea3d123dc7a591290607664e7c1e2",
-      "public_entrypoints": ["/demo", "scripts/serve_kokoro.py"],
+      "public_entrypoints": [
+        "/demo",
+        "scripts/serve_kokoro.py"
+      ],
       "notes": "The model checkpoint is operator-downloaded and excluded from the repository. The service verifies its SHA-256 before use."
     },
     {
@@ -550,7 +568,10 @@
         }
       ],
       "sha256": "ab91cc73db643ba24cb097f4e4252ac2cd365b6878dd028f006981504e79fa5e",
-      "public_entrypoints": ["/demo", "QuickCasePage"],
+      "public_entrypoints": [
+        "/demo",
+        "QuickCasePage"
+      ],
       "notes": "A model-provided voice. No named real-person or identity-matched clone claim is made."
     },
     {
@@ -582,12 +603,14 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
           "description": "ERIS-41 GIF source, material boundaries, Live2D terms, and hashes"
         }
       ],
       "sha256": "08ed6378901c5e9144352fd9889d14372636376489d75809e6a663fd87e0801d",
-      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "public_entrypoints": [
+        "docs/ascent-capability-showcase.md"
+      ],
       "notes": "Composition and product-card overlays are first-party. The GIF includes an unmodified Hiyori Momose page capture; no Live2D model, Cubism Core binary, or SDK licence is distributed."
     },
     {
@@ -598,10 +621,10 @@
       "title": "Digital Human interaction capability GIF",
       "source": {
         "type": "self_authored",
-        "revision": "ERIS-41-2026-12-08"
+        "revision": "local-rebuild-2026-12-08"
       },
       "creator": "Ascent ERIS-41 capability showcase",
-      "license": "LicenseRef-Live2D-Free-Material",
+      "license": "LicenseRef-Ascent-First-Party",
       "rights": {
         "commercial": "allowed",
         "public_redistribution": "allowed",
@@ -609,9 +632,9 @@
         "ai_synthesis": "not_applicable"
       },
       "territory": "worldwide",
-      "term": "Per Live2D Free Material License and Sample Data Terms for eligible users",
-      "attribution_required": true,
-      "attribution_text": "This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
       "consent": {
         "portrait": "not_applicable",
         "voice": "not_applicable"
@@ -619,13 +642,15 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
-          "description": "ERIS-41 GIF source, material boundaries, Live2D terms, and hashes"
+          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "description": "GIF source, capture provenance, placeholder-avatar boundary, and hashes"
         }
       ],
-      "sha256": "a4c6e08851db0ef697b3ebc7b0bf6849319640ca67461b3c5eb904463a8aef24",
-      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
-      "notes": "The Live2D page capture does not change the Hiyori design. The animation explicitly marks the interaction chain as a capability illustration, not a live model recording."
+      "sha256": "e9138bebccda5b57e8d157f83e631603aff2f29542410004368e8098cd019b3d",
+      "public_entrypoints": [
+        "docs/ascent-capability-showcase.md"
+      ],
+      "notes": "Rebuilt on 2026-12-08 from existing repository evidence captures showing the application's own synthetic placeholder avatar. No Live2D model frames, no restricted persona assets, and no live ASR/TTS capture; the animation is labelled as a capability-chain illustration."
     },
     {
       "id": "code-learning-ai-learning-gif",
@@ -635,7 +660,7 @@
       "title": "Code Learning AI learning capability GIF",
       "source": {
         "type": "self_authored",
-        "revision": "ERIS-41-2026-12-08"
+        "revision": "local-rebuild-2026-12-08"
       },
       "creator": "Ascent ERIS-41 capability showcase",
       "license": "LicenseRef-Ascent-First-Party",
@@ -656,13 +681,15 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
-          "description": "ERIS-41 GIF source, material boundaries, and hashes"
+          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "description": "GIF source, capture provenance, synthetic-data boundary, and hashes"
         }
       ],
-      "sha256": "14c69a4884a07c158d65aa9d6a9a1fb45264c271101c6540458c0695a0299e18",
-      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
-      "notes": "The tutorial and coach page are captures; the spoken-workflow panel is an explicit capability illustration and does not claim TTS or playback success."
+      "sha256": "9bf6370221f067c45275967dbc6b75ead6e80bb312f0e22d3f2ec895be658ce9",
+      "public_entrypoints": [
+        "docs/ascent-capability-showcase.md"
+      ],
+      "notes": "Rebuilt on 2026-12-08 from nine real local single-node learner page captures covering resume/profile, evidence, versions, job match, interview, report, practice, sandbox and coach. Page data is synthetic demo data."
     },
     {
       "id": "nexusflow-enterprise-ai-foundation-gif",
@@ -672,7 +699,7 @@
       "title": "NexusFlow enterprise AI foundation capability GIF",
       "source": {
         "type": "self_authored",
-        "revision": "ERIS-41-2026-12-08"
+        "revision": "local-rebuild-2026-12-08"
       },
       "creator": "Ascent ERIS-41 capability showcase",
       "license": "LicenseRef-Ascent-First-Party",
@@ -693,13 +720,15 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
-          "description": "ERIS-41 GIF source, material boundaries, and hashes"
+          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "description": "GIF source, capture provenance, measured-value boundary, and hashes"
         }
       ],
-      "sha256": "d9d9569cc87cabc172758ffcb573fe2b720186dc3dc6c7061f58632b1ee21e67",
-      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
-      "notes": "Console, workflow, and authorization pages are captures; retrieval and cited-answer panels are explicit capability illustrations."
+      "sha256": "83f59db35dd91fbdcbed787e7088482d34d6add9cdff69cc8b9bb74ca05921be",
+      "public_entrypoints": [
+        "docs/ascent-capability-showcase.md"
+      ],
+      "notes": "Rebuilt on 2026-12-08 from six real local single-node console captures (overview, users, workflow, search, cited answer, audit). The measured-summary panel quotes values observed in the same local acceptance run; the animation is not a live recording."
     },
     {
       "id": "ascent-shared-voice-foundation-gif",
@@ -730,13 +759,249 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "fc66bc36d0c322f7790cc88aeda1b43dbd71878752d2d58f7259ebc1e3556901",
+          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
           "description": "ERIS-41 GIF source, material boundaries, and hashes"
         }
       ],
       "sha256": "743c1f8122b1ed93825ac2f5c7aee6204bb61c44264c7b0d0e1afc8ce023c431",
-      "public_entrypoints": ["docs/ascent-capability-showcase.md"],
+      "public_entrypoints": [
+        "docs/ascent-capability-showcase.md"
+      ],
       "notes": "Uses existing voice workbench and authorization captures plus a previously verified non-silent WAV metric; does not claim a new training or inference success."
+    },
+    {
+      "id": "local-deployment-health-endpoint",
+      "path": "docs/assets/local-deployment/01-health-endpoint.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment health response capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "205956d0bd1ef56e8d493824f8739c856d0843312f47ee0e2315233833dceb90",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Unauthenticated /health response from the running single-node stack; contains no credentials."
+    },
+    {
+      "id": "local-deployment-login-page",
+      "path": "docs/assets/local-deployment/02-login-page.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment login page capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "34eacecd4c212dbabe62ddd5294f696beee05815c2875e1aced2ac3d8f19985e",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Captured before any credential was typed; no password field content is present."
+    },
+    {
+      "id": "local-deployment-workbench",
+      "path": "docs/assets/local-deployment/03-workbench-after-login.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment learner workbench capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "d0e509e3819287050d7f2fabde6add1dccf3d485917b7ead37e16f37ad5a6665",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Learner workbench after a real RS256 cookie login; no credentials or tokens are visible."
+    },
+    {
+      "id": "local-deployment-learner-profile",
+      "path": "docs/assets/local-deployment/04-learner-profile.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment learner profile capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "edc6e95375cb3a78676efe8654355767329834b138071dabcb849e1a63d0bac5",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Learner profile surface served by the fused stack; contains no personal data beyond the seeded local account."
+    },
+    {
+      "id": "local-deployment-embedded-console",
+      "path": "docs/assets/local-deployment/05-embedded-console.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment embedded console capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "a36d5437064670bb3944547b9df9c9863f61a90f45b67589c782fcd07fbfb2eb",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Console overview shows real component status and the degraded local drivers observed in this run."
+    },
+    {
+      "id": "local-deployment-console-users",
+      "path": "docs/assets/local-deployment/06-console-users.png",
+      "tier": "green",
+      "kind": "document",
+      "title": "Local single-node deployment console user management capture",
+      "source": {
+        "type": "self_authored",
+        "revision": "local-deployment-2026-12-08"
+      },
+      "creator": "Ascent local deployment walkthrough",
+      "license": "LicenseRef-Ascent-First-Party",
+      "rights": {
+        "commercial": "allowed",
+        "public_redistribution": "allowed",
+        "modification": "allowed",
+        "ai_synthesis": "not_applicable"
+      },
+      "territory": "worldwide",
+      "term": "perpetual",
+      "attribution_required": false,
+      "attribution_text": "",
+      "consent": {
+        "portrait": "not_applicable",
+        "voice": "not_applicable"
+      },
+      "evidence": [
+        {
+          "path": "assets/evidence/local-deployment-screenshots.md",
+          "sha256": "b0048fa9ecb72bcd8b0d3a815d6f6667b31aa16165fb86c181032d1fb54c5faa",
+          "description": "Local deployment walkthrough capture method, content boundaries, and hashes"
+        }
+      ],
+      "sha256": "787e33625f281cb4ba906c28a284b8b4c5010009786c2904f62e02c6296bcfba",
+      "public_entrypoints": [
+        "docs/local-deployment-walkthrough.md"
+      ],
+      "notes": "Console user management page showing only seeded local accounts; no credentials are displayed."
     }
   ]
 }

@@ -45,21 +45,21 @@ Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/digital-human-interaction.gif" alt="Digital Human 从人格选择、语音对话到 Live2D 响应的能力链路" width="100%" loading="lazy"></a><br>
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/digital-human-interaction.gif" alt="Digital Human 从一句弹幕到形象反馈的能力链路" width="100%" loading="lazy"></a><br>
       <strong>Digital Human · 数字人交互</strong><br>
-      人格选择、语音对话、知识/记忆检索，以及 Live2D 口型、表情和动作。
+      从一句弹幕到完整形象反馈：人格选择、语音输入、ASR、检索、回复与 TTS、口型表情动作。
     </td>
     <td width="50%" valign="top">
-      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif" alt="Code Learning 从学习资料到可回放口播学习资源的链路" width="100%" loading="lazy"></a><br>
-      <strong>Code Learning · AI 口播学习</strong><br>
-      学习主题、口播稿与句级时间轴、声音合成、音频清单和学习播放器。
+      <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif" alt="Code Learning 从简历到能力证据、面试与练习的闭环" width="100%" loading="lazy"></a><br>
+      <strong>Code Learning · 能力证据闭环</strong><br>
+      简历解析、画像与证据、对岗面试与报告、练习沙箱与补强教练。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/nexusflow-enterprise-ai-foundation.gif" alt="NexusFlow 的身份权限、工作流、RAG、记忆和审计链路" width="100%" loading="lazy"></a><br>
       <strong>NexusFlow · 企业 AI 底座</strong><br>
-      统一身份与授权、工作流、RAG/向量检索、记忆、来源回答和审计追踪。
+      统一身份与授权、工作流编排、混合检索、带来源回答和审计追踪。
     </td>
     <td width="50%" valign="top">
       <a href="docs/ascent-capability-showcase.md"><img src="docs/assets/ascent-capability-showcase/ascent-shared-voice-foundation.gif" alt="Ascent 共享语音从参考音到产品复用和审计的能力链路" width="100%" loading="lazy"></a><br>

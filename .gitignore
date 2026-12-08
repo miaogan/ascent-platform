@@ -89,3 +89,6 @@ Thumbs.db
 # Container/runtime working directories
 data/
 .ascent-import/
+
+# 助手会话工作日志（不属于项目交付物）
+.workbuddy/
