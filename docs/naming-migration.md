@@ -109,10 +109,21 @@ python ./scripts/check-docs.py
 | 检查 | 结果 |
 | --- | --- |
 | `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
-| `python scripts/check-naming-migration.py` | 通过，25 个真实 rename；4 个导入新增路径与 Git 历史一致 |
+| `python scripts/check-naming-migration.py` | 通过，25 个历史 rename、2 个顶层目录 rename；4 个导入新增路径与 Git 历史一致 |
 | `python scripts/check-docs.py` | 通过，220 个本地链接、48 个权威文件和 85 个人工维护文档 |
 | `python scripts/check-public.py` | 通过，1,896 个公开文件 |
 | `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
 | `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
 | `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
 | `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |
+| `go test ./...`、`go vet ./...`（`nexus-flow/backend`） | 通过 |
+| 学习者后端 `ruff` 与 66 个路径相关 pytest | 通过；完整 1,700+ 用例本轮未跑完，不计为通过 |
+| 学习者前端测试、typecheck、lint、build | 735 个测试通过，其余步骤通过 |
+| NexusFlow Web 测试、typecheck、build | 21 个测试通过，其余步骤通过 |
+| Electron 桌面端测试、typecheck、lint、build | 49 个测试通过，其余步骤通过 |
+| Agent Hub、faster-whisper、voice-worker、LlamaIndex pytest | 共 373 个测试通过 |
+| 清洁工作树执行 `setup-local.ps1` 和 `local.ps1 -Action config` | 路径初始化与单节点、高可用 Compose 渲染通过 |
+
+Alt Cunningham 的完整 pytest 套件本轮得到 1,745 个通过、73 个跳过、31 个失败和
+8 个错误；失败集中在未跟踪的本机配置缺少远端 LLM API Key、AI 标识端点及心跳
+夹具，与本次目录改名路径无关，因此不计为通过。桌面端相关测试已单独通过。
