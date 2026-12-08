@@ -158,25 +158,25 @@ describe('PersonaManagementPage', () => {
     expect(featureApi.listDrafts).not.toHaveBeenCalled()
   })
 
+  // 这两个用例都要等一串异步 mock 结算后才能断言，CI runner 比本地慢，
+  // 默认 1000ms 会偶发超时（曾出现「找不到 /草稿审阅/」与「找不到 /深链接已不存在/」）。
+  // 显式放宽到 5000ms，失败时仍会报真实断言错误而不是超时。
   it('clears loaded business data when a refresh returns 403 after role revocation', async () => {
     featureApi.listVersions
       .mockResolvedValueOnce({ versions: [version()], count: 1 })
       .mockRejectedValueOnce(new ApiError(403, 'admin permission removed'))
     renderPage('/persona-management?persona=alt&team=_default&profile=private&shareable=false&draft=drf-1')
-    await screen.findByRole('heading', { name: /草稿审阅/ })
+    await screen.findByRole('heading', { name: /草稿审阅/ }, { timeout: 5000 })
     fireEvent.click(screen.getByRole('button', { name: '刷新台账' }))
-    expect(await screen.findByRole('heading', { name: '没有管理人格的权限' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: '没有管理人格的权限' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /草稿审阅/ })).not.toBeInTheDocument()
-  })
+  }, 10000)
 
   it('shapes the loading skeleton, then recovers a missing deep link without clearing the ledger', async () => {
     let resolveVersions: ((value: unknown) => void) | undefined
     featureApi.listVersions.mockReturnValueOnce(new Promise((resolve) => { resolveVersions = resolve }))
-    featureApi.getVersion.mockImplementation((_scope, id) =>
-      id === 'missing'
-        ? Promise.reject(new Error('missing'))
-        : Promise.resolve(version())
-    )
     const { ApiError } = await import('../../api')
     featureApi.getVersion.mockImplementation((_scope, id) =>
       id === 'missing'
@@ -185,13 +185,13 @@ describe('PersonaManagementPage', () => {
     )
     renderPage('/persona-management?persona=alt&team=_default&profile=private&shareable=false&version=missing')
     resolveVersions?.({ versions: [version()], count: 1 })
-    expect(await screen.findByText(/深链接已不存在/)).toBeInTheDocument()
-    expect(await screen.findByText('v1 · 版本详情')).toBeInTheDocument()
+    expect(await screen.findByText(/深链接已不存在/, {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('v1 · 版本详情', {}, { timeout: 5000 })).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getByTestId('location').textContent).toContain('version=ver-1')
-    })
+    }, { timeout: 5000 })
     expect(featureApi.listVersions).toHaveBeenCalledTimes(1)
-  })
+  }, 10000)
 
   it('keeps a content-shaped skeleton visible while the initial module request is slow', async () => {
     let resolvePersonas: ((value: unknown) => void) | undefined
