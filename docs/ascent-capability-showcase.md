@@ -8,7 +8,8 @@ NexusFlow、Code Learning 和 Digital Human 三种产品面。
 训练或播放成功环节，不能从这些动效推断为已经真实执行。运行时行为、失败关闭
 契约和证据入口以[能力边界](capability-boundary.md)及[测试](testing.md)为准。
 
-概览动效包含 Live2D 官方 Hiyori Momose 示例角色的页面截帧。角色设计未作修改；
+概览动效与 Digital Human 动效都包含 Live2D 官方 Hiyori Momose 示例角色的渲染截帧。
+角色设计未作修改；
 仓库不分发模型或 Cubism Core 二进制，Live2D SDK 的产品部署许可仍需单独确认。
 署名与使用边界见[资产署名](../assets/attribution.md)和
 [GIF 来源记录](../assets/evidence/ascent-capability-gif-provenance.md)。
@@ -24,10 +25,10 @@ NexusFlow、Code Learning 和 Digital Human 三种产品面。
 
 ![Digital Human 从一句弹幕到形象反馈的能力链路](assets/ascent-capability-showcase/digital-human-interaction.gif)
 
-展示选择人格、弹幕与语音输入、ASR、人格/知识/记忆检索、回复生成与 TTS、形象
-口型/表情/动作的完整能力链路。左侧截帧是应用自带的合成占位形象，不是受限主播
-人格素材；动效已标注“能力链路展示 · 非实时模型录屏”，本轮没有采集实时 ASR、TTS
-或模型驱动画面。
+展示选择人格、语音与文本输入、ASR、人格/知识/记忆检索、回复生成与 TTS、形象
+口型/表情/动作的完整能力链路。左侧形象是 Live2D 官方 Hiyori 示例模型在应用中的
+真实渲染截帧，不是受限主播人格素材；人格下拉框与音频波形为动效示意。动效已标注
+“能力链路展示 · 非实时模型录屏”，本轮没有采集实时 ASR、TTS 或模型驱动画面。
 
 ## Code Learning 能力证据闭环
 

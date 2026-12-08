@@ -10,6 +10,13 @@ Do not edit by hand.
 - License: `LicenseRef-Live2D-Free-Material`
 - Attribution: This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.
 
+## Digital Human interaction capability GIF
+
+- Asset ID: `digital-human-interaction-gif`
+- Path: `docs/assets/ascent-capability-showcase/digital-human-interaction.gif`
+- License: `LicenseRef-Live2D-Free-Material`
+- Attribution: This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.
+
 ## Kokoro-82M-v1.1-zh model and runtime lock
 
 - Asset ID: `kokoro-tts-model-lock`

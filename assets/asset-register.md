@@ -21,7 +21,7 @@ Do not edit by hand.
 | `chengxian-persona` | persona | `LicenseRef-Ascent-First-Party` | `45392ee5c5cf` | `digital-human/frontend/src/quick-case/persona.json` |
 | `chengxian-procedural-avatar` | avatar | `LicenseRef-Ascent-First-Party` | `0c3f10faaac1` | `digital-human/frontend/src/quick-case/avatar.json` |
 | `code-learning-ai-learning-gif` | video | `LicenseRef-Ascent-First-Party` | `9bf6370221f0` | `docs/assets/ascent-capability-showcase/code-learning-ai-learning.gif` |
-| `digital-human-interaction-gif` | video | `LicenseRef-Ascent-First-Party` | `e9138bebccda` | `docs/assets/ascent-capability-showcase/digital-human-interaction.gif` |
+| `digital-human-interaction-gif` | video | `LicenseRef-Live2D-Free-Material` | `635fc4134a77` | `docs/assets/ascent-capability-showcase/digital-human-interaction.gif` |
 | `kokoro-public-voice-config` | voice | `LicenseRef-Ascent-First-Party` | `7b17130c8b9f` | `digital-human/frontend/src/quick-case/voice.json` |
 | `kokoro-tts-model-lock` | model | `Apache-2.0` | `d106a8c5d6fa` | `assets/kokoro-model-lock.json` |
 | `kokoro-zh-voice-zf-001` | voice | `Apache-2.0` | `ab91cc73db64` | `assets/kokoro-voice-zf-001.json` |

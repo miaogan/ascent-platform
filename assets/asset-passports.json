@@ -603,7 +603,7 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "sha256": "c5ef8904894262f13ac45d56e016c3cd510696c454e320f7111fc47600457081",
           "description": "ERIS-41 GIF source, material boundaries, Live2D terms, and hashes"
         }
       ],
@@ -621,10 +621,10 @@
       "title": "Digital Human interaction capability GIF",
       "source": {
         "type": "self_authored",
-        "revision": "local-rebuild-2026-12-08"
+        "revision": "local-rebuild-2026-12-08-hiyori"
       },
       "creator": "Ascent ERIS-41 capability showcase",
-      "license": "LicenseRef-Ascent-First-Party",
+      "license": "LicenseRef-Live2D-Free-Material",
       "rights": {
         "commercial": "allowed",
         "public_redistribution": "allowed",
@@ -633,8 +633,8 @@
       },
       "territory": "worldwide",
       "term": "perpetual",
-      "attribution_required": false,
-      "attribution_text": "",
+      "attribution_required": true,
+      "attribution_text": "This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author's sole discretion.",
       "consent": {
         "portrait": "not_applicable",
         "voice": "not_applicable"
@@ -642,15 +642,15 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
-          "description": "GIF source, capture provenance, placeholder-avatar boundary, and hashes"
+          "sha256": "c5ef8904894262f13ac45d56e016c3cd510696c454e320f7111fc47600457081",
+          "description": "GIF source, capture provenance, Hiyori Live2D boundary, and hashes"
         }
       ],
-      "sha256": "e9138bebccda5b57e8d157f83e631603aff2f29542410004368e8098cd019b3d",
+      "sha256": "635fc4134a776616c5771ba26afeac766dcdcdb25011f735fe90b0da3a77acb5",
       "public_entrypoints": [
         "docs/ascent-capability-showcase.md"
       ],
-      "notes": "Rebuilt on 2026-12-08 from existing repository evidence captures showing the application's own synthetic placeholder avatar. No Live2D model frames, no restricted persona assets, and no live ASR/TTS capture; the animation is labelled as a capability-chain illustration."
+      "notes": "Rebuilt on 2026-12-08 from existing repository captures of the Live2D official Hiyori sample model rendered in the application. Frames are cropped to the avatar stage only; character design unchanged. No restricted persona assets, no live ASR/TTS capture; the animation is labelled as a capability-chain illustration."
     },
     {
       "id": "code-learning-ai-learning-gif",
@@ -681,7 +681,7 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "sha256": "c5ef8904894262f13ac45d56e016c3cd510696c454e320f7111fc47600457081",
           "description": "GIF source, capture provenance, synthetic-data boundary, and hashes"
         }
       ],
@@ -720,7 +720,7 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "sha256": "c5ef8904894262f13ac45d56e016c3cd510696c454e320f7111fc47600457081",
           "description": "GIF source, capture provenance, measured-value boundary, and hashes"
         }
       ],
@@ -759,7 +759,7 @@
       "evidence": [
         {
           "path": "assets/evidence/ascent-capability-gif-provenance.md",
-          "sha256": "f2e848a4d05c7f923b9d0e64a498b42770b6fd735e6cc7fe0d59bb646e2cb6b4",
+          "sha256": "c5ef8904894262f13ac45d56e016c3cd510696c454e320f7111fc47600457081",
           "description": "ERIS-41 GIF source, material boundaries, and hashes"
         }
       ],
