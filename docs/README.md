@@ -17,6 +17,7 @@
 | 数字人集成回归 | [集成回归](integration-regression.md) |
 | 受管资产护照 | [资产控制](../assets/README.md) |
 | 单节点与高可用运行 | [部署](deployment.md) |
+| 单节点实跑命令、验收与截图 | [本地单节点部署走查](local-deployment-walkthrough.md) |
 | 多副本验证 | [高可用验证](ha.md) |
 | 本地性能证据 | [容量](capacity.md) |
 | 测试矩阵与证据 | [测试](testing.md) |

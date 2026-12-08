@@ -29,6 +29,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-local.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action up
 ```
 
+逐步展开、实际输出、验收实测和页面截图见
+[本地单节点部署走查](local-deployment-walkthrough.md)。
+
 初始化脚本创建被 Git 忽略的本机配置：
 
 | 文件 | 用途 |
@@ -56,12 +59,16 @@ Invoke-WebRequest http://127.0.0.1:8080/health
 
 1. `/health` 返回 HTTP `200`。
 2. Web 入口能够成功登录。
-3. `/api/me` 和 `/v1/me` 返回同一身份。
+3. `/api/me` 与 `/admin/engine/api/v1/me` 返回同一身份。学习者入口只把 `/api/`
+   代理到后端，入口根路径的 `/v1/me` 会回落到前端页面，不是平台 API。
 4. 上传小型文本或 Markdown 文档后任务达到 `COMPLETED`。
 5. RAG 搜索和问答返回有依据的结果。
 6. 沙箱中的 Python 能执行简单表达式。
 7. 内置空操作工作流能够完成。
 8. 管理员可以访问 `/admin/engine/`。
+
+一次真实执行的完整命令、输出、验收结果和页面截图见
+[本地单节点部署走查](local-deployment-walkthrough.md)。
 
 ## 停止、清理与查看日志
 
