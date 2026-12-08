@@ -20,17 +20,17 @@ MEDIA_OR_LOCAL_PATH = re.compile(
 )
 
 RESTRICTED_PATH_GLOBS = [
-    "alt-cunningham/ldt-mvp/data/consent/**",
-    "alt-cunningham/ldt-mvp/data/figure/**",
-    "alt-cunningham/ldt-mvp/data/persona/**",
-    "alt-cunningham/ldt-mvp/data/voices/**",
-    "alt-cunningham/ldt-mvp/models/**",
-    "alt-cunningham/ldt-mvp/out/**",
-    "alt-cunningham/ldt-mvp/outputs/**",
-    "alt-cunningham/ldt-mvp/docs/evidence/lipsync_check*",
-    "alt-cunningham/ldt-mvp-desktop/public/models/personas/**",
-    "alt-cunningham/ldt-mvp-desktop/public/models/whale-girl/**",
-    "alt-cunningham/ldt-mvp-desktop/public/vendor/models/**",
+    "digital-human/ldt-mvp/data/consent/**",
+    "digital-human/ldt-mvp/data/figure/**",
+    "digital-human/ldt-mvp/data/persona/**",
+    "digital-human/ldt-mvp/data/voices/**",
+    "digital-human/ldt-mvp/models/**",
+    "digital-human/ldt-mvp/out/**",
+    "digital-human/ldt-mvp/outputs/**",
+    "digital-human/ldt-mvp/docs/evidence/lipsync_check*",
+    "digital-human/ldt-mvp-desktop/public/models/personas/**",
+    "digital-human/ldt-mvp-desktop/public/models/whale-girl/**",
+    "digital-human/ldt-mvp-desktop/public/vendor/models/**",
     "**/live2dcubismcore.min.js",
 ]
 RESTRICTED_REFERENCE_TOKENS = [
@@ -220,9 +220,9 @@ def main() -> int:
         "restricted_path_globs": RESTRICTED_PATH_GLOBS,
         "restricted_reference_tokens": RESTRICTED_REFERENCE_TOKENS,
         "public_sample_roots": [
-            "alt-cunningham/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",
-            "alt-cunningham/ldt-mvp-desktop/src/quickCase.ts",
-            "alt-cunningham/ldt-mvp-desktop/src/quick-case",
+            "digital-human/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",
+            "digital-human/ldt-mvp-desktop/src/quickCase.ts",
+            "digital-human/ldt-mvp-desktop/src/quick-case",
             "assets/attribution.md",
         ],
         "files": sorted(rows, key=lambda item: item["path"]),

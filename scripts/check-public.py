@@ -118,14 +118,14 @@ def main() -> int:
         except (UnicodeDecodeError, OSError):
             continue
         for label, pattern in SECRET_PATTERNS.items():
-            if label == "openai-style-key" and not relative.startswith("alt-cunningham/"):
+            if label == "openai-style-key" and not relative.startswith("digital-human/"):
                 continue
             if pattern.search(text):
                 failures.append(f"{label}: {relative}")
         for label, pattern in PATH_PATTERNS.items():
             if (
                 label in {"windows-absolute-path", "windows-workspace-path"}
-                and not relative.startswith("alt-cunningham/")
+                and not relative.startswith("digital-human/")
             ):
                 continue
             if pattern.search(text):

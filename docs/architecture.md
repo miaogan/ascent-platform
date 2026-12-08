@@ -24,7 +24,7 @@ Ascent 将学习者产品与可复用平台能力分离。两者一起部署，�
   训练任务、离线推理、配额和只追加审计。参见
   [共享语音底座](../nexus-flow/docs/shared-voice-foundation.md)。
 
-### alt-cunningham
+### 数字人 / Digital Human（`digital-human/`）
 
 - 数字人后端、桌面客户端、实时形象驱动、采集和媒体同步；
 - 本地口型、形象驱动、唱歌和实时交互流水线。声音克隆与 TTS 授权/推理调用
@@ -64,7 +64,7 @@ flowchart TB
   Auth --> PG
   Gateway --> Redis[(Redis)]
   Worker --> Objects
-  Human[Digital-human client] --> HumanAPI[alt-cunningham API]
+  Human[Digital-human client] --> HumanAPI[digital-human API]
   HumanAPI --> Gateway
   HumanAPI --> Media[Local media pipeline]
   LearnerTTS[code_learning TTS batch] --> Gateway
@@ -111,7 +111,7 @@ PostgreSQL 保存身份、学习者数据、工作流事实、任务状态和审
 数字人应用不会建立第二套 AI 拓扑。融合模式下，其文本、嵌入、检索和长期记忆
 调用经过同一 NexusFlow 网关；只有实时媒体保留在本地。API 映射、隔离规则、
 失败契约和上线边界见
-[Alt Cunningham 与 NexusFlow 集成](alt-cunningham-nexusflow-integration.md)。
+[Digital Human 与 NexusFlow 集成](digital-human-nexusflow-integration.md)。
 
 ## 详细组件参考
 

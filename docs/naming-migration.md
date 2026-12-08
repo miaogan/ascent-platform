@@ -58,6 +58,10 @@
 | `alt-cunningham/ldt-mvp/docs/evidence/lipsync_check.csv` | `alt-cunningham/ldt-mvp/docs/evidence/lipsync-check.csv` | `git show --name-status d013a576` 与当前文件树 | 两个导入提交均直接新增最终路径 | 最终路径存在；旧记录中的 `tests` 目录从未包含该 CSV |
 | `alt-cunningham/ldt-mvp/services/singing/RVC_PIPELINE.md` | `alt-cunningham/ldt-mvp/services/singing/rvc-pipeline.md` | `git log --follow --name-status` 只返回最终路径新增 | `1a0dd8a`、`d013a576` 均为 `A` 最终路径，无 `R` | 最终路径存在；原名无公开历史 |
 
+以上路径记录的是 `d013a576` 导入时的事实。ERIS-40 已于 2026-12-08 把当前顶层
+根从 `alt-cunningham/` 真实迁移为 `digital-human/`，因此这些文件的当前路径
+均应把上述前缀替换为 `digital-human/`；历史提交中的旧前缀保持不变。
+
 ## 保留例外
 
 | 路径或名称 | 原因 | 引用边界 |
@@ -79,10 +83,12 @@
 ## 2026-12-08 顶层产品目录改名
 
 ERIS-38 以 `873f178e29aac198f618e73cf2f117d89e3ecbcf` 之后的 `main` 为基线，
-使用 `git mv` 迁移两个仍不符合规则的顶层产品容器：
+使用 `git mv` 迁移两个不符合规则的顶层产品容器；ERIS-40 以
+`cded920e3479f5ddd6aabd0e6f226ea5f252a9fd` 为基线，继续迁移数字人模块根：
 
 | 旧路径 | 新路径 | 原因 |
 | --- | --- | --- |
+| `alt-cunningham/` | `digital-human/` | 产品名称覆盖完整数字人能力，且保持小写 kebab-case |
 | `NexusFlow/` | `nexus-flow/` | 顶层第一方产品容器统一为小写 kebab-case |
 | `code_learning/` | `code-learning/` | 顶层第一方产品容器统一为小写 kebab-case |
 
@@ -91,8 +97,14 @@ ERIS-38 以 `873f178e29aac198f618e73cf2f117d89e3ecbcf` 之后的 `main` 为基�
 Compose bind mount、初始化与高可用 PowerShell、E2E Python 工作目录、文档链接、
 测试命令和仓库说明。
 
-迁移一致性检查器现在会拒绝重新出现在受跟踪路径中的两个旧根，并要求本节登记
-两项顶层目录 rename。Git 历史检查从实际 rename 记录读取，不依赖文档自述。
+ERIS-40 同时把 `docs/alt-cunningham-nexusflow-integration.md` 改名为
+`docs/digital-human-nexusflow-integration.md`，并把面向用户和开发者的第一方产品
+显示名统一为“数字人 / Digital Human”。持久化 `product_id=alt_cunningham`、
+历史 persona ID、导入源仓库名和既有 NexusFlow 参考音 metadata 不属于本地目录
+路径，本轮保留并在[命名规范](naming.md)中逐项说明。
+
+迁移一致性检查器现在会拒绝重新出现在受跟踪路径中的三个旧根，并要求本节登记
+三项顶层目录 rename。Git 历史检查从实际 rename 记录读取，不依赖文档自述。
 
 验证命令：
 
@@ -104,7 +116,7 @@ python ./scripts/check-docs.py
 
 本轮验证结果记录在[测试与证据](testing.md)及拉取请求说明中。
 
-## 本轮验证
+## ERIS-38 验证
 
 | 检查 | 结果 |
 | --- | --- |
@@ -124,6 +136,47 @@ python ./scripts/check-docs.py
 | Agent Hub、faster-whisper、voice-worker、LlamaIndex pytest | 共 373 个测试通过 |
 | 清洁工作树执行 `setup-local.ps1` 和 `local.ps1 -Action config` | 路径初始化与单节点、高可用 Compose 渲染通过 |
 
-Alt Cunningham 的完整 pytest 套件本轮得到 1,745 个通过、73 个跳过、31 个失败和
+Digital Human（当时称 Alt Cunningham）的完整 pytest 套件本轮得到 1,745 个通过、
+73 个跳过、31 个失败和
 8 个错误；失败集中在未跟踪的本机配置缺少远端 LLM API Key、AI 标识端点及心跳
 夹具，与本次目录改名路径无关，因此不计为通过。桌面端相关测试已单独通过。
+
+## ERIS-40 验证
+
+ERIS-40 在上述验证基础上重新运行了改名直接影响的门禁：
+
+| 检查 | 结果 |
+| --- | --- |
+| `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
+| `python scripts/check-naming-migration.py` | 通过，25 个历史 rename、3 个顶层目录 rename；4 个导入新增路径与 Git 历史一致 |
+| `python scripts/check-docs.py` | 通过，221 个本地链接、48 个权威文件和 85 个人工维护文档 |
+| `python scripts/check-public.py` | 通过，1,896 个公开文件 |
+| `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
+| `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
+| `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
+| `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |
+| Digital Human 桌面端 `npm test` | 5 个 Node 测试和 44 个 Vitest 测试通过 |
+| Digital Human 桌面端 lint、typecheck、build | 通过 |
+| Digital Human Python 相关 TTS、NexusFlow、媒体和配置测试 | 60 个通过 |
+| Digital Human Go orchestrator `go test ./...` | 全部包通过 |
+| `nexus-flow/backend` `go test ./...` | 全部包通过 |
+| `shared_voice_e2e.py --help` 与 E2E 脚本 `py_compile` | 通过 |
+
+本轮没有重新跑完 Digital Human 的全部 1,700+ Python 用例，因此沿用上一节列出的
+外部配置限制，不把历史部分通过或本次聚焦测试写成完整套件通过。
+
+### 文档展示名审计
+
+| 文档 | 旧展示方式 | 当前展示方式 |
+| --- | --- | --- |
+| 根 `README.md` | `alt-cunningham/` 模块、目录树和集成链接 | `digital-human/` 与数字人应用说明 |
+| `docs/architecture.md`、`docs/deployment.md` | `digital-human` 仅作为目录段标题 | “数字人 / Digital Human（`digital-human/`）” |
+| `CONTRIBUTING.md` | “仅有的两个顶层项目目录” | 三个顶层目录，并列出当前产品显示名 |
+| `digital-human/README.md` | “Alt Cunningham”标题 | “Digital Human”标题；兼容目录标识单独说明 |
+| `digital-human/ldt-mvp/README.md` | “LDT MVP 后端”标题 | “Digital Human 后端”标题 |
+| `docs/digital-human-nexusflow-integration.md` | “Alt Cunningham 与 NexusFlow 集成” | “Digital Human 与 NexusFlow 集成” |
+| `digital-human/docs/user-guide.md` | “LDT 数字分身”标题和“数字分身”任务名 | “数字人 / Digital Human”标题与“数字人”任务名 |
+| `digital-human/ldt-mvp/docs/architecture.md` | “LDT-MVP 本地实时数字分身”标题 | “Digital Human 本地实时数字人”，并单独标注历史代号 |
+| `digital-human/ldt-mvp/docs/rbac-matrix.md` | “LDT 数字分身”标题 | “数字人 / Digital Human”标题 |
+| `digital-human/ldt-mvp/docs/obs-checklist.md` | `LDT` 音频源和数字分身演示 | `Digital Human Audio` 与数字人演示 |
+| Web/Electron/API/Control/CLI | `LDT-MVP 数字人` 或 `LDT 数字人` | “数字人”或 `Digital Human`；兼容标识不变 |

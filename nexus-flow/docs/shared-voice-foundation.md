@@ -27,7 +27,7 @@
 | 数字人 `services/audio/tts.py` | CosyVoice、Kokoro、Edge、GPT-SoVITS 和参考音热切换重复实现 | 新增 `NexusFlowTTS` 适配器；旧引擎进入受控兼容期 |
 | 数字人 `libs/voice_model_pg.py`、`libs/voice_train_runner.py` | 本地 voice model 状态机、RVC 训练和审计与产品库绑定 | 通用状态机、版本、训练任务和审计迁入共享层；RVC 进程执行器保留为 worker |
 | 数字人 `services/api/routers/voice_model.py`、`voice_ref.py` | 12 个模型端点和本地参考音 CRUD | 改为网关代理，保留兼容期 |
-| `alt-cunningham/initdb/002_voice_model.sql` | 本地 `voice_model`、训练任务和审计表 | 迁移后可删除；兼容期保留只读回退 |
+| `digital-human/initdb/002_voice_model.sql` | 本地 `voice_model`、训练任务和审计表 | 迁移后可删除；兼容期保留只读回退 |
 | NexusFlow `internal/asset`、`internal/gateway`、`internal/speech` | 已有租户资产、权限、TTS、配额和能力审计 | 在其上扩展，不新建第二套运行栈 |
 
 ## 2. 稳定数据模型
@@ -288,7 +288,7 @@ go test ./internal/asset ./internal/speech ./internal/gateway ./internal/identit
 cd code-learning/backend
 python -m pytest --noconftest tests/test_shared_voice_adapter.py -q
 
-cd alt-cunningham/ldt-mvp
+cd digital-human/ldt-mvp
 python -m pytest tests/test_tts_nexusflow.py tests/test_tts_readiness.py -q
 ```
 

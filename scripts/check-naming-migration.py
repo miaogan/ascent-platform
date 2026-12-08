@@ -23,6 +23,10 @@ IMPORTED_PATHS = (
     "alt-cunningham/ldt-mvp/docs/evidence/lipsync-check.csv",
     "alt-cunningham/ldt-mvp/services/singing/rvc-pipeline.md",
 )
+CURRENT_IMPORTED_PATHS = tuple(
+    path.replace("alt-cunningham/", "digital-human/", 1)
+    for path in IMPORTED_PATHS
+)
 IMPORTED_OLD_SPELLINGS = (
     "alt-cunningham/docs/SCRIPTS.md",
     "alt-cunningham/docs/USER-GUIDE.md",
@@ -39,6 +43,7 @@ STALE_PATH_REFERENCES = (
 )
 TOP_LEVEL_RENAME_SECTION = "## 2026-12-08 顶层产品目录改名"
 TOP_LEVEL_RENAMES = {
+    ("alt-cunningham/", "digital-human/"),
     ("NexusFlow/", "nexus-flow/"),
     ("code_learning/", "code-learning/"),
 }
@@ -49,7 +54,7 @@ REFERENCE_ROOTS = (
     "CHANGELOG.md",
     "SECURITY.md",
     "docs/",
-    "alt-cunningham/",
+    "digital-human/",
 )
 REFERENCE_SUFFIXES = {".md", ".rst", ".txt"}
 TABLE_ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \|", re.MULTILINE)
@@ -269,7 +274,7 @@ def main() -> int:
             root = new_root.rstrip("/")
             if not any(relative.startswith(f"{root}/") for relative in tracked):
                 failures.append(f"renamed top-level project root is missing: {new_root}")
-        for path in IMPORTED_PATHS:
+        for path in CURRENT_IMPORTED_PATHS:
             if path not in tracked_set:
                 failures.append(f"final import path is not tracked: {path}")
 

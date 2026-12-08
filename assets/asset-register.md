@@ -15,21 +15,21 @@ Do not edit by hand.
 
 | ID | Kind | License | SHA-256 prefix | Path |
 | --- | --- | --- | --- | --- |
-| `archive-lamp-chime` | sound | `LicenseRef-Ascent-First-Party` | `2f124e7ba2b6` | `alt-cunningham/ldt-mvp-desktop/src/quick-case/soundscape.json` |
-| `chengxian-persona` | persona | `LicenseRef-Ascent-First-Party` | `45392ee5c5cf` | `alt-cunningham/ldt-mvp-desktop/src/quick-case/persona.json` |
-| `chengxian-procedural-avatar` | avatar | `LicenseRef-Ascent-First-Party` | `0c3f10faaac1` | `alt-cunningham/ldt-mvp-desktop/src/quick-case/avatar.json` |
-| `kokoro-public-voice-config` | voice | `LicenseRef-Ascent-First-Party` | `7b17130c8b9f` | `alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json` |
+| `archive-lamp-chime` | sound | `LicenseRef-Ascent-First-Party` | `2f124e7ba2b6` | `digital-human/ldt-mvp-desktop/src/quick-case/soundscape.json` |
+| `chengxian-persona` | persona | `LicenseRef-Ascent-First-Party` | `45392ee5c5cf` | `digital-human/ldt-mvp-desktop/src/quick-case/persona.json` |
+| `chengxian-procedural-avatar` | avatar | `LicenseRef-Ascent-First-Party` | `0c3f10faaac1` | `digital-human/ldt-mvp-desktop/src/quick-case/avatar.json` |
+| `kokoro-public-voice-config` | voice | `LicenseRef-Ascent-First-Party` | `7b17130c8b9f` | `digital-human/ldt-mvp-desktop/src/quick-case/voice.json` |
 | `kokoro-tts-model-lock` | model | `Apache-2.0` | `d106a8c5d6fa` | `assets/kokoro-model-lock.json` |
 | `kokoro-zh-voice-zf-001` | voice | `Apache-2.0` | `ab91cc73db64` | `assets/kokoro-voice-zf-001.json` |
-| `paper-tide-archive-room` | scene | `LicenseRef-Ascent-First-Party` | `d17096515082` | `alt-cunningham/ldt-mvp-desktop/src/quick-case/scene.json` |
-| `pixi-live2d-display-bundled` | runtime | `MIT` | `af1267e6d527` | `alt-cunningham/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js` |
-| `pixijs-7-4-2` | runtime | `MIT` | `f0c4bd153f12` | `alt-cunningham/ldt-mvp-desktop/public/vendor/pixi.min.js` |
-| `three-addon-buffer-geometry-r186` | runtime | `MIT` | `9fb63427ce66` | `alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js` |
-| `three-addon-gltf-loader-r186` | runtime | `MIT` | `131c0f78c01d` | `alt-cunningham/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js` |
-| `three-addon-skeleton-r186` | runtime | `MIT` | `b1632a703206` | `alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js` |
-| `three-core-r186` | runtime | `MIT` | `ab9f41753acf` | `alt-cunningham/ldt-mvp-desktop/public/vendor/three.core.js` |
-| `three-module-r186` | runtime | `MIT` | `9052042d676c` | `alt-cunningham/ldt-mvp-desktop/public/vendor/three.module.js` |
-| `three-vrm-3-5-5` | runtime | `MIT` | `bfc0f3bd49ee` | `alt-cunningham/ldt-mvp-desktop/public/vendor/three-vrm.module.js` |
+| `paper-tide-archive-room` | scene | `LicenseRef-Ascent-First-Party` | `d17096515082` | `digital-human/ldt-mvp-desktop/src/quick-case/scene.json` |
+| `pixi-live2d-display-bundled` | runtime | `MIT` | `af1267e6d527` | `digital-human/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js` |
+| `pixijs-7-4-2` | runtime | `MIT` | `f0c4bd153f12` | `digital-human/ldt-mvp-desktop/public/vendor/pixi.min.js` |
+| `three-addon-buffer-geometry-r186` | runtime | `MIT` | `9fb63427ce66` | `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js` |
+| `three-addon-gltf-loader-r186` | runtime | `MIT` | `131c0f78c01d` | `digital-human/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js` |
+| `three-addon-skeleton-r186` | runtime | `MIT` | `b1632a703206` | `digital-human/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js` |
+| `three-core-r186` | runtime | `MIT` | `ab9f41753acf` | `digital-human/ldt-mvp-desktop/public/vendor/three.core.js` |
+| `three-module-r186` | runtime | `MIT` | `9052042d676c` | `digital-human/ldt-mvp-desktop/public/vendor/three.module.js` |
+| `three-vrm-3-5-5` | runtime | `MIT` | `bfc0f3bd49ee` | `digital-human/ldt-mvp-desktop/public/vendor/three-vrm.module.js` |
 
 ## Local-only records
 

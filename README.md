@@ -11,18 +11,18 @@
   报告、练习以及管理员产品体验。
 - `nexus-flow/` 是 AI 平台，负责统一身份、网关、知识库、文档处理、检索与重排、
   Agent、工作流、沙箱执行、离线语音能力、计量和可观测性。
-- `alt-cunningham/` 是数字人应用，负责实时形象、采集、本地媒体传输、口型、唱歌、
+- `digital-human/` 是数字人应用，负责实时形象、采集、本地媒体传输、口型、唱歌、
   人格领域状态和本地语音工作流。融合模式下，其文本生成、嵌入、知识检索和长期
-  记忆通过[集成契约](docs/alt-cunningham-nexusflow-integration.md)调用 NexusFlow。
+  记忆通过[集成契约](docs/digital-human-nexusflow-integration.md)调用 NexusFlow。
 
-内部目录名称有意保持不变，以确保现有构建路径、Compose 文件、测试和项目文档继续
-有效。
+数字人内部的 `ldt-mvp/` 与 `ldt-mvp-desktop/` 是兼容目录名，确保现有构建路径、
+测试和项目文档继续有效；顶层产品目录统一使用小写 `kebab-case`。
 
 Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 `code_learning` 栈、
 本地 pgvector/FAISS/Milvus 索引、本地模型或本地长期记忆存储。完整失败契约见
 [能力边界](docs/capability-boundary.md)。
 
-导入的 `alt-cunningham/` 快照包含 NexusFlow 融合适配器。旧本地适配器只用于显式
+导入的 `digital-human/` 快照包含 NexusFlow 融合适配器。旧本地适配器只用于显式
 开发模式；融合开启时，绝不会在 NexusFlow 能力失败后提供降级。
 
 不存在嵌套的 `ascent-platform` 检出。请从本仓库根目录运行文档命令；独立维护的
@@ -102,7 +102,7 @@ flowchart LR
   Worker --> Object[(Object storage)]
   Speech --> Object
   Speech --> Model[ASR / TTS provider]
-  Human[alt-cunningham desktop] --> HumanAPI[Local digital-human API]
+  Human[digital-human desktop] --> HumanAPI[Local digital-human API]
   HumanAPI --> Gateway
   HumanAPI --> Media[Local ASR / TTS / avatar / singing]
 ```
@@ -115,7 +115,7 @@ flowchart LR
 .
 ├── code-learning/          学习者产品、API、Web UI、测试和 Compose 覆盖层
 ├── nexus-flow/              AI 平台、Go 服务、Python AI 服务和控制台
-├── alt-cunningham/         数字人后端、桌面客户端和媒体服务
+├── digital-human/         数字人后端、桌面客户端和媒体服务
 ├── deploy/                 Ascent 级本地 Compose 覆盖层和发布资产
 ├── docs/                   权威公开架构、部署、高可用和证据
 └── scripts/                初始化、生命周期、文档和公开树检查
@@ -128,8 +128,8 @@ flowchart LR
 - `nexus-flow/backend/` — Go 网关和平台服务
 - `nexus-flow/services/` — LlamaIndex 和 Agent Hub 服务
 - `nexus-flow/web/` — React 平台控制台
-- `alt-cunningham/ldt-mvp/` — Python 对话、形象、媒体和 API 服务
-- `alt-cunningham/ldt-mvp-desktop/` — React 与 Electron 数字人客户端
+- `digital-human/ldt-mvp/` — Python 对话、形象、媒体和 API 服务
+- `digital-human/ldt-mvp-desktop/` — React 与 Electron 数字人客户端
 
 ## 快速开始：本地单节点栈
 
@@ -278,9 +278,9 @@ npm run build
 Agent 指令、本地路径和仅内部使用的源文档。谱系检查、成对清单和回滚契约见
 [发布](docs/release.md)。
 
-`alt-cunningham/` 快照导入时未带原 Git 历史，因为原历史可能包含受限媒体。过滤后的
+`digital-human/` 快照导入时未带原 Git 历史，因为原历史可能包含受限媒体。过滤后的
 源码基线、排除项和命名变更记录在
-[导入来源](alt-cunningham/docs/import-provenance.md)。
+[导入来源](digital-human/docs/import-provenance.md)。
 
 ## 许可证与安全
 

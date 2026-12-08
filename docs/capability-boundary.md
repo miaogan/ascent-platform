@@ -16,10 +16,10 @@ Ascent 只支持一种运行架构：融合栈。`code_learning` 是学习者应
 `code-learning/legacy/` 下的文件是历史迁移参考，不受支持的启动脚本引用，也不得
 用于创建第二套应用栈。
 
-`alt-cunningham/` 导入与学习者应用使用同一融合 AI 边界。融合模式下，文本生成、
+`digital-human/` 导入与学习者应用使用同一融合 AI 边界。融合模式下，文本生成、
 嵌入、知识检索和长期记忆均调用 NexusFlow；媒体流水线保留在本地。旧模型、嵌入、
 检索和记忆适配器只是显式开发模式兼容代码，绝不能作为生产降级。完整契约见
-[Alt Cunningham 与 NexusFlow 集成](alt-cunningham-nexusflow-integration.md)。
+[Digital Human 与 NexusFlow 集成](digital-human-nexusflow-integration.md)。
 
 ## 融合模式的必需依赖
 

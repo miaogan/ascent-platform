@@ -42,7 +42,7 @@ services:
   kokoro-tts:
     profiles: ["speech-local"]
     build:
-      context: ../../alt-cunningham/ldt-mvp
+      context: ../../digital-human/ldt-mvp
       dockerfile: Dockerfile.kokoro
       args:
         TORCH_INDEX_URL: ${KOKORO_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
