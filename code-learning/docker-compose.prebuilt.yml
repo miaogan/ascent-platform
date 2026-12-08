@@ -1,0 +1,16 @@
+# 学习者应用的预构建镜像覆盖层。
+#
+# 用法（需与主 compose 文件叠加）：
+#   docker compose -f code-learning/docker-compose.yml \
+#                  -f code-learning/docker-compose.fusion.yml \
+#                  -f code-learning/docker-compose.prebuilt.yml up -d
+#
+# 环境变量约定与 deploy/compose.prebuilt.yml 一致。
+
+services:
+  backend:
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/ascent-single-backend:${ASCENT_IMAGE_TAG:-latest}
+    build: !reset null
+  frontend:
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/ascent-single-frontend:${ASCENT_IMAGE_TAG:-latest}
+    build: !reset null

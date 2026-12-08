@@ -187,9 +187,41 @@ flowchart LR
 
 ## 快速开始：本地单节点栈
 
+### 一键部署（Linux / macOS / Windows）
+
+```bash
+python scripts/quickstart.py --check       # 只检查前置条件
+python scripts/quickstart.py --prebuilt    # 推荐：拉取预构建镜像，首次约 3–5 分钟
+python scripts/quickstart.py               # 从源码构建，首次约 20–30 分钟
+```
+
+该脚本是 `setup-local.ps1` 与 `local.ps1` 的跨平台等价物：生成强随机密钥、不覆盖
+已有配置、不打印密钥值。其他动作：`--status`、`--down`、`--clean`、`--no-wait`。
+
+`--prebuilt` 拉取 15 个预构建镜像，跳过本地构建。镜像默认来自 GitHub Container
+Registry（`ghcr.io/miaogan/*`，公开仓库存储与流量免费、无匿名限流），可用
+`--registry` / `--namespace` / `--tag` 切换来源：
+
+```bash
+python scripts/quickstart.py --prebuilt                              # ghcr.io/miaogan/*:latest
+python scripts/quickstart.py --prebuilt --registry dockerhub         # miaogan/*:latest（Docker Hub）
+python scripts/quickstart.py --prebuilt --registry registry.example.com:5000 --namespace team
+```
+
+不经过脚本、直接用 compose 时，用 `ASCENT_IMAGE_PREFIX`（注册表 + 命名空间，不要带
+结尾斜杠）指定来源，例如 `ASCENT_IMAGE_PREFIX=miaogan` 走 Docker Hub。镜像由
+`python scripts/push-images.py --namespace <名字空间> [--registry ghcr]` 发布。
+
+### 分步执行（Windows PowerShell）
+
 前置条件：使用 Linux 容器引擎的 Docker Desktop、Windows PowerShell 5.1 或
-PowerShell 7、带 `generate_jwt_keys.py` 所需 NexusFlow 依赖的 Python 3，以及至少
-6 GiB 可用内存。启用本地嵌入/重排或完整可观测性配置时，组合栈需要更多内存。
+PowerShell 7、Python 3（需已安装 `cryptography` 包，用于生成 RS256 密钥：
+`pip install cryptography`），以及至少 6 GiB 可用内存。启用本地嵌入/重排或完整
+可观测性配置时，组合栈需要更多内存。
+
+首次启动会在容器内从 PyPI 拉取依赖并构建 15 个镜像，耗时约 20–30 分钟；镜像缓存
+命中后重启会快很多。19 个容器全部就绪通常需要 16 GiB 级别的 Docker 内存分配，
+6 GiB 仅够启动最小依赖集。
 
 在仓库根目录运行：
 
@@ -209,7 +241,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 `nexus-flow/deploy/.env` 读取生成的初始管理员密码。
 
 打开 <http://127.0.0.1:8080>。默认种子用户名为 `admin`；首次登录后修改生成的
-密码。学习者 API 位于 `/api` 后，平台 API 位于 `/v1` 后。
+密码。学习者 API 位于 `/api` 后，平台 API 位于 `/admin/engine/api/v1` 后——学习者
+入口只代理 `/api/`，入口根路径的 `/v1/*` 会回落到前端页面，不是平台 API。
 
 检查栈状态：
 
