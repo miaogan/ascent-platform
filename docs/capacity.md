@@ -1,13 +1,13 @@
-# Capacity evidence and limits
+# 容量证据与限制
 
-These measurements describe one local Docker Desktop machine and the checked-in
-topology. They are relative regression data, not production service-level objectives.
+以下数据来自一台本地 Docker Desktop 机器和仓库内拓扑。它们只是相对回归数据，
+不是生产服务等级目标。
 
-## Single-node baseline
+## 单节点基线
 
-Measured on 2026-12-03 with the final RS256 images:
+2026-12-03 使用最终 RS256 镜像测得：
 
-| Path | Concurrency | Successful requests | Throughput | p95 |
+| 路径 | 并发 | 成功请求 | 吞吐 | p95 |
 | --- | ---: | ---: | ---: | ---: |
 | Login | 4 | 12/12 | 72.12 req/s | 56.43 ms |
 | Refresh | 4 | 12/12 | 492.04 req/s | 8.25 ms |
@@ -17,48 +17,42 @@ Measured on 2026-12-03 with the final RS256 images:
 | Sandbox | 2 | 2/4 | 19.01 req/s | 177.45 ms |
 | Leap workflow | 1 | 1/1 | 0.30 req/s | 3347.26 ms |
 
-The 8-concurrency RAG run produced four `429`s and three `503`s. The sandbox run
-produced two `503`s. Those failures are capacity signals, not successful throughput.
+8 并发 RAG 运行产生 4 个 `429` 和 3 个 `503`；沙箱运行产生 2 个 `503`。这些
+失败是容量信号，不属于成功吞吐。
 
-A sustained `/api/me` run at four concurrent clients completed 11,501 attempts in 15
-seconds, but only 18 returned `200`; 11,483 returned `429`. The first observable limit
-was the default 120 requests/minute/IP application bucket, not CPU saturation.
+四个并发客户端的持续 `/api/me` 运行在 15 秒内完成 11,501 次尝试，但只有 18 次
+返回 `200`，11,483 次返回 `429`。首个可观察限制是默认每 IP 每分钟 120 次的应用
+令牌桶，而不是 CPU 饱和。
 
-## One versus two replicas
+## 单副本与双副本
 
-The HA run used four concurrent clients for ten seconds per path:
+高可用运行对每条路径使用四个并发客户端，持续十秒：
 
-| Path | One replica | Two replicas | Interpretation |
+| 路径 | 一个副本 | 两个副本 | 解释 |
 | --- | --- | --- | --- |
-| Login | 696 × `200`, 69.52 req/s | 708 × `200`, 70.76 req/s | No material gain; password hashing/auth remains the bottleneck. |
-| `/api/me` | 91 × `200`, 8,963 × `429` | 10,822 × `429` | The prior request exhausted the same shared IP bucket. |
-| RAG | 7,296 × `429` | 9,994 × `429` | Shared limiter already exhausted; not a valid throughput comparison. |
-| Gateway `/v1/me` | 599 × `200`, 9,907 × `429` | 599 × `200`, 9,418 × `429` | Identical success count confirms the Redis bucket did not scale with replicas. |
+| 登录 | 696 次 `200`，69.52 req/s | 708 次 `200`，70.76 req/s | 没有实质增益；密码哈希/认证仍是瓶颈。 |
+| `/api/me` | 91 次 `200`，8,963 次 `429` | 10,822 次 `429` | 前一个请求已耗尽同一共享 IP 桶。 |
+| RAG | 7,296 次 `429` | 9,994 次 `429` | 共享限流已耗尽，不能作为有效吞吐对比。 |
+| 网关 `/v1/me` | 599 次 `200`，9,907 次 `429` | 599 次 `200`，9,418 次 `429` | 成功数相同，证明 Redis 桶不随副本扩展。 |
 
-At the end of the capacity run, learner backend used roughly 113–124 MiB RSS per
-replica, gateway 15–16 MiB, auth 10–12 MiB, query 4–8 MiB, and worker 7–8 MiB.
-PostgreSQL had 43 connections and Redis 44 connected clients.
+容量运行结束时，学习者后端每个副本约占 113–124 MiB RSS，网关 15–16 MiB，认证
+10–12 MiB，查询 4–8 MiB，Worker 7–8 MiB。PostgreSQL 有 43 个连接，Redis 有
+44 个已连接客户端。
 
-## Conclusions
+## 结论
 
-- Multiple gateway replicas preserve the declared shared limit; they do not multiply
-  it.
-- Two application replicas did not prove linear scale-out. The first visible limits
-  were the shared IP bucket, gateway tenant bucket, and password hashing/auth path.
-- Sandbox concurrency must be quota- and queue-protected; the local run already
-  produced bounded upstream `503`s.
-- Production sizing must use production IP trust, real model services, independent
-  middleware, and a representative data volume.
+- 多个网关副本保持声明的共享限制，不会把限制按副本数倍增。
+- 两个应用副本未证明线性扩展。首个可见限制是共享 IP 桶、网关租户桶和密码
+  哈希/认证路径。
+- 沙箱并发必须由配额和队列保护；本地运行已出现有上游边界的 `503`。
+- 生产规格必须使用生产 IP 信任模型、真实模型服务、独立中间件和代表性数据量。
 
-## Capacity rerun
-
-Run:
+## 重跑容量测试
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action capacity
 ```
 
-For single-node capacity, use the script documented by its `--help` and record the
-exact commit, image digests, hardware, dataset size, model mode, concurrency, and
-failure counts. Never report only the aggregate request count while omitting `429` and
-`503` responses.
+单节点容量测试使用脚本 `--help` 中文档化的入口，并记录准确提交、镜像摘要、硬件、
+数据规模、模型模式、并发数和失败计数。不得只报告总请求数而省略 `429` 和 `503`
+响应。

@@ -1,47 +1,44 @@
 # code_learning
 
-`code_learning` is the learner-facing application inside **Ascent**. The directory
-name is retained for build paths and Git history; the product is Ascent.
+`code_learning` 是 **Ascent** 中面向学习者的应用。目录名为兼容构建路径和 Git
+历史而保留；产品名称是 Ascent。
 
-Use the root [README](../README.md) and
-[deployment guide](../docs/deployment.md) for supported commands. This component
-does not have an independent runtime.
+受支持命令见根目录 [README](../README.md) 和
+[部署指南](../docs/deployment.md)。本组件没有独立运行时。
 
-## Responsibility
+## 职责
 
-- Resume upload, evidence-backed profile, job matching, interview and assessment
-  flows, reports, learning plans, exercises, and administrator experience.
-- Learner PostgreSQL tables and product-owned assessment/conversation records.
-- Calls to NexusFlow for identity, retrieval, RAG answers, embeddings, document
-  indexing, long-term memory, sandbox execution, and workflows.
+- 简历上传、带证据的画像、岗位匹配、面试与评估流程、报告、学习计划、练习和管理员
+  体验。
+- 学习者 PostgreSQL 表以及产品自有评估/会话记录。
+- 调用 NexusFlow 完成身份、检索、RAG 问答、嵌入、文档索引、长期记忆、沙箱执行和
+  工作流。
 
-## Runtime contract
+## 运行时契约
 
-- The only supported entry points are the fused single-node and fused HA stacks.
-- NexusFlow identity is mandatory; there is no local login or dual-auth deployment.
-- PostgreSQL is authoritative and SQLite replica/standalone mode is disabled.
-- RAG, embeddings, and long-term memory are provided by NexusFlow.
-- If NexusFlow, LlamaIndex, Qdrant, or a model service is unavailable, affected APIs
-  return `503 CAPABILITY_UNAVAILABLE`; the web UI displays the Chinese availability
-  message and a retry hint.
-- Other capabilities are also fail-closed when unavailable. They do not return empty
-  success, stale cached results, or local rule-based substitutes.
+- 唯一受支持入口是融合单节点栈和融合高可用栈。
+- NexusFlow 身份为必需；不存在本地登录或双认证部署。
+- PostgreSQL 是权威存储，SQLite 副本/独立模式已禁用。
+- RAG、嵌入和长期记忆由 NexusFlow 提供。
+- NexusFlow、LlamaIndex、Qdrant 或模型服务不可用时，受影响 API 返回
+  `503 CAPABILITY_UNAVAILABLE`；Web UI 显示中文可用性提示和重试建议。
+- 其他能力不可用时同样失败关闭，不返回空成功、过期缓存结果或本地规则替代。
 
-See [Capability boundary](../docs/capability-boundary.md).
+参见[能力边界](../docs/capability-boundary.md)。
 
-## Development
+## 开发
 
-Run from the repository root:
+在仓库根目录运行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-local.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action up
 ```
 
-The learner app is served through `http://127.0.0.1:8080`; the HA harness uses
-`http://127.0.0.1:18080`.
+学习者应用通过 `http://127.0.0.1:8080` 提供；高可用夹具使用
+`http://127.0.0.1:18080`。
 
-Backend:
+后端：
 
 ```powershell
 cd code_learning/backend
@@ -49,7 +46,7 @@ python -m pytest -q
 python -m ruff check app tests
 ```
 
-Frontend:
+前端：
 
 ```powershell
 cd code_learning/frontend
@@ -59,12 +56,10 @@ npm run lint
 npm run build
 ```
 
-The test environment may use isolated legacy fixtures for historical algorithms.
-Those fixtures cannot start a deployment because fused startup validation rejects
-local auth, SQLite replicas, local RAG seeding, and legacy vector modes.
+测试环境可以使用与历史算法隔离的旧夹具。融合启动校验会拒绝本地认证、SQLite 副本、
+本地 RAG 数据填充和旧向量模式，因此这些夹具不能启动部署。
 
-## Historical material
+## 历史材料
 
-Files under `legacy/` preserve old Compose overlays and documentation for recovery
-and migration review. They are not supported entry points and must not be used to
-start a second application stack.
+`legacy/` 下的文件保留旧 Compose 覆盖层和文档，用于恢复及迁移审查。它们不是受
+支持入口，不得用于启动第二套应用栈。

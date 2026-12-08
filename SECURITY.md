@@ -1,53 +1,48 @@
-# Security Policy
+# 安全策略
 
-## Reporting a vulnerability
+## 报告漏洞
 
-Do not open a public issue for a vulnerability. Contact the maintainer listed on the
-GitHub repository profile and include:
+不要为漏洞创建公开 issue。请通过 GitHub 仓库资料中列出的维护者联系方式报告，
+并提供：
 
-- affected component and version/commit;
-- reproduction steps;
-- security impact and required preconditions;
-- any suggested mitigation.
+- 受影响的组件和版本或提交；
+- 复现步骤；
+- 安全影响和必要前置条件；
+- 建议的缓解措施。
 
-Please allow time for triage and a coordinated fix before disclosure.
+请在披露前为分诊和协调修复留出时间。
 
-## Supported versions
+## 支持版本
 
-Security fixes target the latest commit on `main`. Older component snapshots are
-provided for history only and are not maintained releases.
+安全修复以 `main` 的最新提交为目标。较早的组件快照仅用于保留历史，不属于持续
+维护的发布版本。
 
-## Security model
+## 安全模型
 
-- Production identity uses RS256. Only the auth service receives the signing private
-  key; gateway, user, query, learner backend, and other verifiers receive public keys.
-- Production rejects shared HS256 secrets and unverified fallback paths.
-- Redis-backed token revocation and shared rate limits fail closed. A request that
-  cannot prove it is authorized must not be allowed through.
-- Uploaded files, parsed documents, résumés, chat data, and secrets must not be
-  committed. Use synthetic fixtures.
-- The local sandbox backend is a development aid, not a production isolation
-  boundary. Production must use a remote sandbox with explicit resource limits.
-- The local HA harness does not prove middleware high availability or public
-  multi-tenant capacity.
+- 生产身份使用 RS256。只有认证服务持有签名私钥；网关、用户、查询、学习者后端
+  和其他校验方只接收公钥。
+- 生产环境拒绝共享 HS256 密钥和未经验证的降级路径。
+- Redis 令牌撤销与共享限流采用失败关闭。无法证明已授权的请求不得放行。
+- 上传文件、解析文档、简历、聊天数据和密钥不得提交到仓库，测试应使用合成夹具。
+- 本地沙箱后端只用于开发，不是生产隔离边界。生产必须使用带明确资源限制的远端
+  沙箱。
+- 本地高可用夹具不能证明中间件高可用或公开多租户容量。
 
-## Secrets
+## 密钥
 
-Never commit:
+不得提交：
 
-- `.env` files with real values;
-- JWKS private keys or PEM private keys;
-- database, Redis, RabbitMQ, MinIO, model-provider, or webhook credentials;
-- session dumps, database files, logs, screenshots containing personal or customer
-  data;
-- production hostnames, deployment keys, or account credentials.
+- 含真实值的 `.env` 文件；
+- JWKS 私钥或 PEM 私钥；
+- 数据库、Redis、RabbitMQ、MinIO、模型提供方或 Webhook 凭据；
+- 包含个人或客户数据的会话转储、数据库文件、日志和截图；
+- 生产主机名、部署密钥或账号凭据。
 
-Run `python scripts/check-public.py` before any public push. It is a guardrail, not a
-replacement for reviewing the diff and rotating anything that may have leaked.
+公开推送前运行 `python scripts/check-public.py`。它是防护栏，不能替代人工审查
+差异以及轮换可能已经泄漏的凭据。
 
-## Deployment responsibilities
+## 部署责任
 
-Operators must provide TLS, a production `CORS_ORIGINS` allowlist, secure cookies,
-non-default administrator and middleware credentials, a secret manager, backups,
-network isolation, and tested rollback. Complete production readiness still requires
-resource sizing and capacity validation for the real model and middleware topology.
+运维方必须提供 TLS、生产 `CORS_ORIGINS` 白名单、安全 Cookie、非默认管理员与
+中间件凭据、密钥管理器、备份、网络隔离和经过验证的回滚方案。生产就绪仍需针对
+真实模型与中间件拓扑完成资源规格和容量验证。

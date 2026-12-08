@@ -1,4 +1,4 @@
-# UNSUPPORTED historical standalone learner README.
+# 已不支持的独立学习者历史 README
 
 > 本目录是公开产品 **Ascent** 的学习者应用，历史项目名仍用于兼容构建与相对路径。
 > 返回 [Ascent 根文档](../README.md)；统一架构、部署、HA、容量、安全与发布边界见

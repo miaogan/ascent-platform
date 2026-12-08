@@ -1,49 +1,41 @@
-# Architecture
+# 架构
 
-Ascent separates the learner product from reusable platform capabilities. Both are
-deployed together, but the dependency direction is intentional: the learner product
-calls platform APIs; platform services do not import learner application code.
+Ascent 将学习者产品与可复用平台能力分离。两者一起部署，但依赖方向是明确的：
+学习者产品调用平台 API，平台服务不导入学习者应用代码。
 
-## Responsibilities
+## 职责
 
 ### code_learning
 
-- Learner console and administrator-facing product shell.
-- Résumé upload, parsing status, evidence-backed capability profile, JD comparison,
-  interview/assessment flows, reports, learning plans, and Leap archive.
-- Server-side calls to NexusFlow for retrieval, RAG chat, sandbox, workflows, task
-  events, and unified identity validation.
-- PostgreSQL schema for learner product data in the shared authoritative database.
+- 学习者控制台和面向管理员的产品壳层；
+- 简历上传、解析状态、带证据的能力画像、JD 对位、面试/评估流程、报告、学习计划
+  和 Leap 档案；
+- 在服务端调用 NexusFlow，完成检索、RAG 问答、沙箱、工作流、任务事件和统一身份
+  校验；
+- 在共享权威数据库中维护学习者产品的 PostgreSQL schema。
 
 ### NexusFlow
 
-- API gateway, RS256 auth service, user/RBAC service, tenant metering, and API keys.
-- Knowledge-base management, ingestion, document parsing, processing workers, and
-  webhook dispatch.
-- Qdrant retrieval, sparse/BM25 fusion, reranking, parent context expansion, and RAG.
-- Agent Hub, workflow engine, local/remote sandbox adapters, and the management
-  console.
-- Shared voice foundation: tenant-scoped reference assets, voice profiles and
-  consent, product grants, model versions, training jobs, offline inference, quota
-  and append-only audit. See
-  [Shared voice foundation](../NexusFlow/docs/shared-voice-foundation.md).
+- API 网关、RS256 认证服务、用户/RBAC 服务、租户计量和 API Key；
+- 知识库管理、入库、文档解析、处理 Worker 和 Webhook 分发；
+- Qdrant 检索、稀疏/BM25 融合、重排、父级上下文扩展和 RAG；
+- Agent Hub、工作流引擎、本地/远端沙箱适配器和管理控制台；
+- 共享语音底座：租户范围内的参考资产、语音档案与授权、产品授权、模型版本、
+  训练任务、离线推理、配额和只追加审计。参见
+  [共享语音底座](../NexusFlow/docs/shared-voice-foundation.md)。
 
 ### alt-cunningham
 
-- Digital-human backend, desktop client, realtime avatar drive, capture, and media
-  synchronization.
-- Local lip-sync, avatar drive, singing and realtime interaction pipelines. Voice
-  cloning and TTS authorization/inference call the NexusFlow shared voice boundary;
-  legacy local TTS engines remain only as a time-bounded compatibility path.
-- With `dialogue.voice_ref_backend: nexusflow`, persona references and voice-model
-  operations use stable shared IDs; only the stable-ID/transcript mapping remains
-  product-local.
-- Persona-domain data, relationship state, authorization records, and AIGC labels.
-- The imported baseline still contains pre-integration model and memory adapters;
-  ERIS-8 replaces portable AI and memory through NexusFlow while retaining the media
-  and domain layer locally.
+- 数字人后端、桌面客户端、实时形象驱动、采集和媒体同步；
+- 本地口型、形象驱动、唱歌和实时交互流水线。声音克隆与 TTS 授权/推理调用
+  NexusFlow 共享语音边界；旧本地 TTS 引擎仅作为有期限的兼容路径保留；
+- 使用 `dialogue.voice_ref_backend: nexusflow` 时，人格引用和语音模型操作使用
+  稳定共享 ID；只有稳定 ID 与转写映射留在产品本地；
+- 人格领域数据、关系状态、授权记录和 AIGC 标识；
+- 导入基线仍包含集成前的模型与记忆适配器；ERIS-8 通过 NexusFlow 替换可移植 AI
+  和记忆能力，同时把媒体与领域层保留在本地。
 
-## Runtime topology
+## 运行时拓扑
 
 ```mermaid
 flowchart TB
@@ -78,64 +70,54 @@ flowchart TB
   LearnerTTS[code_learning TTS batch] --> Gateway
 ```
 
-The single-node profile uses one instance of each application service. The local HA
-profile adds an Nginx edge and runs the gateway, learner backend/frontend, auth, user,
-query, and processing worker at two replicas. Shared PostgreSQL, Redis, RabbitMQ,
-Qdrant, and object storage remain single-instance in that local harness.
+单节点配置为每个应用服务运行一个实例。本地高可用配置增加 Nginx 边缘，并把
+网关、学习者后端/前端、认证、用户、查询和处理 Worker 各运行两个副本。本地夹具
+中的 PostgreSQL、Redis、RabbitMQ、Qdrant 和对象存储仍为单实例。
 
-## Identity trust boundary
+## 身份信任边界
 
-1. Auth Service owns the RSA signing key.
-2. Every verifier receives only `jwt_public_keys.json`.
-3. Tokens carry `kid`; rotation can publish a new public key before changing the
-   active signing key.
-4. Logout, password change, reset, disable, and refresh-token replay are checked
-   against shared revocation state.
-5. If revocation or required auth facts cannot be read, protected requests return
-   `503`.
+1. 只有 Auth Service 持有 RSA 签名私钥。
+2. 所有校验方只接收 `jwt_public_keys.json`。
+3. 令牌携带 `kid`；轮换时可以先发布新公钥，再切换活动签名密钥。
+4. 登出、改密、重置、停用和刷新令牌重放均查询共享撤销状态。
+5. 无法读取撤销状态或必要认证事实时，受保护请求返回 `503`。
 
-Production configuration rejects the shared-secret HS256 mode. The RSA private key
-must never be mounted into gateway, learner backend, or other non-auth services.
+生产配置拒绝共享密钥 HS256 模式。RSA 私钥绝不能挂载到网关、学习者后端或其他
+非认证服务。
 
-## Data boundary
+## 数据边界
 
-Fusion and HA modes use PostgreSQL as the sole authoritative application store.
-code_learning's SQLite fallback is disabled because a second mutable copy can diverge
-from the platform database. Qdrant stores retrieval vectors, while PostgreSQL stores
-identity, learner data, workflow facts, task state, and audit metadata.
+融合与高可用模式使用 PostgreSQL 作为唯一权威应用存储。`code_learning` 的 SQLite
+降级被禁用，因为第二份可变副本会与平台数据库产生分歧。Qdrant 保存检索向量，
+PostgreSQL 保存身份、学习者数据、工作流事实、任务状态和审计元数据。
 
-Uploaded documents and parsed artifacts are data-plane objects; they are not source
-artifacts and must never be committed. The public repository contains only synthetic
-sample data and self-authored/attributed question-bank data.
+上传文档和解析产物属于数据平面对象，不是源码产物，绝不能提交到仓库。公开仓库
+只包含合成示例数据以及自建或明确署名的题库数据。
 
-## Failure semantics
+## 失败语义
 
-| Dependency failure | Expected behavior |
+| 依赖故障 | 预期行为 |
 | --- | --- |
-| Redis unavailable | Protected auth, revocation, and shared-rate-limit requests fail closed with `503`; recovery restores traffic without accepting unverifiable state. |
-| PostgreSQL unavailable | Requests that need durable facts fail; the fusion path does not silently switch to SQLite. |
-| RabbitMQ delayed/unavailable | Producer behavior is bounded; failed work retries to a limit and enters a DLQ. |
-| Duplicate task event | Shared idempotency keys and monotonic terminal states prevent duplicate indexes and status regression. |
-| Application replica termination | The edge retries another healthy replica; readiness removes a terminating replica from new traffic where the runtime supports it. |
-| NexusFlow, LlamaIndex, Qdrant, or model service unavailable | The affected learner capability returns `503 CAPABILITY_UNAVAILABLE`; no local vector store, local model, or empty-result fallback is used. |
-| Long-term memory service unavailable | Memory read/write/delete fails explicitly; learner memory is never silently copied to a local store. |
+| Redis 不可用 | 受保护认证、撤销和共享限流请求以 `503` 失败关闭；恢复后不接纳无法验证的状态。 |
+| PostgreSQL 不可用 | 依赖持久事实的请求失败；融合路径不会静默切换到 SQLite。 |
+| RabbitMQ 延迟或不可用 | 生产侧行为有界；失败任务重试到上限后进入 DLQ。 |
+| 重复任务事件 | 共享幂等键和单调终态防止重复索引和状态回退。 |
+| 应用副本终止 | 边缘重试其他健康副本；运行时支持时，就绪状态会把终止中的副本移出新流量。 |
+| NexusFlow、LlamaIndex、Qdrant 或模型服务不可用 | 受影响的学习者能力返回 `503 CAPABILITY_UNAVAILABLE`；不使用本地向量库、本地模型或空结果降级。 |
+| 长期记忆服务不可用 | 记忆读写删除显式失败；学习者记忆绝不会静默复制到本地存储。 |
 
-Where these behaviors were tested is recorded in [Testing](testing.md) and
-[HA verification](ha.md).
+这些行为的测试位置记录在[测试](testing.md)和[高可用验证](ha.md)中。
 
-The digital-human application does not create a second AI topology. In fused mode
-its text, embedding, retrieval and long-term-memory calls cross the same NexusFlow
-gateway; only realtime media remains local. The API mapping, isolation rules,
-failure contract and rollout boundary are specified in
-[Alt Cunningham and NexusFlow integration](alt-cunningham-nexusflow-integration.md).
+数字人应用不会建立第二套 AI 拓扑。融合模式下，其文本、嵌入、检索和长期记忆
+调用经过同一 NexusFlow 网关；只有实时媒体保留在本地。API 映射、隔离规则、
+失败契约和上线边界见
+[Alt Cunningham 与 NexusFlow 集成](alt-cunningham-nexusflow-integration.md)。
 
-## Detailed component references
+## 详细组件参考
 
-- Learner architecture and endpoint contracts:
-  `code_learning/docs/teamflow/architecture/ARCHITECTURE.md` is intentionally not
-  published because it contains internal operational history. Use the backend and
-  frontend source plus this document for the public contract.
-- Platform design: [NexusFlow architecture](../NexusFlow/docs/architecture.md).
-- Platform deployment details: [NexusFlow deployment](../NexusFlow/docs/deployment.md).
-- Agent execution protocol: `NexusFlow/services/agent-hub/` and
-  `NexusFlow/proto/vectorization/v1/`.
+- 学习者架构与端点契约：`code_learning/docs/teamflow/architecture/ARCHITECTURE.md`
+  因含内部运行历史而有意不公开。公开契约以本文件及后端、前端源码为准。
+- 平台设计：[NexusFlow 架构](../NexusFlow/docs/architecture.md)。
+- 平台部署细节：[NexusFlow 部署](../NexusFlow/docs/deployment.md)。
+- Agent 执行协议：`NexusFlow/services/agent-hub/` 和
+  `NexusFlow/proto/vectorization/v1/`。

@@ -1,161 +1,149 @@
-# Alt Cunningham and NexusFlow integration
+# Alt Cunningham 与 NexusFlow 集成
 
-This document is the implementation contract and operating guide for ERIS-8. It
-describes the original calling surface, the target ownership boundary, the
-NexusFlow API mapping, and the migration gates. ERIS-9 imported the source and
-ERIS-8 now implements the fused runtime described below.
+本文是 ERIS-8 的实现契约与运行指南，说明原始调用面、目标责任边界、
+NexusFlow API 映射和迁移门禁。ERIS-9 导入了源码，ERIS-8 现已实现下述融合运行时。
 
-## Implementation status
+## 实现状态
 
-| Gate | Status | Implementation |
+| 门禁 | 状态 | 实现 |
 | --- | --- | --- |
-| Central client | Implemented | `ldt-mvp/libs/nexusflow.py` owns base URL selection, auth, tenant/delegated-user headers, trace IDs, retries, SSE parsing, structured errors and health probes. |
-| Chat / SSE | Implemented | Dialogue, Cortex, reflection, proactive generation and classification use the NexusFlow chat adapter when `nexusflow.enabled: true`. |
-| Embeddings | Implemented | Authenticated `POST /v1/embeddings` is exposed by the metered NexusFlow gateway. |
-| RAG / knowledge | Implemented | `knowledge.search` calls authenticated `POST /v1/search`; no-match remains a successful empty result. |
-| Long-term memory | Implemented | `ldt-mvp/libs/nexusflow_memory.py` uses `/v1/memories/search|extract|list/delete`; relationship values and audit remain local. |
-| Scope enforcement | Implemented | Requests carry `account_id`, `persona_id`, `team_id`, `profile` and `shareable`; NexusFlow filters before ranking and binds the account to the effective principal. |
-| Fail closed | Implemented | Platform failures map to structured 401/403/429/503 errors. Fused paths do not call local LLM, vector, heuristic or silent-media fallbacks. |
-| Local media | Preserved | ASR, TTS, lip-sync, Live2D/VRM rendering and singing conversion remain local. |
+| 中心客户端 | 已实现 | `ldt-mvp/libs/nexusflow.py` 负责 base URL、认证、租户/委托用户头、trace ID、重试、SSE 解析、结构化错误和健康探测。 |
+| 问答 / SSE | 已实现 | `nexusflow.enabled: true` 时，对话、Cortex、反思、主动生成和分类使用 NexusFlow 问答适配器。 |
+| 嵌入 | 已实现 | 需认证的 `POST /v1/embeddings` 由计量 NexusFlow 网关注册。 |
+| RAG / 知识 | 已实现 | `knowledge.search` 调用认证后的 `POST /v1/search`；无匹配仍是成功的空结果。 |
+| 长期记忆 | 已实现 | `ldt-mvp/libs/nexusflow_memory.py` 使用 `/v1/memories/search|extract|list/delete`；关系值和审计保留在本地。 |
+| 作用域强制 | 已实现 | 请求携带 `account_id`、`persona_id`、`team_id`、`profile` 和 `shareable`；NexusFlow 在排序前过滤，并把账号绑定到有效主体。 |
+| 失败关闭 | 已实现 | 平台故障映射为结构化 401/403/429/503。融合路径不调用本地 LLM、向量、启发式或静默媒体降级。 |
+| 本地媒体 | 已保留 | ASR、TTS、口型、Live2D/VRM 渲染和唱歌转换保留在本地。 |
 
-## Current capability inventory
+## 当前能力清单
 
-### LLM calls
+### LLM 调用
 
-| Capability | Current implementation | Current behavior |
+| 能力 | 当前实现 | 当前行为 |
 | --- | --- | --- |
-| Main text chat | `alt-cunningham/ldt-mvp/services/dialogue/main.py` (`_llm_stream`, `_run_turn`) | Direct OpenAI-compatible call, then `BackendChain` |
-| Agent/reasoning chat | `alt-cunningham/ldt-mvp/libs/cortex.py` (`LLMReasoner`) | Direct OpenAI-compatible `/chat/completions`, then heuristic reasoner |
-| Persona wizard draft | `alt-cunningham/ldt-mvp/services/api/routers/wizard.py` (`persona_wizard_draft`) through `Cortex.run` | Model draft, then template fallback |
-| Reflection | `alt-cunningham/ldt-mvp/libs/reflect.py` (`LLMReasoner`, `reflect_once`) | Model review, then heuristic reflection |
-| Proactive message | `alt-cunningham/ldt-mvp/libs/autonomy.py` (`make_proactive_message`) | Injected completion function backed by the chat fallback chain |
-| Compliance classification | `alt-cunningham/ldt-mvp/services/api/main.py` (`_gate_output`) and `libs/redline.py` (`llm_classify`) | Keyword gate, then optional model classification; model failure is currently fail-open |
-| Code-proposal review | `alt-cunningham/ldt-mvp/libs/intent_review.py` | Optional LLM review; unavailable model hands the proposal to human review |
-| Sandbox/local development chat | `alt-cunningham/ldt-mvp/libs/sandbox.py` and `/sandbox/chat` routes | Builds OpenAI-compatible clients from sandbox configuration |
+| 主文本问答 | `alt-cunningham/ldt-mvp/services/dialogue/main.py`（`_llm_stream`、`_run_turn`） | 直接 OpenAI 兼容调用，然后进入 `BackendChain` |
+| Agent/推理问答 | `alt-cunningham/ldt-mvp/libs/cortex.py`（`LLMReasoner`） | 直接 OpenAI 兼容 `/chat/completions`，然后使用启发式推理器 |
+| 人格向导草稿 | `alt-cunningham/ldt-mvp/services/api/routers/wizard.py`（`persona_wizard_draft`）经 `Cortex.run` | 模型草稿，然后模板降级 |
+| 反思 | `alt-cunningham/ldt-mvp/libs/reflect.py`（`LLMReasoner`、`reflect_once`） | 模型审阅，然后启发式反思 |
+| 主动消息 | `alt-cunningham/ldt-mvp/libs/autonomy.py`（`make_proactive_message`） | 注入由问答降级链支撑的 completion 函数 |
+| 合规分类 | `alt-cunningham/ldt-mvp/services/api/main.py`（`_gate_output`）和 `libs/redline.py`（`llm_classify`） | 关键词门禁后可选模型分类；当前模型失败为放行 |
+| 代码提案审阅 | `alt-cunningham/ldt-mvp/libs/intent_review.py` | 可选 LLM 审阅；模型不可用时交人工审阅 |
+| 沙箱/本地开发问答 | `alt-cunningham/ldt-mvp/libs/sandbox.py` 和 `/sandbox/chat` 路由 | 根据沙箱配置构建 OpenAI 兼容客户端 |
 
-The shared development client is
-`alt-cunningham/ldt-mvp/libs/backends.py::OpenAICompatChat`. Its
-`BackendChain` can currently walk through remote models and then
-`HeuristicChat`.
+共享开发客户端是
+`alt-cunningham/ldt-mvp/libs/backends.py::OpenAICompatChat`。其 `BackendChain`
+目前可以依次尝试远端模型，然后进入 `HeuristicChat`。
 
-### Embedding, RAG, and memory
+### 嵌入、RAG 与记忆
 
-| Capability | Current implementation | Current behavior |
+| 能力 | 当前实现 | 当前行为 |
 | --- | --- | --- |
-| Embedding | `alt-cunningham/ldt-mvp/libs/memory.py` (`Crc32Embedder`, `SentenceEmbedder`) and `memory_pg.py` | Default crc32 hash vector; optional local BGE-small-zh |
-| Retrieval | `MemoryStore.recall`, `MemoryStorePG.recall`, `libs/profile.py` | In-process cosine scan over memory rows with profile/persona/team filtering |
-| Memory write | `services/dialogue/main.py::_queue_episode`, `MemoryStore.write_episode`, `add_fact` | Local sensitive filter, local summary, SQLite/PostgreSQL persistence |
-| Reflection write-back | `libs/reflect.py::reflect_once` | Extracts facts, changes self-narrative, clamps intimacy, writes local memory |
-| Autonomous memory | `libs/autonomy.py::tick` and `run_autonomous_reflect` | Reads local memory, generates proactive text, writes local events |
-| Ascension memory | `services/api/routers/ascend.py` | Writes a milestone fact and event to local memory |
-| Group/team recall | `libs/groups.py`, `libs/group_hub.py` | Scores candidates through local memory recall |
+| 嵌入 | `alt-cunningham/ldt-mvp/libs/memory.py`（`Crc32Embedder`、`SentenceEmbedder`）和 `memory_pg.py` | 默认 crc32 哈希向量；可选本地 BGE-small-zh |
+| 检索 | `MemoryStore.recall`、`MemoryStorePG.recall`、`libs/profile.py` | 在进程内对记忆行做余弦扫描，并按 profile/persona/team 过滤 |
+| 记忆写入 | `services/dialogue/main.py::_queue_episode`、`MemoryStore.write_episode`、`add_fact` | 本地敏感过滤、摘要和 SQLite/PostgreSQL 持久化 |
+| 反思写回 | `libs/reflect.py::reflect_once` | 抽取事实、改变自我叙事、限制亲密度并写本地记忆 |
+| 自主记忆 | `libs/autonomy.py::tick` 和 `run_autonomous_reflect` | 读取本地记忆、生成主动文本并写本地事件 |
+| 飞升记忆 | `services/api/routers/ascend.py` | 把里程碑事实和事件写入本地记忆 |
+| 群组/团队召回 | `libs/groups.py`、`libs/group_hub.py` | 通过本地记忆召回给候选打分 |
 
-There is no dedicated NexusFlow knowledge-base call in this project yet. The
-existing retrieval surface is primarily long-term memory and local embeddings.
+本项目目前没有专用的 NexusFlow 知识库调用。既有检索面主要是长期记忆和本地嵌入。
 
-### Persona, autonomy, and safety
+### 人格、自主性与安全
 
-| Capability | Current implementation | Current behavior |
+| 能力 | 当前实现 | 当前行为 |
 | --- | --- | --- |
-| Persona generation | Wizard plus `libs/persona_compiler.py` | LLM draft, templates, validation, local persistence |
-| Persona ascension | `services/api/routers/ascend.py` and `_analyze_answers` | Questionnaire merge, persona update, memory milestone |
-| Reflection | `libs/reflect.py`, `services/reflect/main.py` | Periodic or manual review of local episodes |
-| Proactive message | `libs/autonomy.py`, heartbeat functions in `services/api/main.py` | Local schedules, quotas, redline gate, local LLM completion |
-| Sensitive-memory filtering | `libs/memory.py::SensitiveFilter` | Hard reject and soft retention rules before persistence |
-| Profile isolation | `libs/profile.py::ProfileGuard` and memory `recall(profile=...)` | Public profile reads only `shareable` records |
-| Content gate | `libs/redline.py` and `_gate_output` | Keyword fail-closed plus optional semantic classifier |
-| AI-content label | `libs/compliance.py`, `/compliance/*`, `components/AiLabel.tsx` | Explicit visual/audio notice and implicit file metadata |
+| 人格生成 | 向导和 `libs/persona_compiler.py` | LLM 草稿、模板、校验和本地持久化 |
+| 人格飞升 | `services/api/routers/ascend.py` 和 `_analyze_answers` | 问卷合并、人格更新和记忆里程碑 |
+| 反思 | `libs/reflect.py`、`services/reflect/main.py` | 定期或手动审阅本地经历 |
+| 主动消息 | `libs/autonomy.py`、`services/api/main.py` 中的心跳函数 | 本地调度、配额、红线门禁和本地 LLM completion |
+| 敏感记忆过滤 | `libs/memory.py::SensitiveFilter` | 持久化前执行硬拒绝和软保留规则 |
+| Profile 隔离 | `libs/profile.py::ProfileGuard` 和记忆 `recall(profile=...)` | 公开 Profile 只读取 `shareable` 记录 |
+| 内容门禁 | `libs/redline.py` 和 `_gate_output` | 关键词失败关闭加可选语义分类器 |
+| AI 内容标识 | `libs/compliance.py`、`/compliance/*`、`components/AiLabel.tsx` | 显式视觉/音频提示和隐式文件元数据 |
 
-### Realtime media
+### 实时媒体
 
-| Capability | Current implementation | Target owner |
+| 能力 | 当前实现 | 目标所有者 |
 | --- | --- | --- |
-| ASR | `services/audio/asr.py`, faster-whisper, dialogue service chain | Local |
-| TTS | `services/audio/tts.py`; CosyVoice, Kokoro, Edge, GPT-SoVITS adapters | Local |
-| Lip-sync | `services/avatar/wav2lip.py`, `services/avatar/musetalk.py`, `libs/viseme.py` | Local |
-| Live2D/VRM drive | `ldt-mvp-desktop/src`, WebSocket drive frames | Local |
-| Singing conversion | `services/singing/`, SoulX-Singer and RVC adapters | Local |
-| AI-content stamping | `libs/compliance.py` | Local, because it operates on generated media |
+| ASR | `services/audio/asr.py`、faster-whisper、对话服务链 | 本地 |
+| TTS | `services/audio/tts.py`；CosyVoice、Kokoro、Edge、GPT-SoVITS 适配器 | 本地 |
+| 口型 | `services/avatar/wav2lip.py`、`services/avatar/musetalk.py`、`libs/viseme.py` | 本地 |
+| Live2D/VRM 驱动 | `ldt-mvp-desktop/src`、WebSocket 驱动帧 | 本地 |
+| 唱歌转换 | `services/singing/`、SoulX-Singer 和 RVC 适配器 | 本地 |
+| AI 内容标识 | `libs/compliance.py` | 本地，因为处理对象是生成媒体 |
 
-## Target ownership
+## 目标责任归属
 
-### Move to NexusFlow
+### 迁移到 NexusFlow
 
-- Every text-generation call used for chat, persona drafting, reflection,
-  proactive messages, compliance classification, and proposal review.
-- Every embedding and semantic-retrieval operation used for knowledge or memory.
-- Knowledge-base document ingestion, retrieval, reranking, citation, and usage
-  accounting.
-- Long-term-memory extraction, recall, list, and delete operations.
-- Durable agent/workflow execution for persona creation, reflection, and other
-  multi-step jobs where the execution must survive a process restart.
-- Trace, tenant attribution, token/usage accounting, and audit records.
+- 问答、人格草稿、反思、主动消息、合规分类和提案审阅使用的所有文本生成调用。
+- 知识或记忆使用的所有嵌入和语义检索操作。
+- 知识库文档入库、检索、重排、引用和用量记账。
+- 长期记忆抽取、召回、列表和删除操作。
+- 必须跨进程重启存续的人格创建、反思和其他多步骤任务，改由持久 Agent/工作流
+  执行。
+- Trace、租户归因、令牌/用量记账和审计记录。
 
-### Stay local
+### 保留在本地
 
-- Microphone capture, VAD, realtime pacing, WebSocket frame generation, avatar
-  rendering, and AEC/media synchronization.
-- ASR, TTS, lip-sync, face rendering, singing conversion, and media export.
-- Persona domain rules, relationship values, authorization records, UI state, and
-  product-specific validation.
-- Local media-label stamping and user-visible AI disclosures.
+- 麦克风采集、VAD、实时节奏、WebSocket 帧生成、形象渲染和 AEC/媒体同步。
+- ASR、TTS、口型、面部渲染、唱歌转换和媒体导出。
+- 人格领域规则、关系值、授权记录、UI 状态和产品特定校验。
+- 本地媒体标签和用户可见的 AI 披露。
 
-### New NexusFlow interfaces or backward-compatible extensions required
+### 需要新增或向后兼容扩展的 NexusFlow 接口
 
-1. A gateway-exposed embedding endpoint that accepts JWT or API-key identity.
-2. Memory request/response metadata for `account_id`, `persona_id`, `team_id`,
-   `profile`, and `shareable`, enforced by the server.
-3. A scoped deletion/update contract for isolated memory records; the current
-   public surface is strongest on search, extract, list, and delete.
-4. A documented chat contract for service-token calls that preserves a delegated
-   end-user identity for trace and usage attribution.
-5. Optional platform media interfaces only after ASR/TTS/lip-sync GPU, streaming,
-   and latency SLOs are designed separately. ERIS-8 must not wait for them.
+1. 网关公开、接受 JWT 或 API Key 身份的嵌入端点。
+2. 由服务端强制执行的 `account_id`、`persona_id`、`team_id`、`profile` 和
+   `shareable` 记忆请求/响应元数据。
+3. 隔离记忆记录的范围删除/更新契约；当前公开能力在搜索、抽取、列表和删除方面
+   最完整。
+4. 文档化的服务令牌问答契约，在 trace 和用量归因中保留委托最终用户身份。
+5. 只有在 ASR/TTS/口型 GPU、流式与延迟 SLO 单独设计后才考虑平台媒体接口，
+   ERIS-8 不能等待这些接口。
 
-## NexusFlow endpoint mapping
+## NexusFlow 端点映射
 
-| Alt Cunningham need | NexusFlow interface | Contract notes |
+| Alt Cunningham 需求 | NexusFlow 接口 | 契约说明 |
 | --- | --- | --- |
-| Text chat and SSE | `POST /v1/openai/chat/completions` | OpenAI-compatible; set `stream=true`; pass `kb_id` when grounded retrieval is required |
-| Agent/RAG chat | `POST /v1/chat` and `POST /v1/chat/stream` | Use when tools, citations, agent intents, or workflow context are needed |
-| Embeddings | `POST /v1/embeddings` | Authenticated gateway route backed by the metered LLM gateway |
-| Knowledge retrieval | `POST /v1/search` | Requires tenant/KB scope; returns fused candidates and citations; no local vector fallback |
-| Memory recall | `POST /v1/memories/search` | Send query, top-k, and the isolation scope extension; filter on the server |
-| Memory extraction | `POST /v1/memories/extract` | Send messages plus extraction policy and isolation metadata |
-| Memory list/delete | `GET /v1/memories`, `DELETE /v1/memories/{id}` | Scope by authenticated identity and preserve local audit attribution |
-| Agent invocation | `POST /v1/agents/{name}/call` | Requires `search:use`; sandbox agents additionally need `sandbox:execute` |
-| Workflow execution | `POST /v1/workflows/run`; definitions and runs under `/v1/workflows/*` | Use for persona ascension/reflection orchestration when durable execution is required |
-| Trace and audit | `GET /v1/capability-calls`, `GET /v1/capability-calls/me`, `GET /v1/audit` | Admin trace requires `trace:read`; owner-scoped usage requires `usage:read` |
-| Quota and usage | `GET /v1/usage` | Requires `usage:read`; surface quota errors without disguising them as empty results |
+| 文本问答与 SSE | `POST /v1/openai/chat/completions` | OpenAI 兼容；设置 `stream=true`；需要带依据的检索时传 `kb_id` |
+| Agent/RAG 问答 | `POST /v1/chat` 和 `POST /v1/chat/stream` | 需要工具、引用、Agent intent 或工作流上下文时使用 |
+| 嵌入 | `POST /v1/embeddings` | 由计量 LLM 网关支撑的认证网关路由 |
+| 知识检索 | `POST /v1/search` | 需要租户/KB 作用域；返回融合候选和引用；不使用本地向量降级 |
+| 记忆召回 | `POST /v1/memories/search` | 发送 query、top-k 和隔离作用域扩展；过滤在服务端执行 |
+| 记忆抽取 | `POST /v1/memories/extract` | 发送消息、抽取策略和隔离元数据 |
+| 记忆列表/删除 | `GET /v1/memories`、`DELETE /v1/memories/{id}` | 按认证身份限定作用域，并保留本地审计归因 |
+| Agent 调用 | `POST /v1/agents/{name}/call` | 需要 `search:use`；沙箱 Agent 还需要 `sandbox:execute` |
+| 工作流执行 | `POST /v1/workflows/run`；定义和运行位于 `/v1/workflows/*` | 需要持久执行时，用于人格飞升/反思编排 |
+| Trace 与审计 | `GET /v1/capability-calls`、`GET /v1/capability-calls/me`、`GET /v1/audit` | 管理 Trace 需要 `trace:read`；所有者范围用量需要 `usage:read` |
+| 配额与用量 | `GET /v1/usage` | 需要 `usage:read`；配额错误不得伪装为空结果 |
 
-## Identity and isolation
+## 身份与隔离
 
-### Authentication
+### 认证
 
-- Prefer NexusFlow JWT for interactive users.
-- Use a NexusFlow API key only for a dedicated tenant integration that cannot carry
-  a user JWT.
-- Store secrets only in environment variables or the deployment secret store.
-- Validate key revocation at the platform boundary.
-- Never persist an API key in `default.yaml`, tests, logs, browser storage, or this
-  repository.
+- 交互用户优先使用 NexusFlow JWT。
+- 只有无法携带用户 JWT 的专用租户集成才使用 NexusFlow API Key。
+- 密钥只能存放在环境变量或部署密钥库。
+- 在平台边界校验 Key 撤销状态。
+- 不得把 API Key 持久化到 `default.yaml`、测试、日志、浏览器存储或本仓库。
 
-### Scope mapping
+### 作用域映射
 
-| Local field | Required NexusFlow enforcement |
+| 本地字段 | NexusFlow 必须强制的内容 |
 | --- | --- |
-| JWT principal | Authoritative `tenant_id` and `user_id`; never trust client-supplied overrides |
-| `account_id` | Must equal the authenticated principal or an explicitly authorized delegated principal |
-| `persona_id` | Must belong to the tenant/account and be validated before read or write |
-| `team_id` | Must belong to the tenant and grant only the team-shared scope |
-| `profile` | `private` or `public`; unknown values are rejected |
-| `shareable` | Server-enforced; public retrieval never returns false |
+| JWT 主体 | 权威 `tenant_id` 和 `user_id`；绝不信任客户端覆盖值 |
+| `account_id` | 必须等于认证主体或显式获授权的委托主体 |
+| `persona_id` | 必须属于该租户/账号，并在读写前校验 |
+| `team_id` | 必须属于该租户，并且只授予团队共享范围 |
+| `profile` | `private` 或 `public`；拒绝未知值 |
+| `shareable` | 由服务端强制；公开检索绝不返回 false 的记录 |
 
-The current NexusFlow memory gateway injects `tenant_id` and `user_id` from the
-token. ERIS-8 must extend the memory agent with the remaining scope fields instead
-of placing them in an unvalidated free-form prompt.
+当前 NexusFlow 记忆网关从令牌注入 `tenant_id` 和 `user_id`。ERIS-8 必须在记忆
+Agent 中扩展其余作用域字段，而不是把它们放入未校验的自由文本提示词。
 
-Suggested request extension:
+建议的请求扩展：
 
 ```json
 {
@@ -171,13 +159,12 @@ Suggested request extension:
 }
 ```
 
-The platform derives `tenant_id` and `user_id` from credentials, validates all
-scope references, and applies the filter before ranking. Client-side filtering
-after a broad recall is not acceptable.
+平台从凭据推导 `tenant_id` 和 `user_id`，校验所有作用域引用，并在排序前过滤。
+先进行宽范围召回、再在客户端过滤是不可接受的。
 
-## Failure contract
+## 失败契约
 
-The fused runtime must expose a stable error envelope:
+融合运行时必须提供稳定错误封装：
 
 ```json
 {
@@ -189,125 +176,118 @@ The fused runtime must expose a stable error envelope:
 }
 ```
 
-Return HTTP `503` when NexusFlow, LlamaIndex, Qdrant, the embedding service, the
-configured model, or required credentials are unavailable. The frontend must show
-a Chinese unavailability state with a retry action.
+NexusFlow、LlamaIndex、Qdrant、嵌入服务、已配置模型或必需凭据不可用时返回 HTTP
+`503`。前端必须显示带重试操作的中文不可用状态。
 
-Other statuses remain distinct:
+其他状态保持区分：
 
-- `401 AUTH_REQUIRED` for a missing, expired, or revoked identity.
-- `403 CAPABILITY_FORBIDDEN` for a valid identity without permission.
-- `429 CAPABILITY_THROTTLED` for quota or rate limiting, including retry guidance.
-- A successful retrieval with no matches is a normal empty result, not an
-  unavailable service.
+- 身份缺失、过期或撤销时返回 `401 AUTH_REQUIRED`。
+- 身份有效但无权限时返回 `403 CAPABILITY_FORBIDDEN`。
+- 配额或限流时返回 `429 CAPABILITY_THROTTLED`，并给出重试建议。
+- 检索成功但无匹配是正常空结果，不是服务不可用。
 
-The following substitutions are forbidden in fused mode:
+融合模式禁止以下替代：
 
-- `HeuristicChat` or any rule-generated reply;
-- direct local model or secondary cloud-model fallback;
-- crc32/BGE local embeddings as the primary retrieval path;
-- SQLite/PostgreSQL brute-force vector recall;
-- FAISS, Milvus, pgvector, or another application-local vector index;
-- `StubASR` success that silently returns an empty transcript;
-- `SilentTTS` or `PassthroughTTS` that silently pretends speech succeeded;
-- empty arrays, stale cache, or default text presented as a successful generation;
-- suppressing a NexusFlow error and continuing with a lower-quality answer.
+- `HeuristicChat` 或任何规则生成回复；
+- 直接本地模型或第二云模型降级；
+- 把 crc32/BGE 本地嵌入作为主检索路径；
+- SQLite/PostgreSQL 暴力向量召回；
+- FAISS、Milvus、pgvector 或其他应用本地向量索引；
+- `StubASR` 静默返回空转写并声称成功；
+- `SilentTTS` 或 `PassthroughTTS` 静默假装语音成功；
+- 把空数组、过期缓存或默认文本作为成功生成；
+- 吞掉 NexusFlow 错误并继续给出低质量答案。
 
-Health must distinguish configured, reachable, authenticated, and capability-ready
-states. A configured URL is not enough to report healthy.
+健康状态必须区分已配置、可达、已认证和能力就绪。仅配置 URL 不足以报告健康。
 
-## Phased migration
+## 分阶段迁移
 
-### Phase 0: configuration and client
+### 阶段 0：配置与客户端
 
-Modules:
+模块：
 
-- new centralized NexusFlow client under `ldt-mvp`;
+- `ldt-mvp` 下新的集中式 NexusFlow 客户端；
 - `libs/config.py`;
 - `configs/default.example.yaml`;
 - health and diagnostics.
 
-Compatibility:
+兼容性：
 
-- default base URL supports `http://127.0.0.1:18080` and container
-  `http://edge:8080`;
-- JWT and API-key modes use separate configuration;
-- existing domain objects and API routes remain stable.
+- 默认 base URL 支持 `http://127.0.0.1:18080` 和容器地址 `http://edge:8080`；
+- JWT 与 API Key 模式使用独立配置；
+- 现有领域对象和 API 路由保持稳定。
 
-Acceptance:
+验收：
 
-- one client owns base URL, auth, tenant, timeout, `trace_id`, retry classification,
-  SSE parsing, and structured errors;
-- no secret is written to the repository;
-- connectivity and authentication are visible in health;
-- machine-readable tests cover 200, 401, 403, 429, 5xx, timeout, broken SSE, and
-  malformed JSON.
+- 一个客户端负责 base URL、认证、租户、超时、`trace_id`、重试分类、SSE 解析和
+  结构化错误；
+- 仓库中不写入密钥；
+- 健康状态可见连接性和认证结果；
+- 机器可读测试覆盖 200、401、403、429、5xx、超时、断裂 SSE 和无效 JSON。
 
-Rollback:
+回滚：
 
-- keep the client behind a deployment feature flag, but never enable a local AI
-  fallback while fused mode is active.
+- 客户端保留在部署功能开关后，但融合模式启用时绝不能开启本地 AI 降级。
 
-### Phase 1: chat and streaming
+### 阶段 1：问答与流式输出
 
-Modules:
+模块：
 
 - `services/dialogue/main.py`;
 - `libs/cortex.py`;
 - `libs/backends.py`;
 - frontend chat and error components.
 
-Compatibility:
+兼容性：
 
-- preserve local request/response schema and persona prompt assembly;
-- preserve cancelled/partial-response semantics;
-- preserve close, disconnect, and timeout behavior.
+- 保留本地请求/响应 schema 和人格提示词组装；
+- 保留取消和部分响应语义；
+- 保留关闭、断开和超时行为。
 
-Acceptance:
+验收：
 
-- chat and incremental streaming originate from NexusFlow;
-- trace/usage records identify the end user;
-- NexusFlow timeout, 5xx, and broken SSE return `CAPABILITY_UNAVAILABLE`;
-- fake HTTP tests prove `HeuristicChat` is never called in fused mode;
-- persona/private/public prompt validation remains unchanged.
+- 问答和增量流式内容来自 NexusFlow；
+- trace/用量记录能够识别最终用户；
+- NexusFlow 超时、5xx 和断裂 SSE 返回 `CAPABILITY_UNAVAILABLE`；
+- 模拟 HTTP 测试证明融合模式绝不调用 `HeuristicChat`；
+- 人格/私有/公开提示词校验保持不变。
 
-Rollback:
+回滚：
 
-- revert the chat client wiring and deployment flag; do not roll back to heuristic
-  chat in production.
+- 回退问答客户端接线和部署开关；生产中不得回退到启发式问答。
 
-### Phase 2: RAG, embedding, and memory
+### 阶段 2：RAG、嵌入与记忆
 
-Modules:
+模块：
 
 - `libs/memory.py`, `libs/memory_pg.py`, `libs/profile.py`;
 - `services/dialogue/main.py`;
 - `libs/cortex.py`, `libs/groups.py`, `libs/group_hub.py`;
 - memory routes and frontend memory views.
 
-Compatibility:
+兼容性：
 
-- retain local relational values, persona configuration, and authorization data;
-- preserve `account_id`, `persona_id`, `team_id`, `profile`, and `shareable`;
-- preserve delete/forget semantics and audit attribution.
+- 保留本地关系值、人格配置和授权数据；
+- 保留 `account_id`、`persona_id`、`team_id`、`profile` 和 `shareable`；
+- 保留删除/遗忘语义和审计归因。
 
-Acceptance:
+验收：
 
-- embeddings and memory search/extract use NexusFlow;
-- public-profile queries cannot retrieve non-shareable memory;
-- another account, persona, or team cannot be selected by request tampering;
-- no-match and service-unavailable states differ in API and UI tests;
-- deleted memory disappears from future recall;
-- local vector stores are not reached after a NexusFlow failure.
+- 嵌入与记忆搜索/抽取使用 NexusFlow；
+- 公开 Profile 查询不能取得不可共享记忆；
+- 请求篡改不能选择其他账号、人格或团队；
+- API 与 UI 测试区分无匹配和服务不可用；
+- 已删除记忆不再出现在未来召回中；
+- NexusFlow 失败后不会访问本地向量存储。
 
-Rollback:
+回滚：
 
-- restore the previous read adapter only for non-production local development.
-  Production rollback is to the previous verified release, not to local fallback.
+- 只有非生产本地开发才恢复旧读取适配器。生产回滚应回到上一已验证发布，而不是
+  本地降级。
 
-### Phase 3: persona ascension and workflows
+### 阶段 3：人格飞升与工作流
 
-Modules:
+模块：
 
 - `services/api/routers/wizard.py`;
 - `services/api/routers/ascend.py`;
@@ -315,141 +295,124 @@ Modules:
 - `libs/reflect.py`, `libs/autonomy.py`;
 - NexusFlow workflow definitions.
 
-Compatibility:
+兼容性：
 
-- persona schema and safety validation remain local;
-- relationship/intimacy state remains local;
-- workflow input/output adapts to existing local API contracts.
+- 人格 schema 和安全校验保留在本地；
+- 关系/亲密度状态保留在本地；
+- 工作流输入/输出适配现有本地 API 契约。
 
-Acceptance:
+验收：
 
-- persona drafting, reflection, and proactive generation call NexusFlow;
-- durable steps use workflow/trace IDs and can be inspected;
-- an unavailable platform reports failure and preserves prior persona state;
-- workflow restart and duplicate delivery do not duplicate facts or milestones;
-- public/private disclosure and redline checks remain mandatory.
+- 人格草稿、反思和主动生成调用 NexusFlow；
+- 持久步骤使用工作流/Trace ID，并可检查；
+- 平台不可用时报告失败并保留原人格状态；
+- 工作流重启和重复投递不会重复事实或里程碑；
+- 公开/私有披露和红线检查仍为必需。
 
-Rollback:
+回滚：
 
-- retain the previous persona snapshot and local relationship state;
-- cancel or abandon the platform run;
-- restore only domain state, not a local LLM fallback.
+- 保留上一人格快照和本地关系状态；
+- 取消或放弃平台运行；
+- 只恢复领域状态，不恢复本地 LLM 降级。
 
-### Phase 4: compliance, tests, and gray release
+### 阶段 4：合规、测试与灰度发布
 
-Modules:
+模块：
 
 - `libs/redline.py`, `libs/compliance.py`;
 - backend tests, frontend tests, health checks, Compose and operator docs.
 
-Compatibility:
+兼容性：
 
-- retain the explicit AI label and local media stamping;
-- classify content through NexusFlow while failing closed if the required
-  classifier is unavailable;
-- keep ASR/TTS/lip-sync independent from NexusFlow availability.
+- 保留显式 AI 标签和本地媒体标记；
+- 通过 NexusFlow 分类内容，必需分类器不可用时失败关闭；
+- ASR/TTS/口型不依赖 NexusFlow 可用性。
 
-Acceptance:
+验收：
 
-- normal chat, streaming, memory write/recall, knowledge retrieval, persona draft,
-  reflection, and proactive generation are verified through the configured
-  NexusFlow entry point;
-- platform outages produce 503 and user-visible Chinese messages;
-- no local model, vector store, ASR stub, or silent TTS is called in failure-path
-  tests;
-- trace and usage cover successful and failed calls;
-- a canary tenant can be rolled back to the previous release without changing
-  media assets or persona data.
+- 正常问答、流式输出、记忆写入/召回、知识检索、人格草稿、反思和主动生成均通过
+  已配置 NexusFlow 入口验证；
+- 平台中断产生 503 和用户可见中文消息；
+- 失败路径测试不会调用本地模型、向量存储、ASR stub 或静默 TTS；
+- trace 和用量覆盖成功与失败调用；
+- 灰度租户可回滚到上一发布，且不改变媒体资产或人格数据。
 
-Rollback:
+回滚：
 
-- route the canary back to the previous Ascent release;
-- preserve traces, persona snapshots, and non-media business data;
-- never enable local AI fallback as an incident workaround.
+- 把灰度租户路由回上一 Ascent 发布；
+- 保留 trace、人格快照和非媒体业务数据；
+- 绝不在事故处置中启用本地 AI 降级。
 
-## Digital-human asset and authorization boundary
+## 数字人资产与授权边界
 
-Third-party character models, portraits, voice samples, persona records, recorded
-video, screenshots, and generated media are local-only. They are not public,
-deliverable, or commercial material. The public repository contains only source,
-schemas, configuration templates, and minimal synthetic fixtures.
+第三方角色模型、肖像、声音样本、人格记录、录制视频、截图和生成媒体仅限本地，
+不属于公开、可交付或商业材料。公开仓库只包含源码、schema、配置模板和最少量的
+合成夹具。
 
-ERIS-8 must:
+ERIS-8 必须：
 
-- keep restricted materials in ignored local directories;
-- record authorization scope, expiry, and revocation for local persona/media assets;
-- avoid placing real local paths or personal data in logs and issue attachments;
-- test missing-asset behavior without publishing the assets;
-- keep AI-generated-content labels when local media is used.
+- 把受限材料保存在被忽略的本地目录；
+- 记录本地人格/媒体资产的授权范围、到期和撤销；
+- 不在日志或 issue 附件中放置真实本地路径或个人信息；
+- 在不发布资产的前提下测试缺失资产行为；
+- 使用本地媒体时保留 AI 生成内容标识。
 
-## Configuration and preflight
+## 配置与预检
 
-Copy `alt-cunningham/ldt-mvp/configs/default.example.yaml` to the ignored
-`configs/default.yaml`, then set the `nexusflow` block. In fused mode:
+把 `alt-cunningham/ldt-mvp/configs/default.example.yaml` 复制为被忽略的
+`configs/default.yaml`，然后设置 `nexusflow` 块。融合模式要求：
 
-- `enabled: true` is required;
-- `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY` supplies the bearer secret;
-- `NEXUSFLOW_TENANT_ID` and `NEXUSFLOW_ACCOUNT_ID` identify the tenant and the
-  delegated end-user;
-- use `base_url: http://127.0.0.1:18080` on the host or
-  `use_container_url: true` for `http://edge:8080`;
-- `chat_model`, `embedding_model` and `knowledge_base_id` must name resources
-  enabled for that tenant.
+- `enabled: true`；
+- `NEXUSFLOW_JWT` 或 `NEXUSFLOW_API_KEY` 提供 bearer 密钥；
+- `NEXUSFLOW_TENANT_ID` 和 `NEXUSFLOW_ACCOUNT_ID` 标识租户与委托最终用户；
+- 主机使用 `base_url: http://127.0.0.1:18080`，容器使用
+  `use_container_url: true` 对应 `http://edge:8080`；
+- `chat_model`、`embedding_model` 和 `knowledge_base_id` 必须指向该租户启用的资源。
 
-Run the fail-fast preflight before starting the digital-human services:
+启动数字人服务前运行快速失败的预检：
 
 ```powershell
 cd alt-cunningham/ldt-mvp
 python scripts/check_nexusflow.py --config configs/default.yaml
 ```
 
-The command exits non-zero unless NexusFlow is configured, reachable and
-authenticated. `/health` exposes the same configured/reachable/authenticated/ready
-states and the most recent failure message without echoing credentials.
+除非 NexusFlow 已配置、可达且已认证，否则命令以非零状态退出。`/health` 暴露相同
+的已配置/可达/已认证/就绪状态以及最近失败信息，但不回显凭据。
 
-API-key rotation: create a replacement key in NexusFlow, update
-`NEXUSFLOW_API_KEY` in the local secret environment, restart the integration,
-verify preflight, then revoke the old key. JWT rotation follows the Auth Service
-key set and the configured token environment; never place either credential in
-YAML or Git.
+API Key 轮换：在 NexusFlow 创建替代 Key，更新本地密钥环境中的
+`NEXUSFLOW_API_KEY`，重启集成，验证预检，然后撤销旧 Key。JWT 轮换遵循 Auth
+Service 密钥集和配置的令牌环境；不得把任一凭据放入 YAML 或 Git。
 
-## Resolved decisions
+## 已确定决策
 
-1. Production supports NexusFlow JWTs for interactive users and tenant API keys
-   for the dedicated `alt-cunningham` integration. Secrets come only from
-   `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY`; rotate by replacing the environment
-   secret and restarting the integration.
-2. The memory scope extension is approved. The account is bound to the
-   authenticated or delegated principal, unknown profiles are rejected, and all
-   scope filters run before ranking.
-3. Memory text and vectors live in NexusFlow. Local PostgreSQL/SQLite retains
-   relationship values, persona configuration, authorization and audit records.
-4. Personality and relationship domain state remain local; text retrieval and
-   vector recall move to NexusFlow.
-5. Persona ascension remains ERIS-10. Reflection and proactive generation use
-   direct NexusFlow chat in this phase; durable workflow migration is deferred.
-6. Digital-human knowledge uses the configured tenant knowledge base
-   (`nexusflow.knowledge_base_id`).
-7. API-key calls may carry a bounded delegated end-user ID. JWT calls cannot
-   switch identity, and trace/usage/capability records use the effective user.
-8. The semantic classifier is mandatory in fused mode. Timeout, malformed output
-   or service failure raises `CAPABILITY_UNAVAILABLE` instead of allowing.
-9. NexusFlow owns retention for remote memory, traces and uploaded documents.
-   Local relationship/audit records follow the existing digital-human policy.
-10. Public source contains only synthetic/minimal fixtures. Restricted media and
-    persona data remain local.
+1. 生产环境为交互用户支持 NexusFlow JWT，为专用 `alt-cunningham` 集成支持租户
+   API Key。密钥只来自 `NEXUSFLOW_JWT` 或 `NEXUSFLOW_API_KEY`；通过替换环境密钥
+   并重启集成完成轮换。
+2. 记忆作用域扩展已批准。账号绑定到认证或委托主体，拒绝未知 Profile，所有作用域
+   过滤在排序前运行。
+3. 记忆文本和向量保存在 NexusFlow。本地 PostgreSQL/SQLite 保留关系值、人格配置、
+   授权和审计记录。
+4. 人格与关系领域状态保留本地；文本检索与向量召回迁移到 NexusFlow。
+5. 人格飞升仍由 ERIS-10 负责。本阶段反思和主动生成使用直接 NexusFlow 问答；
+   持久工作流迁移延后。
+6. 数字人知识使用已配置的租户知识库 `nexusflow.knowledge_base_id`。
+7. API Key 调用可携带有边界的委托最终用户 ID。JWT 调用不能切换身份，trace、用量
+   和能力记录使用有效用户。
+8. 融合模式强制使用语义分类器。超时、输出格式错误或服务失败抛出
+   `CAPABILITY_UNAVAILABLE`，不得放行。
+9. NexusFlow 负责远程记忆、trace 和上传文档的保留。本地关系/审计记录遵循现有
+   数字人策略。
+10. 公开源码只包含合成或最小夹具。受限媒体和人格数据保留本地。
 
-## ERIS-8 completion evidence
+## ERIS-8 完成证据
 
-ERIS-8 is complete only when it reports:
+只有报告以下内容时，ERIS-8 才算完成：
 
-- the centralized client and all migrated call sites;
-- the exact NexusFlow endpoints and scope fields used;
-- successful authentication, chat/SSE, memory, retrieval, trace, and usage
-  evidence;
-- failure-path proof for timeout, connection error, 401, 403, 429, 5xx, broken SSE,
-  and malformed payloads;
-- proof that no forbidden fallback is reached;
-- targeted backend, frontend, build, and configuration checks;
-- tenant/persona/team/public-memory isolation tests;
-- a tested rollback point and any unresolved platform gaps.
+- 中心客户端和所有已迁移调用点；
+- 实际使用的 NexusFlow 端点与作用域字段；
+- 成功的认证、问答/SSE、记忆、检索、trace 和用量证据；
+- 超时、连接错误、401、403、429、5xx、断裂 SSE 和无效载荷的失败路径证明；
+- 不进入任何禁止降级的证明；
+- 目标后端、前端、构建和配置检查；
+- 租户/人格/团队/公开记忆隔离测试；
+- 已验证的回滚点及任何未解决的平台缺口。

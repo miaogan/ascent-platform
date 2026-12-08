@@ -1,108 +1,92 @@
-# Live2D digital-human technical validation
+# Live2D 数字人技术验证
 
-The 2D digital-human page now has a Live2D renderer behind an explicit feature
-flag. The existing Canvas face remains available as a visible rollback and
-diagnostic mode. A missing SDK, WebGL failure, model failure or unsupported
-parameter never produces an unexplained blank stage.
+2D 数字人页面已有显式功能开关控制的 Live2D 渲染器。现有 Canvas 面部继续作为可见
+回滚和诊断模式。SDK 缺失、WebGL 失败、模型失败或参数不支持时，绝不产生无法解释的
+空白舞台。
 
-## Local assets and licensing
+## 本地资产与许可
 
-The repository does not commit the Live2D model or Cubism Core binary:
+仓库不提交 Live2D 模型或 Cubism Core 二进制：
 
-- Model: Live2D Hiyori Momose, from the official Cubism Web Samples repository.
-  It is governed by the Live2D Free Material License and Sample Data Terms.
-  Hiyori's design must not be changed. Attribution is shown in the renderer
-  failure/loading state and must also accompany distributed media.
-- Runtime: `live2dcubismcore.min.js` is Live2D proprietary software and is not
-  covered by this repository's MIT license. Obtain it under Live2D's terms and
-  provide it at deployment time.
-- `pixi-live2d-display` is MIT licensed. Its Cubism 4 bundle and PixiJS runtime
-  are already vendored by this project.
+- 模型：来自官方 Cubism Web Samples 仓库的 Live2D Hiyori Momose，受 Live2D
+  Free Material License 和 Sample Data Terms 约束。不得改变 Hiyori 设计。署名
+  显示在渲染器失败/加载状态，分发媒体时也必须附带。
+- 运行时：`live2dcubismcore.min.js` 是 Live2D 专有软件，不受本仓库 MIT 许可证
+  覆盖。必须按 Live2D 条款取得，并在部署时提供。
+- `pixi-live2d-display` 使用 MIT 许可证。其 Cubism 4 bundle 和 PixiJS 运行时已
+  随本项目分发。
 
-Business users must check the Cubism SDK Release License threshold. This
-technical validation does not grant commercial rights to the model, SDK,
-character design, voice reference or generated likeness.
-The digital-human product is also an "Expandable Application" under Live2D's
-Proprietary Software License Agreement, so public distribution requires the
-separate prior application/approval described by Live2D. This branch is for
-technical validation and does not make that product launch or license decision.
+商业用户必须检查 Cubism SDK Release License 门槛。本技术验证不授予模型、SDK、
+角色设计、声音参考或生成形象的商业权利。数字人产品在 Live2D 专有软件许可协议下
+还属于“Expandable Application”，因此公开分发需要 Live2D 规定的另行申请/审批。
+本分支只做技术验证，不决定产品发布或许可。
 
-From `alt-cunningham/ldt-mvp-desktop`, after reviewing the two license links,
-download the ignored local assets:
+在 `alt-cunningham/ldt-mvp-desktop` 中查看两个许可证链接后，下载被忽略的本地资产：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File assets/fetch-live2d-assets.ps1 -AcceptLicense
 ```
 
-The script writes only to ignored paths:
+脚本只写入被忽略路径：
 
 ```text
 public/models/live2d/hiyori/
 public/vendor/live2dcubismcore.min.js
 ```
 
-Deployments must provide those files through an authorized asset bundle or CDN.
-They are not deliverables from the public repository.
+部署必须通过获授权资产包或 CDN 提供这些文件。它们不是公开仓库的交付物。
 
-## Enable and verify
+## 启用与验证
 
-Live2D defaults off until a real browser and real VoxCPM2 run have been
-accepted. Enable it with `VITE_LIVE2D_AVATAR=true`, with `?avatar=live2d` on the
-2D page, or with the in-page "Live2D technical validation" checkbox. Use
-`?avatar=placeholder` or turn the checkbox off to test the explicit rollback.
+真实浏览器和真实 VoxCPM2 运行通过验收前，Live2D 默认关闭。可通过
+`VITE_LIVE2D_AVATAR=true`、2D 页面中的 `?avatar=live2d` 或页面内“Live2D 技术
+验证”复选框启用。使用 `?avatar=placeholder` 或关闭复选框测试显式回滚。
 
-The renderer reports:
+渲染器报告：
 
-- WebGL unavailable;
-- Cubism SDK unavailable;
-- model resource missing;
-- model parse/load failure;
-- normal loaded state and compatible-parameter count.
+- WebGL 不可用；
+- Cubism SDK 不可用；
+- 模型资源缺失；
+- 模型解析/加载失败；
+- 正常加载状态和兼容参数数量。
 
-The 2D page resolves the selected persona's ready/published voice model and
-posts to `POST /avatar/media` with the stable Profile ID, model version ID and
-reference asset ID. The existing DriveHub then emits request-scoped audio and
-50 Hz frames carrying the same `media_id`. Stale, duplicate and out-of-order
-frames are discarded before they can change the current model.
+2D 页面解析所选人格的就绪/已发布语音模型，并用稳定 Profile ID、模型版本 ID 和
+参考资产 ID 调用 `POST /avatar/media`。现有 DriveHub 随后发送请求范围音频和携带
+同一 `media_id` 的 50 Hz 帧。过期、重复和乱序帧在改变当前模型前被丢弃。
 
-## Stable animation contract
+## 稳定动画契约
 
-Transport frames are converted by `src/avatar/live2d/parameterMapper.ts` into a
-renderer-neutral target. It maps:
+传输帧由 `src/avatar/live2d/parameterMapper.ts` 转换为渲染器中立目标，映射如下：
 
-| Product target | Cubism parameter |
+| 产品目标 | Cubism 参数 |
 | --- | --- |
-| mouth opening | `ParamMouthOpenY` |
-| mouth expression / viseme shape | `ParamMouthForm` |
-| eye openness | `ParamEyeLOpen`, `ParamEyeROpen` |
-| gaze | `ParamEyeBallX`, `ParamEyeBallY` |
-| head motion | `ParamAngleX`, `ParamAngleY`, `ParamAngleZ` |
-| eyebrows | `ParamBrowLY`, `ParamBrowRY` when present |
-| cheek | `ParamCheek` when present |
-| body / breathing | `ParamBodyAngleX/Y/Z`, `ParamBreath` when present |
+| 张嘴 | `ParamMouthOpenY` |
+| 嘴型 / viseme | `ParamMouthForm` |
+| 眼睛开合 | `ParamEyeLOpen`、`ParamEyeROpen` |
+| 视线 | `ParamEyeBallX`、`ParamEyeBallY` |
+| 头部动作 | `ParamAngleX`、`ParamAngleY`、`ParamAngleZ` |
+| 眉毛 | 存在时使用 `ParamBrowLY`、`ParamBrowRY` |
+| 脸颊 | 存在时使用 `ParamCheek` |
+| 身体/呼吸 | 存在时使用 `ParamBodyAngleX/Y/Z`、`ParamBreath` |
 
-Missing model parameters are ignored. Mouth and eye values have explicit
-limits, one-pole smoothing and per-second delta bounds. Audio energy contributes
-to mouth amplitude. Blink, breathing, gaze and low-amplitude head motion run as
-idle layers; only mouth motion owns the mouth channel, so idle actions do not
-overwrite speech.
+缺失模型参数会被忽略。嘴和眼值具有显式范围、一阶平滑和每秒变化边界。音频能量
+贡献嘴部振幅。眨眼、呼吸、视线和低幅头部动作作为空闲层运行；只有嘴部动作拥有嘴部
+通道，因此空闲动作不会覆盖说话。
 
-Current limitations:
+当前限制：
 
-- Mouth timing is driven by the established text viseme timeline plus real
-  audio energy; no phoneme forced aligner is installed, so this is not acoustic
-  forced alignment.
-- Hiyori is a technical-validation sample rather than final commercial art.
-- WebGL is required. Headless screenshots must not use Chromium's
-  `--disable-gpu` flag if they are intended to prove Live2D rendering.
+- 嘴部时序由既有文本 viseme 时间线加真实音频能量驱动；未安装音素强制对齐器，因此
+  不属于声学强制对齐。
+- Hiyori 是技术验证样本，不是最终商业美术。
+- 需要 WebGL。若截图要证明 Live2D 渲染，无头截图不得使用 Chromium 的
+  `--disable-gpu`。
 
-## Verification levels
+## 验证层级
 
-The captured ready, explicit rollback, WebGL failure and model-missing
-scenarios are documented with screenshots in
-[`live2d-scenarios.md`](live2d-scenarios.md).
+就绪、显式回滚、WebGL 失败和模型缺失场景及截图记录在
+[`live2d-scenarios.md`](live2d-scenarios.md)。
 
-Run focused frontend checks without claiming real-model success:
+运行聚焦前端检查，但不得据此声称真实模型成功：
 
 ```powershell
 npm test -- --run src/avatar/live2d
@@ -110,8 +94,7 @@ npm run typecheck
 npm run build
 ```
 
-The optional browser evidence runner uses Python Playwright with the installed
-Microsoft Edge:
+可选浏览器证据运行器使用 Python Playwright 和已安装的 Microsoft Edge：
 
 ```powershell
 python -m pip install -r requirements-browser-e2e.txt
@@ -119,20 +102,17 @@ python scripts/live2d_browser_e2e.py --url http://127.0.0.1:4173 `
   --scenario ready --output-dir ../outputs/live2d-ready
 ```
 
-The script also supports `webgl-unavailable`, `model-missing` and `placeholder`
-scenarios.
+脚本还支持 `webgl-unavailable`、`model-missing` 和 `placeholder` 场景。
 
-The real acceptance proof additionally requires:
+真实验收证明还需要：
 
-1. a running NexusFlow VoxCPM2 profile, published model version and authorized
-   reference audio;
-2. the digital-human API with the ignored Live2D assets available and a
-   resolvable NexusFlow API-key or service-account secret reference;
-3. a browser with WebGL;
-4. an actual `POST /avatar/media`, `/ws/drive` capture and screenshot/video
-   showing this request's audio and frames.
+1. 运行中的 NexusFlow VoxCPM2 Profile、已发布模型版本和获授权参考音频；
+2. 数字人 API 可访问被忽略 Live2D 资产，并能解析 NexusFlow API Key 或服务账号
+   密钥引用；
+3. 支持 WebGL 的浏览器；
+4. 实际 `POST /avatar/media`、`/ws/drive` 捕获，以及展示该请求音频和帧的截图/视频。
 
-With those dependencies running, the product-level browser check is:
+依赖运行时，产品级浏览器检查为：
 
 ```powershell
 python scripts/live2d_voxcpm2_e2e.py `
@@ -142,10 +122,8 @@ python scripts/live2d_voxcpm2_e2e.py `
   --output-dir ../outputs/live2d-voxcpm2
 ```
 
-It submits through the visible 2D-page media form, waits for the request-scoped
-frames, downloads the persisted WAV/frames, and saves three timed browser
-screenshots plus a machine-readable result. It exits nonzero unless all checks
-pass. The backend mints and refreshes NexusFlow tokens in memory; no bearer
-token or password belongs in the browser, YAML, command-line arguments or logs.
+它通过可见 2D 页面媒体表单提交，等待请求范围帧，下载持久化 WAV/帧，并保存三张带
+时间戳的浏览器截图和机器可读结果。任一检查失败即非零退出。后端在内存中签发和
+刷新 NexusFlow 令牌；bearer 令牌或密码不得进入浏览器、YAML、命令行参数或日志。
 
-Unit and contract tests do not substitute for that GPU/model/browser E2E.
+单元和契约测试不能替代该 GPU/模型/浏览器 E2E。

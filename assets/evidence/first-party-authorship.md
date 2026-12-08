@@ -1,20 +1,15 @@
-# First-party asset authorship record
+# 第一方资产创作记录
 
-The original public quick case was authored for Ascent in task ERIS-12 on
-2026-12-04. It does not use a third-party character, a real person's likeness, a
-cloned voice, a Wav2Lip visual, or a downloaded media sample.
+原始公开快速案例由 Ascent 在 ERIS-12 中于 2026-12-04 创作。它不使用第三方角色、
+真人容貌、克隆声音、Wav2Lip 视觉或下载的媒体样本。
 
-- Persona: original fictional persona and scripted dialogue authored for this
-  repository.
-- Avatar: procedural SVG composition and animation authored in the frontend
-  source. No external image, VRM, Live2D, texture, font file, or model is loaded.
-- Scene, icon, and soundscape: CSS/SVG/Web Audio definitions authored in the
-  frontend source.
-- Voice: the third-party Kokoro model and `zf_001` voice package are recorded
-  separately in `kokoro-model-lock.json`, `kokoro-voice-zf-001.json`, and
-  `kokoro-model-provenance.md`. No recording, identity sample, model binary, or
-  generated audio file is distributed. The public case makes no real-person or
-  identity-matched voice claim.
+- 人格：为本仓库创作的原创虚构人格和脚本化对话。
+- 形象：前端源码中的程序化 SVG 组合和动画，不加载外部图片、VRM、Live2D、贴图、
+  字体文件或模型。
+- 场景、图标和声景：前端源码中的 CSS/SVG/Web Audio 定义。
+- 声音：第三方 Kokoro 模型和 `zf_001` 声音包分别记录在
+  `kokoro-model-lock.json`、`kokoro-voice-zf-001.json` 和
+  `kokoro-model-provenance.md`。不分发录音、身份样本、模型二进制或生成音频；
+  公开案例不声称真人声音或身份匹配克隆。
 
-This record is engineering provenance, not a legal opinion or a warranty that no
-third party will assert a claim.
+本记录属于工程来源信息，不是法律意见，也不保证第三方不会提出主张。

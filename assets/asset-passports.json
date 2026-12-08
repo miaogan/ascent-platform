@@ -320,7 +320,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "sha256": "5d2d4fa7b88c2ac3b8738af220c0a160ab2906f3418f5bfde523f1b0b1639d93",
           "description": "Original persona authorship record"
         }
       ],
@@ -356,7 +356,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "sha256": "5d2d4fa7b88c2ac3b8738af220c0a160ab2906f3418f5bfde523f1b0b1639d93",
           "description": "Procedural avatar authorship record"
         }
       ],
@@ -392,7 +392,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "sha256": "5d2d4fa7b88c2ac3b8738af220c0a160ab2906f3418f5bfde523f1b0b1639d93",
           "description": "Procedural scene authorship record"
         }
       ],
@@ -428,7 +428,7 @@
       "evidence": [
         {
           "path": "assets/evidence/first-party-authorship.md",
-          "sha256": "405d9aee66c64b974383c358b1c6f3d34b1da8a4479acad79bfb887f76073f90",
+          "sha256": "5d2d4fa7b88c2ac3b8738af220c0a160ab2906f3418f5bfde523f1b0b1639d93",
           "description": "Procedural sound authorship record"
         }
       ],
@@ -464,7 +464,7 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "sha256": "7b886dc63e6d6d74b63b6f6d1d42af9cc9233a09df1e183bd97e166057bfd5de",
           "description": "Separate code, model, and voice license verification"
         }
       ],
@@ -502,7 +502,7 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "sha256": "7b886dc63e6d6d74b63b6f6d1d42af9cc9233a09df1e183bd97e166057bfd5de",
           "description": "Kokoro code, model, voice, and checksum provenance"
         },
         {
@@ -545,7 +545,7 @@
       "evidence": [
         {
           "path": "assets/evidence/kokoro-model-provenance.md",
-          "sha256": "0209b69f3ed62fd1cf10e617384e803aee77db169fcda501b4e37f6335a4d040",
+          "sha256": "7b886dc63e6d6d74b63b6f6d1d42af9cc9233a09df1e183bd97e166057bfd5de",
           "description": "Voice package source, license, and identity-claim record"
         }
       ],

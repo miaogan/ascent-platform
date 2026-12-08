@@ -4,7 +4,7 @@
 
 | 角色 | 推荐阅读 | 内容 |
 | --- | --- | --- |
-| Shared voice runtime | [Runtime and migration](./shared-voice-runtime.md) | Engine dispatch, worker environments, real E2E, compatibility cleanup and rollback |
+| 共享语音运行时 | [运行时与迁移](./shared-voice-runtime.md) | 引擎分发、Worker 环境、真实 E2E、兼容清理与回滚 |
 | 首次体验 | [快速上手](./quickstart.md) | 10 分钟启动、导入示例数据、走通上传→检索→问答→工作流→审批 |
 | 业务/运营 | [用户使用指南](./user-guide.md) | 控制台各页面、知识库与权限、检索问答、审批、API Key、Webhook、连接器、常见问题 |
 | 调试/排障 | [用户使用指南 · 智能问答](./user-guide.md#33-智能问答) | 运行轨迹坞、调试画布、步骤回放、子 Agent 内部循环、上下文统计、重新问答与回退 |

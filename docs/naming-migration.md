@@ -1,0 +1,94 @@
+# 命名迁移清单
+
+本清单记录已经落地的路径迁移、保留例外和复核方式。改名使用 `git mv`，历史与
+引用更新在同一逻辑批次完成。
+
+## 2026-12-03 安全改名
+
+首次规范化批次来自提交 `aa6a58b`，共迁移 24 个文件和 1 个目录。下表列出旧路径、
+新路径和保留原因；所有旧路径均经过全仓搜索，文档、脚本、构建配置和测试中的
+引用已在同批次更新。
+
+| 旧路径 | 新路径 | 原因 |
+| --- | --- | --- |
+| `code_learning/docs/AI工程面试题集.md` | `code_learning/docs/ai-engineering-interview-questions.md` | 去掉非 ASCII 路径，保留题库语义 |
+| `code_learning/docs/AI 工程面试题集.md` | `code_learning/docs/ai-engineering-interview-questions-extended.md` | 去掉非 ASCII 路径与空格，并区分扩展题库 |
+| `code_learning/docs/中间件与运维面试题集.md` | `code_learning/docs/middleware-and-operations-interview-questions.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/多模态模型工程笔记.md` | `code_learning/docs/multimodal-model-engineering-notes.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/检索向量化与混合检索笔记.md` | `code_learning/docs/retrieval-vectorization-and-hybrid-search-notes.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/软件工程实践面试题集.md` | `code_learning/docs/software-engineering-interview-questions.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/SQL 与数据库面试题集.md` | `code_learning/docs/sql-and-database-interview-questions.md` | 去掉空格和非 ASCII 字符 |
+| `code_learning/docs/ARCHITECTURE_INTEGRATION.md` | `code_learning/docs/architecture-integration.md` | 人工维护文档使用小写 kebab-case |
+| `code_learning/docs/eval/LIVE-REPORT.md` | `code_learning/docs/eval/live-report.md` | 报告标题改为可读的描述性名称 |
+| `code_learning/docs/eval/REPORT.md` | `code_learning/docs/eval/offline-evaluation-report.md` | 消除泛化文件名 |
+| `code_learning/docs/eval/PERF-REPORT.md` | `code_learning/docs/eval/performance-report.md` | 使用完整领域词 |
+| `code_learning/docs/eval/QUESTION-RETRIEVAL-REPORT.md` | `code_learning/docs/eval/question-retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-JUDGE-REPORT.md` | `code_learning/docs/eval/rag-judge-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-LIVE-REPORT.md` | `code_learning/docs/eval/rag-live-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-RETRIEVAL-REPORT.md` | `code_learning/docs/eval/rag-retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RELIABILITY-REPORT.md` | `code_learning/docs/eval/reliability-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RETRIEVAL-REPORT.md` | `code_learning/docs/eval/retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/question-bank-staging/01-题集20.json` | `code_learning/docs/question-bank-staging/01-question-set-20.json` | 去掉非 ASCII 段并保留顺序 |
+| `code_learning/docs/question-bank-staging/02-本地100题.json` | `code_learning/docs/question-bank-staging/02-local-100-questions.json` | 去掉非 ASCII 段并描述内容 |
+| `code_learning/docs/question-bank-staging/03-七方向379题.json` | `code_learning/docs/question-bank-staging/03-seven-directions-379-questions.json` | 去掉非 ASCII 段并描述内容 |
+| `code_learning/docs/question-bank-staging/NOTICE-fe-interview.md` | `code_learning/docs/question-bank-staging/notice-fe-interview.md` | 文档名使用小写 kebab-case |
+| `code_learning/docs/question-bank-staging/PROVENANCE.md` | `code_learning/docs/question-bank-staging/provenance.md` | 文档名使用小写 kebab-case |
+| `NexusFlow/docs/rag_enhancement_plan.md` | `NexusFlow/docs/rag-enhancement-plan.md` | 文档名使用小写 kebab-case |
+| `NexusFlow/docs/schema_enterprise_v1_1_to_1_5.sql` | `NexusFlow/docs/schema-enterprise-v1-1-to-1-5.sql` | 文档资源使用小写 kebab-case |
+| `THIRD_PARTY_LICENSES/` | `third-party-licenses/` | 资产容器使用小写 kebab-case |
+
+`alt-cunningham` 导入后还完成了四个安全迁移：
+
+| 旧路径 | 新路径 | 原因 |
+| --- | --- | --- |
+| `alt-cunningham/docs/SCRIPTS.md` | `alt-cunningham/docs/scripts.md` | 人工维护文档使用小写 kebab-case |
+| `alt-cunningham/docs/USER-GUIDE.md` | `alt-cunningham/docs/user-guide.md` | 人工维护文档使用小写 kebab-case |
+| `alt-cunningham/ldt-mvp/services/singing/RVC_PIPELINE.md` | `alt-cunningham/ldt-mvp/services/singing/rvc-pipeline.md` | 人工维护文档使用小写 kebab-case |
+| `alt-cunningham/ldt-mvp/tests/lipsync_check.csv` | `alt-cunningham/ldt-mvp/tests/lipsync-check.csv` | 测试夹具使用小写 kebab-case |
+
+## 保留例外
+
+| 路径或名称 | 原因 | 引用边界 |
+| --- | --- | --- |
+| `NexusFlow/` | 产品名、Go 工作区、镜像和 Compose 构建上下文 | 仅顶层根保留 |
+| `code_learning/` | 产品历史、Python 导入和 Compose 构建上下文 | 仅顶层根保留 |
+| `alt-cunningham/ldt-mvp/` | `ldtflow` 和部署脚本路径 | 模块根保留 |
+| `alt-cunningham/ldt-mvp-desktop/` | Electron 打包标识和桌面构建 | 模块根保留 |
+| `code_learning/backend/qbank_mcp/` | Python 可导入包名 | 包目录保留 |
+| `NexusFlow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 | 包目录保留 |
+| `NexusFlow/web/src/components/ui/__tests__/` | Vitest 测试发现约定 | 测试目录保留 |
+| `*.tsx`、`*.ts`、`*.py`、`*.go` 源文件 | 语言生态和框架约定 | 内容文件名规则不适用 |
+| `*.pb.go`、`*_grpc.pb.go`、锁文件 | 生成器输出 | 不由人工改名 |
+| API、数据库、环境变量、Compose 资源 | 对外或持久化契约 | 改名需要兼容迁移 |
+| `third-party-licenses/` 内文件 | 外部许可证原文 | 不改写名称或正文 |
+
+## 2026-12-08 复核
+
+本轮扫描全部 1,895 个受 Git 跟踪路径，并逐个检查目录段、内容文件名、大小写
+冲突、空格和非 ASCII 字符。未发现新的普通目录或内容文件符合安全迁移条件，因此
+没有为制造改动而执行无收益的 `git mv`。所有仍非 kebab-case 的目录均属于上表
+登记的生态或兼容例外。
+
+命名检查器已按完整路径登记例外，不再豁免 `NexusFlow/` 或 `code_learning/` 的
+整个子树。新增的普通目录必须在产品根内部继续使用小写 kebab-case。
+
+验证命令：
+
+```powershell
+python ./scripts/check-naming.py
+python ./scripts/check-docs.py
+```
+
+本轮验证结果记录在[测试与证据](testing.md)及拉取请求说明中。
+
+## 本轮验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `python scripts/check-naming.py` | 通过，1,895 个受跟踪路径 |
+| `python scripts/check-docs.py` | 通过，219 个本地链接、48 个权威文件和 85 个人工维护文档 |
+| `python scripts/check-public.py` | 通过，1,895 个公开文件 |
+| `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
+| `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
+| `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
+| `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |

@@ -1,80 +1,67 @@
-# Security audit
+# 安全审计
 
-This document records the public-release audit of the merged source tree.
+本文记录合并源码树的公开发布审计。
 
-## Excluded from public history
+## 公共历史排除项
 
-The following were present in the source repositories or their history and were
-filtered from the public commit graph:
+以下内容曾存在于源仓库或其历史中，现已从公开提交图过滤：
 
-- agent instruction and internal run logs;
-- internal task folders containing workstation paths and operational host details;
-- an internal-only architecture document marked confidential;
-- a user-uploaded Word document used as a planning input;
-- personal avatar artwork;
-- deployment scripts containing a specific public host;
-- internal change-plan documents whose state no longer matched the implementation.
+- Agent 指令和内部运行日志；
+- 包含工作站路径和运行主机信息的内部任务目录；
+- 标记为机密且仅限内部使用的架构文档；
+- 作为规划输入的用户上传 Word 文档；
+- 个人形象素材；
+- 包含特定公开主机的部署脚本；
+- 状态已与实现不一致的内部变更计划。
 
-Current HEAD and history were checked, not only the working tree.
+审计覆盖当前 HEAD 和完整历史，不只检查工作区。
 
-## Secret and artifact policy
+## 密钥与产物策略
 
-The root [`.gitignore`](../.gitignore) excludes:
+根目录 [`.gitignore`](../.gitignore) 排除：
 
-- real `.env` files, generated key material, certificates, and deploy credentials;
-- databases, SQLite sidecars, backups, logs, runtime object data, uploads, and browser
-  caches;
-- Python/Node/Go dependency directories and build output;
-- test/report caches, temporary output, model training artifacts, and local IDE files.
+- 真实 `.env`、生成的密钥材料、证书和部署凭据；
+- 数据库、SQLite 附属文件、备份、日志、运行时对象数据、上传文件和浏览器缓存；
+- Python/Node/Go 依赖目录与构建产物；
+- 测试/报告缓存、临时输出、模型训练产物和本地 IDE 文件。
 
-Examples and Compose templates keep secrets empty or as unmistakable placeholders.
-Production startup rejects weak administrator values and shared HS256 secrets.
+示例和 Compose 模板中的密钥保持为空，或使用不会误认的占位符。生产启动会拒绝
+弱管理员值以及共享 HS256 密钥。
 
-## Data review
+## 数据审查
 
-- No real résumé or customer document is included. The demonstration résumé is
-  synthetic and uses masked contact data.
-- Test contact details use reserved examples such as `example.com` or documented
-  synthetic phone numbers.
-- Question-bank inputs are self-authored or explicitly attributed. Known third-party
-  sources are the MIT `haizlin/fe-interview` material and Apache-2.0 Alibaba Cloud ACP
-  tutorial quizzes.
-- No model weights, private prompts, internal task logs, or production database dumps
-  are included.
+- 未包含真实简历或客户文档。演示简历为合成数据，联系方式已脱敏。
+- 测试联系方式使用 `example.com` 等保留示例或文档中明确标记的合成电话号码。
+- 题库输入为自建内容或明确署名内容。已知第三方来源为 MIT 许可的
+  `haizlin/fe-interview` 素材和 Apache-2.0 许可的阿里云 ACP 教程题。
+- 未包含模型权重、私有提示词、内部任务日志或生产数据库转储。
 
-## Identity and service checks
+## 身份与服务检查
 
-- Only Auth Service receives `JWT_SIGNING_KEY_HOST_FILE`.
-- Gateway and business verifiers receive the public-key JSON.
-- JWKS contains no private RSA parameters.
-- Redis-backed revocation and rate-limit failures do not fall back to unverified
-  memory state in the fused topology.
-- Readiness and health endpoints report dependency state without exposing secrets.
+- 只有 Auth Service 接收 `JWT_SIGNING_KEY_HOST_FILE`。
+- 网关和业务校验方只接收公钥 JSON。
+- JWKS 不包含 RSA 私钥参数。
+- 融合拓扑中的 Redis 撤销和限流故障不会回退到未经验证的内存状态。
+- 就绪与健康端点报告依赖状态时不暴露密钥。
 
-## Automated checks
-
-Run:
+## 自动检查
 
 ```powershell
 python ./scripts/check-public.py
 ```
 
-The checker enumerates tracked files, rejects known sensitive names/extensions,
-flags large files, scans text for private key markers, common token formats,
-host-specific paths, and non-example credentials, and reports the maximum tracked file
-size.
+检查器枚举受跟踪文件，拒绝已知敏感文件名或扩展名，标记大文件，扫描私钥标记、
+常见令牌格式、主机相关路径和非示例凭据，并报告最大受跟踪文件。
 
-This is defense in depth, not proof that every possible secret can be detected. Any
-credential that may have entered a public branch must be rotated even if later
-removed.
+这是纵深防御，不能证明所有可能的密钥都能被检测。任何可能进入公开分支的凭据
+即使后来删除，也必须轮换。
 
-## Remaining production risks
+## 剩余生产风险
 
-- Real production TLS/domain/CORS configuration is not exercised.
-- Service-token calls lack end-user audit attribution.
-- Local middleware has no HA or multi-zone failure domain.
-- Local sandbox mode is not a production isolation boundary.
-- Compiled images and hosted models need a release-time transitive license and SBOM
-  process.
+- 未验证真实生产 TLS、域名和 CORS 配置。
+- 服务令牌调用缺少最终用户审计归因。
+- 本地中间件没有高可用或多可用区故障域。
+- 本地沙箱模式不是生产隔离边界。
+- 编译镜像和托管模型仍需在发布时完成传递依赖许可与 SBOM 流程。
 
-Report vulnerabilities according to [SECURITY.md](../SECURITY.md).
+漏洞报告方式见 [SECURITY.md](../SECURITY.md)。

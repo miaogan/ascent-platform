@@ -1,63 +1,51 @@
-# Changelog
+# 变更日志
 
-All notable public changes are recorded here. Component snapshots are listed in the
-paired release manifest under `docs/release.md`.
+本文记录所有重要公开变更。组件快照列在 `docs/release.md` 的成对发布清单中。
 
-## [Unreleased]
+## [未发布]
 
-### Changed
+### 变更
 
-- Established the Ascent repository root as the sole development checkout and removed
-  the duplicate nested `ascent-platform` working copy.
-- Preserved both path-scoped project histories and documented their verification under
-  the combined repository release model, with archival tags for fresh-clone checks.
-- Kept agent instructions, runtime state, local configuration, caches, and Git mirror
-  backups outside the public tree.
-- Added enforced repository naming rules and renamed safe documentation, evidence,
-  license, and offline-fixture paths while preserving runtime contracts.
-- Removed the standalone learner runtime and second local pgvector stack from the
-  supported deployment; historical Compose files are isolated under
-  `code_learning/legacy/`.
-- Unified learner RAG, embedding, AI, and long-term-memory failures under
-  `CAPABILITY_UNAVAILABLE` with no local vector, model, lexical, cache, or rule-based
-  fallback.
-- Made LlamaIndex retrieval strict: missing sparse indexes, graph/model failures,
-  rerank failures, and parent-context failures now return `503` instead of local BM25,
-  co-occurrence, or RRF-only results. The optional graph route requires explicit
-  LightRAG configuration.
-- Added authenticated NexusFlow memory proxy routes and strict memory-agent behavior
-  requiring the configured LLM, embedding endpoint, PostgreSQL, and Qdrant.
-- Added machine-readable asset passports, local-only inventory, license allowlisting,
-  evidence and hash checks, generated attribution, and CI enforcement.
-- Replaced the public `/demo` entrypoint with an original procedural digital-human
-  quick case and kept the old live demonstration behind the explicit local profile.
+- 把 Ascent 仓库根确立为唯一开发检出，移除重复的嵌套 `ascent-platform` 工作副本。
+- 保留两套路径范围项目历史，在合并仓库发布模型中记录验证方式，并提供归档标签供
+  全新克隆检查。
+- 把 Agent 指令、运行时状态、本地配置、缓存和 Git 镜像备份保留在公开树外。
+- 加入强制仓库命名规则，并在保持运行时契约的前提下迁移可安全调整的文档、证据、
+  许可和离线夹具路径。
+- 从受支持部署中移除独立学习者运行时和第二套本地 pgvector 栈；历史 Compose 文件
+  隔离在 `code_learning/legacy/`。
+- 把学习者 RAG、嵌入、AI 和长期记忆失败统一为 `CAPABILITY_UNAVAILABLE`，不使用
+  本地向量、模型、词法、缓存或规则降级。
+- LlamaIndex 检索改为严格模式：稀疏索引缺失、图/模型失败、重排失败和父级上下文
+  失败返回 `503`，不再返回本地 BM25、共现图或仅 RRF 结果。可选图路由需要显式
+  LightRAG 配置。
+- 增加认证后的 NexusFlow 记忆代理路由和严格记忆 Agent 行为，要求已配置 LLM、
+  嵌入端点、PostgreSQL 和 Qdrant。
+- 增加机器可读资产护照、仅本地清单、许可证白名单、证据与哈希检查、生成署名和 CI
+  强制检查。
+- 把公开 `/demo` 入口替换为原创程序化数字人快速案例，同时把旧实时演示保留在显式
+  本地配置后。
 
 ## [0.1.0] - 2026-12-03
 
-### Added
+### 新增
 
-- Public Ascent repository combining the `code_learning/` and `NexusFlow/` workspaces.
-- Unified RS256 identity boundary with public-key verification and key rotation.
-- End-to-end learner loop covering résumé upload, parsing, task webhook, retrieval,
-  RAG chat, sandbox execution, Leap workflow, and the embedded management console.
-- Local multi-replica harness for gateway, learner backend/frontend, auth, user,
-  query, and processing-worker replicas.
-- Redis-atomic tenant and API-key rate limiting with fail-closed authentication
-  behavior.
-- Public architecture, deployment, HA, capacity, security, testing, licensing, and
-  rollback documentation.
+- 合并 `code_learning/` 和 `NexusFlow/` 工作区的公开 Ascent 仓库。
+- 统一 RS256 身份边界、公钥校验和密钥轮换。
+- 端到端学习者闭环：简历上传、解析、任务 Webhook、检索、RAG 问答、沙箱执行、
+  Leap 工作流和内嵌管理控制台。
+- 网关、学习者后端/前端、认证、用户、查询和处理 Worker 的本地多副本夹具。
+- Redis 原子租户与 API Key 限流，以及失败关闭认证行为。
+- 公开架构、部署、高可用、容量、安全、测试、许可和回滚文档。
 
-### Changed
+### 变更
 
-- Public history excludes agent instructions, internal task folders containing local
-  paths, operational host details, and an internal-only architecture document.
-- Root branding is Ascent; internal project directories retain their original names
-  to preserve build compatibility.
-- Local startup separates HTTP development settings from the production security
-  profile.
+- 公开历史排除 Agent 指令、包含本地路径的内部任务目录、运行主机信息和仅内部使用
+  的架构文档。
+- 根品牌为 Ascent；内部项目目录保留原名以维持构建兼容性。
+- 本地启动把 HTTP 开发设置与生产安全配置分离。
 
-### Known limitations
+### 已知限制
 
-- No production capacity, middleware HA, public TLS, or real-model scale commitment.
-- Service-token delegated calls do not yet preserve the invoking learner in every
-  sandbox/workflow audit record.
+- 不承诺生产容量、中间件高可用、公开 TLS 或真实模型规模。
+- 服务令牌委托调用尚未在每条沙箱/工作流审计记录中保留发起学习者。
