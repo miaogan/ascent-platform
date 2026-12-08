@@ -138,6 +138,14 @@ def is_managed_path(relative: str) -> bool:
     # scripts/check-e2e-scenarios.py instead.
     if relative.startswith("docs/e2e-scenarios/") and path.suffix == ".png":
         return False
+    # Live2D runtime evidence captures the locally licensed validation model to
+    # document observable behavior. The model and Cubism Core remain excluded;
+    # these captures are not redistributed creative source assets.
+    if (
+        relative.startswith("alt-cunningham/docs/evidence/live2d-avatar/")
+        and path.suffix == ".png"
+    ):
+        return False
     if relative.startswith("alt-cunningham/ldt-mvp-desktop/public/vendor/") and path.suffix == ".js":
         return True
     if any(lower.endswith(suffix) for suffix in MANAGED_SUFFIXES):
