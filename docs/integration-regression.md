@@ -8,7 +8,7 @@ NexusFlow 模型端点，不部署远端环境。
 
 - 有足够内存运行高可用栈和本地嵌入模型的 Docker Desktop。
 - `code-learning/scripts/ha` 使用的 Python 依赖。
-- 由 `alt-cunningham/ldt-mvp/scripts/setup_tts_cpu.bat` 创建的 CPU TTS 环境。
+- 由 `digital-human/ldt-mvp/scripts/setup_tts_cpu.bat` 创建的 CPU TTS 环境。
 - Node.js 22 或更新版本，以及兼容 Chromium 的浏览器。
 - 由 `scripts/setup-local.ps1` 创建的本地密钥。
 
@@ -31,7 +31,7 @@ NexusFlow 模型端点，不部署远端环境。
 在一个终端启动自托管 Kokoro 服务：
 
 ```powershell
-cd alt-cunningham\ldt-mvp
+cd digital-human\ldt-mvp
 .\scripts\serve_kokoro.bat --device cpu --warm --offline
 ```
 
@@ -48,7 +48,7 @@ python .\scripts\check-speech-e2e.py
 验证 `/demo` 时，构建并预览桌面客户端：
 
 ```powershell
-cd alt-cunningham\ldt-mvp-desktop
+cd digital-human\ldt-mvp-desktop
 npm ci
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4173
@@ -68,7 +68,7 @@ node .\scripts\check-public-quick-case.mjs
 通过 `POST /persona` 创建临时人格，以融合模式启动本地 API，然后运行：
 
 ```powershell
-python .\alt-cunningham\ldt-mvp\scripts\e2e_persona_evolution.py `
+python .\digital-human\ldt-mvp\scripts\e2e_persona_evolution.py `
   --persona-id <temporary-id> `
   --material-file <synthetic-material.md> `
   --instruction "Strengthen provenance and uncertainty language without changing safety boundaries." `

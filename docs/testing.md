@@ -44,7 +44,7 @@ CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推�
 - 学习者后端并发启动使用 PostgreSQL advisory lock 完成 schema/seed 初始化。
 - 融合学习者 AI、RAG、嵌入和长期记忆路径以 `CAPABILITY_UNAVAILABLE` 失败关闭；
   测试断言不会调用本地向量、模型或记忆降级。
-- Alt Cunningham 的中心 NexusFlow 客户端覆盖成功问答/SSE、401、403、429、5xx、
+- Digital Human 的中心 NexusFlow 客户端覆盖成功问答/SSE、401、403、429、5xx、
   连接失败、无效 JSON、断流、作用域传递、健康和禁止本地记忆降级。
 - NexusFlow 记忆作用域测试在排序前隔离人格与团队读取，拒绝 JWT 切换账号，同时
   允许有界的 API Key 委托。
@@ -86,12 +86,12 @@ CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推�
 8. 学习者前端和 `/admin/engine/` 管理入口。
 9. 本地 RAG 索引变更被 `CAPABILITY_UNAVAILABLE` 拒绝。
 10. 长期记忆仅通过 NexusFlow 完成抽取、列表和删除。
-11. Alt Cunningham 的问答、SSE、嵌入/知识检索和记忆调用均使用同一认证
+11. Digital Human 的问答、SSE、嵌入/知识检索和记忆调用均使用同一认证
     NexusFlow 网关；平台故障返回 `503`，绝不调用本地启发式、模型或向量存储。
 
 验证后已删除临时知识库和上传测试文件。
 
-### ERIS-8 Alt Cunningham 验收
+### ERIS-8 Digital Human 验收（当时称 Alt Cunningham）
 
 本地高可用栈已使用最终网关和记忆 Agent 代码重建，并通过真实管理员 JWT 验证：
 
@@ -102,7 +102,7 @@ CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推�
 - 知识搜索返回成功结果。
 - `/v1/capability-calls/me` 返回预期的问答、LLM 和搜索记录。
 
-公开快照说明：在本克隆中直接对 `alt-cunningham/ldt-mvp` 运行全量测试，结果为
+公开快照说明：在本克隆中直接对 `digital-human/ldt-mvp` 运行全量测试，结果为
 `1744 passed, 29 skipped, 32 failed, 8 errors`。失败和错误来自依赖资产的测试，
 它们期待被公开树排除的本地 `configs/default.yaml` 以及人格/媒体夹具。聚焦的
 ERIS-8 套件、本地媒体套件、NexusFlow Go 测试、Agent Hub 测试和前端构建不依赖
@@ -143,7 +143,7 @@ npm ci
 npm test
 npm run build
 
-cd ../../alt-cunningham/ldt-mvp
+cd ../../digital-human/ldt-mvp
 python -m pytest tests/test_nexusflow.py -q
 python -m pytest tests -q
 

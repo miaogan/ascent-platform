@@ -64,7 +64,7 @@ SBOM 和传递第三方声明集。模型与数据集许可证必须与软件许
 公开快照不包含用户简历、上传的客户文档、内部提示词、内部任务记录、生产部署密钥
 或私有架构材料。
 
-`alt-cunningham/` 导入不包含第三方角色模型与贴图、VRM 示例、人物肖像、声音参考、
+`digital-human/` 导入不包含第三方角色模型与贴图、VRM 示例、人物肖像、声音参考、
 人格记录、录音、截图、生成媒体和模型权重。源码引用或示例配置名称不授予这些资产
-的权利。本地限定边界见[导入来源](../alt-cunningham/docs/import-provenance.md)和项目
-[README](../alt-cunningham/README.md)。
+的权利。本地限定边界见[导入来源](../digital-human/docs/import-provenance.md)和项目
+[README](../digital-human/README.md)。

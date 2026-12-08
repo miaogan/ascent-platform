@@ -5,17 +5,17 @@
   "generated_at": "2026-12-04T00:51:37+00:00",
   "policy_version": "2026-12-04",
   "restricted_path_globs": [
-    "alt-cunningham/ldt-mvp/data/consent/**",
-    "alt-cunningham/ldt-mvp/data/figure/**",
-    "alt-cunningham/ldt-mvp/data/persona/**",
-    "alt-cunningham/ldt-mvp/data/voices/**",
-    "alt-cunningham/ldt-mvp/models/**",
-    "alt-cunningham/ldt-mvp/out/**",
-    "alt-cunningham/ldt-mvp/outputs/**",
-    "alt-cunningham/ldt-mvp/docs/evidence/lipsync_check*",
-    "alt-cunningham/ldt-mvp-desktop/public/models/personas/**",
-    "alt-cunningham/ldt-mvp-desktop/public/models/whale-girl/**",
-    "alt-cunningham/ldt-mvp-desktop/public/vendor/models/**",
+    "digital-human/ldt-mvp/data/consent/**",
+    "digital-human/ldt-mvp/data/figure/**",
+    "digital-human/ldt-mvp/data/persona/**",
+    "digital-human/ldt-mvp/data/voices/**",
+    "digital-human/ldt-mvp/models/**",
+    "digital-human/ldt-mvp/out/**",
+    "digital-human/ldt-mvp/outputs/**",
+    "digital-human/ldt-mvp/docs/evidence/lipsync_check*",
+    "digital-human/ldt-mvp-desktop/public/models/personas/**",
+    "digital-human/ldt-mvp-desktop/public/models/whale-girl/**",
+    "digital-human/ldt-mvp-desktop/public/vendor/models/**",
     "**/live2dcubismcore.min.js"
   ],
   "restricted_reference_tokens": [
@@ -35,9 +35,9 @@
     "browser-speech-synthesis"
   ],
   "public_sample_roots": [
-    "alt-cunningham/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",
-    "alt-cunningham/ldt-mvp-desktop/src/quickCase.ts",
-    "alt-cunningham/ldt-mvp-desktop/src/quick-case",
+    "digital-human/ldt-mvp-desktop/src/pages/QuickCasePage.tsx",
+    "digital-human/ldt-mvp-desktop/src/quickCase.ts",
+    "digital-human/ldt-mvp-desktop/src/quick-case",
     "assets/attribution.md"
   ],
   "files": [

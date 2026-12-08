@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--model-dir",
         type=Path,
-        default=Path("../../../alt-cunningham/ldt-mvp/models/asr/large-v3-turbo"),
+        default=Path("../../../digital-human/ldt-mvp/models/asr/large-v3-turbo"),
     )
     parser.add_argument("--load", action="store_true", help="also load the model once")
     args = parser.parse_args(argv)

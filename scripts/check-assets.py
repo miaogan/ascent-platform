@@ -22,7 +22,7 @@ ATTRIBUTION = Path("assets/attribution.md")
 REGISTER = Path("assets/asset-register.md")
 KOKORO_LOCK = Path("assets/kokoro-model-lock.json")
 KOKORO_VOICE = Path("assets/kokoro-voice-zf-001.json")
-PUBLIC_VOICE_CONFIG = Path("alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json")
+PUBLIC_VOICE_CONFIG = Path("digital-human/ldt-mvp-desktop/src/quick-case/voice.json")
 
 REQUIRED_ASSET_FIELDS = {
     "id",
@@ -142,15 +142,15 @@ def is_managed_path(relative: str) -> bool:
     # document observable behavior. The model and Cubism Core remain excluded;
     # these captures are not redistributed creative source assets.
     if (
-        relative.startswith("alt-cunningham/docs/evidence/live2d-avatar/")
+        relative.startswith("digital-human/docs/evidence/live2d-avatar/")
         and path.suffix == ".png"
     ):
         return False
-    if relative.startswith("alt-cunningham/ldt-mvp-desktop/public/vendor/") and path.suffix == ".js":
+    if relative.startswith("digital-human/ldt-mvp-desktop/public/vendor/") and path.suffix == ".js":
         return True
     if any(lower.endswith(suffix) for suffix in MANAGED_SUFFIXES):
         return True
-    return relative.startswith("alt-cunningham/ldt-mvp-desktop/src/quick-case/") and path.suffix == ".json"
+    return relative.startswith("digital-human/ldt-mvp-desktop/src/quick-case/") and path.suffix == ".json"
 
 
 def safe_relative(relative: str) -> bool:

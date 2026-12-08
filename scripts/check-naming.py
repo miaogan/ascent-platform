@@ -18,8 +18,8 @@ DIRECTORY_EXCEPTIONS = {
     "nexus-flow/services/agent-hub/src/nexusflow_agents": "可发布 Python 包名。",
     "nexus-flow/web/src/components/ui/__tests__": "Vitest 约定的测试目录名。",
 }
-TOP_LEVEL_PRODUCT_ROOTS = {"alt-cunningham", "code-learning", "nexus-flow"}
-LEGACY_TOP_LEVEL_ROOTS = {"NexusFlow", "code_learning"}
+TOP_LEVEL_PRODUCT_ROOTS = {"digital-human", "code-learning", "nexus-flow"}
+LEGACY_TOP_LEVEL_ROOTS = {"NexusFlow", "alt-cunningham", "code_learning"}
 
 # Files in these trees are documentation, resources, or offline fixture content.
 CONTENT_ROOTS = {"docs", "assets", "audio"}

@@ -10,7 +10,7 @@
 | Voice Profile、同意、授权、版本、配额和审计 | NexusFlow `speech-service` |
 | VoxCPM2、CosyVoice 和 RVC 模型执行 | NexusFlow `services/voice-worker` |
 | 口播稿、停顿、时间线和离线清单 | `code_learning` |
-| 人格绑定、对话、口型和媒体编排 | 数字人 / `alt-cunningham` |
+| 人格绑定、对话、口型和媒体编排 | 数字人 / `digital-human` |
 
 分发器从已发布 `VoiceModelVersion` 解析引擎。`speech-service` 打开租户拥有的参考
 资产和产物资产，并把字节流式发送给该引擎 Worker。Worker 绝不按 UUID 选择模型，
@@ -126,7 +126,7 @@ VoxCPM2 请求结构：
   元数据。
 - 数字人 `POST /avatar/media` 把共享 VoxCPM2 输出与 DriveHub 持久性、请求范围
   `/ws/drive` 帧和可播放媒体预览组合。参见
-  [avatar-media-output.md](../../alt-cunningham/ldt-mvp/docs/avatar-media-output.md).
+  [avatar-media-output.md](../../digital-human/ldt-mvp/docs/avatar-media-output.md).
 
 默认值也是切换的一部分：`code_learning` CLI 默认 `nexusflow`，数字人
 `tts_engine` 和 `voice_ref_backend` 都默认 `nexusflow`。新的数字人人声参考默认

@@ -37,10 +37,22 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 | `.github/` 等点开头目录 | Git、编辑器和 CI 工具的约定目录 |
 
 顶层第一方产品容器同样使用小写 `kebab-case`：`code-learning/`、`nexus-flow/`
-和 `alt-cunningham/`。`NexusFlow` 仍可作为产品显示名、服务名和代码标识符使用，
-但不得再作为真实文件系统目录名。产品根内部新增的普通目录也须使用小写
-`kebab-case`。Python 包、React 组件、Go 测试、迁移文件和受工具控制的文件继续
-遵循各自生态规则。
+和 `digital-human/`。`NexusFlow` 仍可作为产品显示名、服务名和代码标识符使用，
+但不得再作为真实文件系统目录名；旧顶层目录 `alt-cunningham/` 也被禁止重新出现。
+产品根内部新增的普通目录也须使用小写 `kebab-case`。Python 包、React 组件、Go
+测试、迁移文件和受工具控制的文件继续遵循各自生态规则。
+
+## 保留的历史和外部契约名称
+
+`alt-cunningham` 不再表示当前第一方模块、目录或产品显示名。以下值不是本地
+文件系统路径，改名会破坏历史证据或外部契约，因此保留：
+
+- `alt_cunningham`：本地导入源仓库名、历史发布谱系和持久化产品/人格标识；
+- NexusFlow 语音请求中的 `product_id=alt_cunningham` 及其授权、审计记录；
+- `nexusflow_voice.py` 写入的 `reference_source` 和版本 metadata，供 NexusFlow
+  识别既有参考音来源；
+- “Alt Cunningham”仅可在导入历史、旧验收记录或迁移审计中作为历史名称出现，
+  且必须能从上下文区分它不是当前产品名。
 
 ## 对外契约例外
 
@@ -68,7 +80,7 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 - `third_party/`、`vendor/`、许可证原文和明确生成的报告或证据文件。当前生成
   例外包括 `assets/asset-register.md`、`assets/attribution.md`、
   `nexus-flow/docs/e2e-evidence.md`、`docs/e2e-scenarios/` 下的编号场景记录、
-  `code-learning/docs/eval/` 报告和 `alt-cunningham/ldt-mvp/docs/evidence/` 的
+  `code-learning/docs/eval/` 报告和 `digital-human/ldt-mvp/docs/evidence/` 的
   长跑证据。
 
 翻译时必须同步核对事实，不得只替换语言。端口、权限、路径、命令和限制以当前
@@ -110,7 +122,7 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 服务名、环境变量和容器资源均未改变。精确的旧、新路径、原因和验证记录见
 [命名迁移清单](naming-migration.md)。
 
-`alt-cunningham` 的 `scripts.md`、`user-guide.md`、`rvc-pipeline.md` 和
+`digital-human` 的 `scripts.md`、`user-guide.md`、`rvc-pipeline.md` 和
 `docs/evidence/lipsync-check.csv` 在导入提交中直接以最终名称新增，不是 Git
 检测到的 rename。公开历史没有这些路径的旧拼写，不能倒推或虚构一次 `git mv`。
 精确的新旧路径、提交依据和当前状态见[导入历史核验](naming-migration.md)。
@@ -118,10 +130,12 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 环境变量和对外契约继续保留生态名称。
 
 2026-12-08 的 ERIS-38 审计重新扫描全部受 Git 跟踪路径，并迁移了此前错误保留的
-两个顶层产品目录：
+两个顶层产品目录；ERIS-40 随后按同一安全流程把 `alt-cunningham/` 迁移为
+`digital-human/`：
 
 | 原路径 | 当前路径 | 处理 |
 | --- | --- | --- |
+| `alt-cunningham/` | `digital-human/` | ERIS-40 使用 `git mv` 迁移全部受跟踪文件 |
 | `NexusFlow/` | `nexus-flow/` | 使用 `git mv` 迁移全部受跟踪文件 |
 | `code_learning/` | `code-learning/` | 使用 `git mv` 迁移全部受跟踪文件 |
 

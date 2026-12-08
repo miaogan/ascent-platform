@@ -1,8 +1,8 @@
 # Hash-governed text assets must be byte-identical on every checkout.
 assets/** text eol=lf
 third-party-licenses/** text eol=lf
-alt-cunningham/ldt-mvp-desktop/src/quick-case/** text eol=lf
-alt-cunningham/ldt-mvp-desktop/public/vendor/** text eol=lf
+digital-human/ldt-mvp-desktop/src/quick-case/** text eol=lf
+digital-human/ldt-mvp-desktop/public/vendor/** text eol=lf
 
 # Binary media must never be line-ending converted.
 *.avif binary

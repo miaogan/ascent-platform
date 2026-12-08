@@ -13,7 +13,7 @@ NexusFlow 现在提供稳定的离线 ASR/TTS 能力。应用侧通过 `asset_id
 - 音频只通过 `asset_id` 传递，不进入 DAG JSON、工作流上下文、日志或错误正文。
 - 模型推理在独立 `speech-service` 内完成，工作流控制面只等待有界结果。
 - 实时流式 ASR/TTS、部分转写、打断、取消、播放队列和口型时间轴不在本阶段。
-- 数字人形象、动作、情绪、渲染和播放仍在 `alt-cunningham`。
+- 数字人形象、动作、情绪、渲染和播放仍在 `digital-human`。
 - 未配置或不可达时返回 `CAPABILITY_UNAVAILABLE`，不切换到 EdgeTTS、StubASR、静音、
   本地规则或其它隐式回退。
 

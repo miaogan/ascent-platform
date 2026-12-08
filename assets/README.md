@@ -1,6 +1,6 @@
 # 受管资产护照
 
-`alt-cunningham/` 同时包含软件和媒体资源。文件被 Git 跟踪并不代表其商业使用、
+`digital-human/` 同时包含软件和媒体资源。文件被 Git 跟踪并不代表其商业使用、
 再分发、修改或 AI 合成权利可以接受。因此每个受管资产都在
 [asset-passports.json](asset-passports.json) 中有护照，并由
 `python scripts/check-assets.py` 校验。
@@ -61,11 +61,11 @@ SHA-256 之一匹配或进入禁止本地媒体路径的受跟踪文件。
 
 ## 公开快速案例
 
-公开入口是 `alt-cunningham/ldt-mvp-desktop/` 中的 `/demo`。它只加载
-[原创人格](../alt-cunningham/ldt-mvp-desktop/src/quick-case/persona.json)、
-[程序化形象](../alt-cunningham/ldt-mvp-desktop/src/quick-case/avatar.json)、
-[场景](../alt-cunningham/ldt-mvp-desktop/src/quick-case/scene.json)和
-[声景](../alt-cunningham/ldt-mvp-desktop/src/quick-case/soundscape.json)。
+公开入口是 `digital-human/ldt-mvp-desktop/` 中的 `/demo`。它只加载
+[原创人格](../digital-human/ldt-mvp-desktop/src/quick-case/persona.json)、
+[程序化形象](../digital-human/ldt-mvp-desktop/src/quick-case/avatar.json)、
+[场景](../digital-human/ldt-mvp-desktop/src/quick-case/scene.json)和
+[声景](../digital-human/ldt-mvp-desktop/src/quick-case/soundscape.json)。
 
 公开声音是 `hexgrad/Kokoro-82M-v1.1-zh` 中 Apache-2.0 的 `zf_001` 包，由自托管
 Kokoro API 提供。代码、模型检查点和声音包分别记录在

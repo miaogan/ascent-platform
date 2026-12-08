@@ -36,7 +36,7 @@ CPU 可以运行，但 `large-v3-turbo` 的 CPU 延迟和内存占用明显高�
 $service = "nexus-flow/services/faster-whisper"
 uv venv --python 3.11 "$service/.venv"
 uv pip install --python "$service/.venv/Scripts/python.exe" -r "$service/requirements.txt"
-$env:WHISPER_MODEL_DIR = (Resolve-Path "alt-cunningham/ldt-mvp/models/asr/large-v3-turbo")
+$env:WHISPER_MODEL_DIR = (Resolve-Path "digital-human/ldt-mvp/models/asr/large-v3-turbo")
 $env:WHISPER_DEVICE = "auto"
 $env:WHISPER_COMPUTE_TYPE = "auto"
 Push-Location $service
@@ -57,7 +57,7 @@ Invoke-RestMethod http://127.0.0.1:9900/readyz
 Kokoro 可继续使用已有本地环境和脚本：
 
 ```powershell
-Push-Location "alt-cunningham/ldt-mvp"
+Push-Location "digital-human/ldt-mvp"
 & ".venv-ml/Scripts/python.exe" "scripts/serve_kokoro.py" --port 9881 --warm
 ```
 
@@ -69,7 +69,7 @@ Push-Location "alt-cunningham/ldt-mvp"
 先把模型目录和 Hugging Face 缓存根目录设置为本机路径：
 
 ```powershell
-$env:SPEECH_ASR_MODEL_HOST_DIR = (Resolve-Path "alt-cunningham/ldt-mvp/models/asr/large-v3-turbo")
+$env:SPEECH_ASR_MODEL_HOST_DIR = (Resolve-Path "digital-human/ldt-mvp/models/asr/large-v3-turbo")
 $env:SPEECH_KOKORO_HF_CACHE_HOST_DIR = (Resolve-Path "$env:USERPROFILE/.cache/huggingface")
 ```
 

@@ -26,7 +26,7 @@ backups/
 logs/
 **/logs/
 **/backend/data/
-alt-cunningham/ldt-mvp/out/
+digital-human/ldt-mvp/out/
 **/.uploads/
 **/tmp/
 **/.tmp/

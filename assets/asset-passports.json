@@ -4,7 +4,7 @@
   "assets": [
     {
       "id": "three-core-r186",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three.core.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/three.core.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Three.js core runtime",
@@ -40,7 +40,7 @@
     },
     {
       "id": "three-module-r186",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three.module.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/three.module.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Three.js module runtime",
@@ -76,7 +76,7 @@
     },
     {
       "id": "three-addon-gltf-loader-r186",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/addons/loaders/GLTFLoader.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Three.js GLTFLoader addon",
@@ -112,7 +112,7 @@
     },
     {
       "id": "three-addon-buffer-geometry-r186",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/addons/utils/BufferGeometryUtils.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Three.js BufferGeometryUtils addon",
@@ -148,7 +148,7 @@
     },
     {
       "id": "three-addon-skeleton-r186",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/addons/utils/SkeletonUtils.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Three.js SkeletonUtils addon",
@@ -184,7 +184,7 @@
     },
     {
       "id": "three-vrm-3-5-5",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/three-vrm.module.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/three-vrm.module.js",
       "tier": "green",
       "kind": "runtime",
       "title": "@pixiv/three-vrm loader",
@@ -220,7 +220,7 @@
     },
     {
       "id": "pixijs-7-4-2",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/pixi.min.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/pixi.min.js",
       "tier": "green",
       "kind": "runtime",
       "title": "PixiJS browser runtime",
@@ -256,7 +256,7 @@
     },
     {
       "id": "pixi-live2d-display-bundled",
-      "path": "alt-cunningham/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js",
+      "path": "digital-human/ldt-mvp-desktop/public/vendor/pixi-live2d-display.cubism4.min.js",
       "tier": "green",
       "kind": "runtime",
       "title": "Pixi Live2D display adapter",
@@ -293,7 +293,7 @@
     },
     {
       "id": "chengxian-persona",
-      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/persona.json",
+      "path": "digital-human/ldt-mvp-desktop/src/quick-case/persona.json",
       "tier": "green",
       "kind": "persona",
       "title": "Chengxian original persona",
@@ -329,7 +329,7 @@
     },
     {
       "id": "chengxian-procedural-avatar",
-      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/avatar.json",
+      "path": "digital-human/ldt-mvp-desktop/src/quick-case/avatar.json",
       "tier": "green",
       "kind": "avatar",
       "title": "Chengxian procedural SVG avatar",
@@ -365,7 +365,7 @@
     },
     {
       "id": "paper-tide-archive-room",
-      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/scene.json",
+      "path": "digital-human/ldt-mvp-desktop/src/quick-case/scene.json",
       "tier": "green",
       "kind": "scene",
       "title": "Paper Tide archive room scene",
@@ -401,7 +401,7 @@
     },
     {
       "id": "archive-lamp-chime",
-      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/soundscape.json",
+      "path": "digital-human/ldt-mvp-desktop/src/quick-case/soundscape.json",
       "tier": "green",
       "kind": "sound",
       "title": "Archive lamp completion tone",
@@ -437,7 +437,7 @@
     },
     {
       "id": "kokoro-public-voice-config",
-      "path": "alt-cunningham/ldt-mvp-desktop/src/quick-case/voice.json",
+      "path": "digital-human/ldt-mvp-desktop/src/quick-case/voice.json",
       "tier": "green",
       "kind": "voice",
       "title": "Public quick-case self-hosted Kokoro voice configuration",

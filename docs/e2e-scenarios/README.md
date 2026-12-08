@@ -117,7 +117,7 @@ python scripts/check-e2e-scenarios.py
 数字人 `/demo` 需要额外启动 Kokoro 与 Vite preview：
 
 ```powershell
-cd alt-cunningham/ldt-mvp
+cd digital-human/ldt-mvp
 .\.venv-tts\Scripts\python.exe scripts\serve_kokoro.py --device cpu --offline --warm
 cd ..\ldt-mvp-desktop
 npm run preview -- --host 127.0.0.1 --port 4173
