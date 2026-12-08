@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate path naming rules without imposing one style on every language."""
+"""检查路径命名规则，同时保留各语言和兼容契约要求的例外。"""
 
 from __future__ import annotations
 
@@ -11,9 +11,15 @@ from pathlib import PurePosixPath
 
 ROOT = PurePosixPath(".")
 
-# Product roots are compatibility paths: imports, build contexts, and preserved
-# history reference them directly.
-PRODUCT_ROOTS = {"code_learning", "NexusFlow", "alt-cunningham"}
+# 这些目录名是导入、构建上下文或兼容历史明确依赖的契约。例外按完整路径登记，
+# 避免为同名目录或整个产品子树提供不必要的豁免。
+DIRECTORY_EXCEPTIONS = {
+    "NexusFlow": "产品、构建上下文和原有仓库历史依赖此名称。",
+    "code_learning": "Python 导入、构建上下文和原有仓库历史依赖此名称。",
+    "code_learning/backend/qbank_mcp": "题库 MCP CLI 的可导入 Python 包名。",
+    "NexusFlow/services/agent-hub/src/nexusflow_agents": "可发布 Python 包名。",
+    "NexusFlow/web/src/components/ui/__tests__": "Vitest 约定的测试目录名。",
+}
 
 # Files in these trees are documentation, resources, or offline fixture content.
 CONTENT_ROOTS = {"docs", "assets", "audio"}
@@ -28,7 +34,8 @@ SOURCE_SUFFIXES = {
     ".tsx",
 }
 
-SAFE_DIRECTORY = re.compile(r"^[a-z0-9._-]+$")
+# 普通目录使用小写 kebab-case；点开头的工具目录仍按小写 kebab-case 校验。
+SAFE_DIRECTORY = re.compile(r"^(?:\.[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9]+(?:-[a-z0-9]+)*)$")
 SAFE_CONTENT_FILE = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z0-9]+$")
 UNSAFE_PATH_CHARS = re.compile(r'[<>:"\\|?*\x00-\x1f]')
 
@@ -65,11 +72,15 @@ def main() -> int:
             failures.append(f"case-insensitive path collision: {previous} <-> {relative}")
         seen[folded] = relative
 
-        for directory in parts[:-1]:
-            if directory in PRODUCT_ROOTS:
+        for index, directory in enumerate(parts[:-1], start=1):
+            directory_path = "/".join(parts[:index])
+            if directory_path in DIRECTORY_EXCEPTIONS:
                 continue
             if not SAFE_DIRECTORY.fullmatch(directory):
-                failures.append(f"nonconforming directory segment '{directory}': {relative}")
+                failures.append(
+                    f"nonconforming directory segment '{directory}' in {directory_path}: "
+                    f"{relative}"
+                )
                 break
 
         if (

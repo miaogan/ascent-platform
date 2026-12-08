@@ -1,22 +1,20 @@
-# Paired release manifest and rollback
+# 成对发布清单与回滚
 
-## Combined repository model
+## 合并仓库模型
 
-`ascent-platform` is the single Ascent development, release, and deployment
-repository. The two component directories are ordinary trees in this repository, not
-submodules or nested repositories.
+`ascent-platform` 是 Ascent 唯一的开发、发布和部署仓库。两个组件目录是仓库中的
+普通目录树，不是子模块或嵌套仓库。
 
-The combined history preserves both source histories beneath their directory prefixes:
+合并历史把两套源历史保存在各自目录前缀下：
 
 - `code_learning/`: 287 path-scoped commits ending at `f7692da`
 - `NexusFlow/`: 121 path-scoped commits ending at `61f489a`
 - Merge commit `3a66f2b` has those two imported tips as its parents.
 
-The original branch commits `2f0db9e` and `a568f36` identify the content used for the
-public snapshot. Their source repositories are archived separately and are not
-rewritten or updated by Ascent releases.
+原分支提交 `2f0db9e` 和 `a568f36` 标识公开快照使用的内容。它们对应的源仓库另行
+归档，Ascent 发布不会改写或更新这些仓库。
 
-Verify the combined lineage from a fresh clone:
+在全新克隆中验证合并谱系：
 
 ```powershell
 git rev-list --parents -n 1 3a66f2b
@@ -28,48 +26,46 @@ git ls-tree -r --name-only source/code-learning-epic-blend | Select-String '^cod
 git ls-tree -r --name-only source/nexusflow-epic-blend | Select-String '^NexusFlow/'
 ```
 
-The `source/...` refs are annotated archival tags in the public repository. They make
-the path-scoped import auditable from a fresh clone without recreating the two inner
-Git repositories.
+`source/...` 引用是公开仓库中的附注归档标签。它们使路径范围导入可以在全新克隆中
+审计，而无需重建两个内部 Git 仓库。
 
-## Ascent 0.1.0 source snapshot
+## Ascent 0.1.0 源码快照
 
-| Component | Source branch | Source commit |
+| 组件 | 源分支 | 源提交 |
 | --- | --- | --- |
 | `code_learning` | `epic/blend` | `2f0db9e` |
 | `NexusFlow` | `epic/blend` | `a568f36` |
 
-The public commit hashes differ because sensitive paths were removed from both source
-histories before publication. The source commit identifiers above identify the exact
-content supplied for this release.
+公开提交哈希不同，因为发布前已从两套源历史移除敏感路径。上表的源提交标识准确
+指定了本次发布提供的原始内容。
 
-## Required release fields
+## 发布必填字段
 
-Every production candidate must record:
+每个生产候选必须记录：
 
-- Ascent public commit and tag;
-- both component source commits;
-- image tags and immutable digests for every application image;
-- schema/migration version and the order migrations were applied;
-- Compose files, profiles, overlay order, and rendered non-secret configuration;
-- active JWT key ID and the location of public keys;
-- external services and model/embedding/rerank versions;
-- checksum or digest of each migration, configuration, and deployment artifact;
-- test and capacity evidence paths;
-- rollback owner and restore point.
+- Ascent 公开提交和 tag；
+- 两个组件的源提交；
+- 所有应用镜像的 tag 和不可变摘要；
+- schema/迁移版本以及迁移应用顺序；
+- Compose 文件、profile、覆盖层顺序和渲染后的非敏感配置；
+- 活动 JWT Key ID 和公钥位置；
+- 外部服务以及模型/嵌入/重排版本；
+- 每个迁移、配置和部署产物的校验和或摘要；
+- 测试与容量证据路径；
+- 回滚负责人和恢复点。
 
-Never use floating `latest` as the only release identity.
+不得把可漂移的 `latest` 作为唯一发布标识。
 
-## Compose composition
+## Compose 组合
 
-Single local:
+本地单节点：
 
 1. NexusFlow: `NexusFlow/deploy/docker-compose.yml`
 2. Learner: `code_learning/docker-compose.yml`
 3. Fusion overlay: `code_learning/docker-compose.fusion.yml`
 4. Local HTTP overlay: `deploy/compose.local.yml`
 
-Local HA:
+本地高可用：
 
 1. NexusFlow: `NexusFlow/deploy/docker-compose.yml`
 2. NexusFlow HA overlay: `NexusFlow/deploy/docker-compose.ha.yml`
@@ -77,62 +73,57 @@ Local HA:
 4. Fusion overlay: `code_learning/docker-compose.fusion.yml`
 5. Learner HA overlay: `code_learning/docker-compose.ha.yml`
 
-The HA overlays are alternative deployment profiles, not production high-availability
-certification.
+高可用覆盖层是备选部署配置，不是生产高可用认证。
 
-## Database migration order
+## 数据库迁移顺序
 
-1. Take a PostgreSQL backup and verify that a restore can be listed/read.
-2. Start PostgreSQL and wait for readiness.
-3. Start NexusFlow identity/schema owners; confirm idempotent schema creation.
-4. Start the learner backend; confirm advisory-lock-protected schema/seed completion.
-5. Run knowledge-base and webhook subscription reconciliation.
-6. Run the minimal E2E before admitting general traffic.
+1. 备份 PostgreSQL，并验证恢复副本可以被列出和读取。
+2. 启动 PostgreSQL 并等待就绪。
+3. 启动 NexusFlow 身份/schema 所有者，确认 schema 幂等创建。
+4. 启动学习者后端，确认 advisory lock 保护的 schema/seed 完成。
+5. 运行知识库与 Webhook 订阅对账。
+6. 在接纳常规流量前运行最小 E2E。
 
-Destructive DDL, full index rebuilds, key deletion, and queue purges require a
-separate maintenance decision and a recorded restore point.
+破坏性 DDL、完整索引重建、密钥删除和队列清空需要独立维护决策，并记录恢复点。
 
-## Required secrets
+## 必需密钥
 
-- PostgreSQL password
-- Seed administrator password
-- Agent Hub administrator token
-- Webhook events token
-- Webhook encryption key
-- RS256 active key ID, public-key file, and auth-only signing key
-- Learner backend webhook secret, service token if enabled, and app secret
-- Model, embedding, rerank, object-store, and observability credentials as applicable
+- PostgreSQL 密码；
+- 种子管理员密码；
+- Agent Hub 管理员令牌；
+- Webhook 事件令牌；
+- Webhook 加密密钥；
+- RS256 活动 Key ID、公钥文件和仅认证服务持有的签名密钥；
+- 学习者后端 Webhook 密钥、启用时的服务令牌和应用密钥；
+- 按需使用的模型、嵌入、重排、对象存储和可观测性凭据。
 
-Secrets belong in a secret manager or ignored local files, never in Git, images,
-Issue comments, or logs.
+密钥只能放在密钥管理器或被忽略的本地文件中，绝不能进入 Git、镜像、issue 评论或
+日志。
 
-## Rollout
+## 上线
 
-1. Render and diff Compose configuration.
-2. Publish a new verification-key set before signing with it.
-3. Deploy compatible platform services.
-4. Deploy the learner backend and frontend.
-5. Run health, login, token invalidation, upload, webhook, retrieval, sandbox, workflow,
-   and admin-console checks.
-6. Observe error rate, authentication `503`s, queue depth, DLQ, database connections,
-   Redis clients, and p95/p99 latency.
+1. 渲染并比较 Compose 配置。
+2. 在使用新密钥签名前发布新校验密钥集。
+3. 部署兼容的平台服务。
+4. 部署学习者后端和前端。
+5. 运行健康、登录、令牌失效、上传、Webhook、检索、沙箱、工作流和管理控制台
+   检查。
+6. 观察错误率、认证 `503`、队列深度、DLQ、数据库连接、Redis 客户端和
+   p95/p99 延迟。
 
-## Rollback
+## 回滚
 
-1. Switch application images to the previous known-good pair.
-2. Preserve the current database and durable queues; do not delete audit or identity
-   tables.
-3. Keep RS256 and fail-closed revocation enabled. If an old image cannot verify the
-   current algorithm, treat that as a maintenance-window decision rather than
-   disabling verification.
-4. Retain the old public key until all tokens signed with it expire.
-5. Re-run login, `/api/me`, upload, webhook, retrieval, sandbox, workflow, and Redis
-   failure checks.
+1. 把应用镜像切回上一组已知良好版本。
+2. 保留当前数据库和持久队列，不删除审计或身份表。
+3. 继续启用 RS256 和失败关闭撤销。如果旧镜像无法验证当前算法，应将其作为维护
+   窗口决策处理，不能禁用验证。
+4. 保留旧公钥，直到所有使用该公钥签发的令牌过期。
+5. 重跑登录、`/api/me`、上传、Webhook、检索、沙箱、工作流和 Redis 故障检查。
 
-## Current release limitations
+## 当前发布限制
 
-- No production capacity claim.
-- No middleware HA in the local harness.
-- No production TLS/domain/CORS proof.
-- Service-token delegated-user audit attribution remains open.
-- Real-model cost and latency were not measured for this release.
+- 不声明生产容量。
+- 本地夹具不包含中间件高可用。
+- 未证明生产 TLS、域名和 CORS 配置。
+- 服务令牌委托用户审计归因仍未解决。
+- 本次发布未测量真实模型成本和延迟。

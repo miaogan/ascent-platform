@@ -1,72 +1,69 @@
-# Deployment
+# 部署
 
-This repository supports one architecture with two local topologies:
+本仓库支持一种架构下的两种本地拓扑：
 
-1. **Single-node local**: one application instance per service, designed for
-   development and acceptance on `http://127.0.0.1:8080`.
-2. **Local multi-replica HA harness**: two replicas for selected application services,
-   one edge, and the same shared data stores on `http://127.0.0.1:18080`.
+1. **本地单节点**：每个服务运行一个应用实例，用于在
+   `http://127.0.0.1:8080` 完成开发和验收。
+2. **本地多副本高可用夹具**：选定应用服务运行两个副本，一个边缘入口，并使用
+   同一组共享数据存储，入口为 `http://127.0.0.1:18080`。
 
-Neither mode is a production deployment recipe. Production must add TLS, domain and
-CORS policy, secret management, managed data services, resource limits, backup and
-restore drills, and a capacity test using the intended model stack.
+两种模式都不是生产部署配方。生产环境必须增加 TLS、域名与 CORS 策略、密钥管理、
+托管数据服务、资源限制、备份恢复演练，并使用目标模型栈完成容量测试。
 
-Both topologies are fused: NexusFlow owns identity, retrieval, embeddings, models,
-workflows, sandbox execution, and long-term memory. A learner-only Compose stack is
-not a supported operating mode. See [Capability boundary](capability-boundary.md).
+两种拓扑均为融合模式：NexusFlow 负责身份、检索、嵌入、模型、工作流、沙箱执行和
+长期记忆。仅运行学习者后端的 Compose 栈不是受支持模式，参见
+[能力边界](capability-boundary.md)。
 
-## Prerequisites
+## 前置条件
 
-- Docker Desktop with Linux containers.
-- Windows PowerShell 5.1 or PowerShell 7.
-- Python 3 for local key generation and verification helpers.
-- At least 6 GiB free memory for the combined stack; more for local embedding,
-  reranking, or observability.
-- Ports `8080` and, for HA, `18080` available on loopback.
+- 使用 Linux 容器的 Docker Desktop。
+- Windows PowerShell 5.1 或 PowerShell 7。
+- Python 3，用于本地密钥生成和验证辅助脚本。
+- 组合栈至少需要 6 GiB 可用内存；启用本地嵌入、重排或可观测性时需要更多。
+- 回环地址可使用 `8080`；高可用模式还需 `18080`。
 
-## First local start
+## 首次本地启动
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-local.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action up
 ```
 
-The setup script creates ignored, machine-local configuration:
+初始化脚本创建被 Git 忽略的本机配置：
 
-| File | Purpose |
+| 文件 | 用途 |
 | --- | --- |
-| `NexusFlow/deploy/.env` | Compose interpolation and initial local credentials |
-| `NexusFlow/deploy/secrets/jwt_signing_key.pem` | Auth Service private key |
-| `NexusFlow/deploy/secrets/jwt_public_keys.json` | Public verification keys |
-| `code_learning/backend/.env` | Webhook secret shared with the local harness |
-| `code_learning/backend/.env.fusion` | Shared PostgreSQL/Redis and fusion switches |
+| `NexusFlow/deploy/.env` | Compose 变量替换和初始本地凭据 |
+| `NexusFlow/deploy/secrets/jwt_signing_key.pem` | Auth Service 私钥 |
+| `NexusFlow/deploy/secrets/jwt_public_keys.json` | 公开校验密钥 |
+| `code_learning/backend/.env` | 与本地夹具共享的 Webhook 密钥 |
+| `code_learning/backend/.env.fusion` | 共享 PostgreSQL/Redis 与融合开关 |
 
-The setup command is idempotent and does not overwrite existing values. If a
-configuration needs to be regenerated, move the local file aside deliberately before
-rerunning it.
+初始化命令具备幂等性，不覆盖已有值。需要重新生成配置时，应先有意移走本地文件，
+再重新运行命令。
 
-Open `NexusFlow/deploy/.env` to retrieve the generated initial administrator password.
-The username is `admin`. Change the password after first login.
+从 `NexusFlow/deploy/.env` 读取生成的初始管理员密码。用户名为 `admin`，首次登录
+后必须修改密码。
 
-## Health and acceptance
+## 健康检查与验收
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action status
 Invoke-WebRequest http://127.0.0.1:8080/health
 ```
 
-Minimum checks:
+最低检查项：
 
-1. `/health` returns HTTP `200`.
-2. Login succeeds at the web entry point.
-3. `/api/me` and `/v1/me` return the same identity.
-4. A small text or Markdown document upload reaches `COMPLETED`.
-5. RAG search and chat return a grounded result.
-6. Sandbox Python evaluates a trivial expression.
-7. A built-in no-op workflow completes.
-8. `/admin/engine/` is reachable for an administrator.
+1. `/health` 返回 HTTP `200`。
+2. Web 入口能够成功登录。
+3. `/api/me` 和 `/v1/me` 返回同一身份。
+4. 上传小型文本或 Markdown 文档后任务达到 `COMPLETED`。
+5. RAG 搜索和问答返回有依据的结果。
+6. 沙箱中的 Python 能执行简单表达式。
+7. 内置空操作工作流能够完成。
+8. 管理员可以访问 `/admin/engine/`。
 
-## Stop, clean, and inspect logs
+## 停止、清理与查看日志
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action down
@@ -74,20 +71,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action 
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 ```
 
-`down` preserves named volumes. To remove local volumes and data:
+`down` 保留命名卷。若要删除本地卷和数据：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action clean
 ```
 
-Use Docker Compose logs for the affected service:
+查看受影响服务的 Docker Compose 日志：
 
 ```powershell
 docker compose -f NexusFlow/deploy/docker-compose.yml --env-file NexusFlow/deploy/.env logs -f gateway
 docker compose -f code_learning/docker-compose.yml -f code_learning/docker-compose.fusion.yml -f deploy/compose.local.yml --env-file NexusFlow/deploy/.env --project-name ascent-single logs -f backend
 ```
 
-## Configuration ownership
+## 配置归属
 
 ### NexusFlow
 
@@ -99,10 +96,9 @@ docker compose -f code_learning/docker-compose.yml -f code_learning/docker-compo
 - `AGENT_HUB_ADMIN_TOKEN`
 - `WEBHOOK_EVENTS_TOKEN`
 - `WEBHOOK_ENCRYPTION_KEY`
-- Optional model, embedding, rerank, object-store, and observability credentials
+- 可选的模型、嵌入、重排、对象存储和可观测性凭据
 
-The private key is mounted only into `auth-service`. Gateways and business services
-receive the public-key JSON only.
+私钥只挂载到 `auth-service`。网关和业务服务只接收公钥 JSON。
 
 ### code_learning
 
@@ -115,13 +111,12 @@ receive the public-key JSON only.
 - `CORS_ORIGINS`
 - `COOKIE_SECURE`
 - `SECRET_KEY` for non-JWT local state
-- `NEXUSFLOW_AI_MODEL` and the public-only JWKS mount
+- `NEXUSFLOW_AI_MODEL`，以及只包含公钥的 JWKS 挂载
 
-The fusion overlay forces JWT mode, sets `DB_MODE=postgres`, disables SQLite fallback,
-disables duplicate local index seeding, sets `VECTOR_MODE=nexusflow`, and points the
-backend at the shared NexusFlow network. NexusFlow runs the memory agent with
-`MEMORY_STRICT=true`, so long-term memory uses its configured LLM, embedding endpoint,
-PostgreSQL, and Qdrant without lexical or pgvector fallback.
+融合覆盖层强制使用 JWT 模式，设置 `DB_MODE=postgres`，禁用 SQLite 降级和重复的
+本地索引填充，设置 `VECTOR_MODE=nexusflow`，并把后端接入共享 NexusFlow 网络。
+NexusFlow 以 `MEMORY_STRICT=true` 运行记忆 Agent，因此长期记忆使用已配置的 LLM、
+嵌入端点、PostgreSQL 和 Qdrant，不回退到词法或 pgvector。
 
 ### alt-cunningham
 
@@ -132,48 +127,43 @@ PostgreSQL, and Qdrant without lexical or pgvector fallback.
 - `nexusflow.chat_model`, `nexusflow.embedding_model`,
   `nexusflow.knowledge_base_id`
 
-The ignored `alt-cunningham/ldt-mvp/configs/default.yaml` enables fused mode with
-`nexusflow.enabled: true`. Run `python scripts/check_nexusflow.py --config
-configs/default.yaml` from `alt-cunningham/ldt-mvp` before starting the API. In
-this mode the application health endpoint reports configured, reachable,
-authenticated and ready as separate states. A platform outage returns HTTP `503`
-with `CAPABILITY_UNAVAILABLE`; ASR/TTS/avatar/singing remain local and independent.
+被 Git 忽略的 `alt-cunningham/ldt-mvp/configs/default.yaml` 通过
+`nexusflow.enabled: true` 启用融合模式。启动 API 前，在
+`alt-cunningham/ldt-mvp` 中运行
+`python scripts/check_nexusflow.py --config configs/default.yaml`。该模式下，
+应用健康端点分别报告“已配置、可达、已认证、就绪”。平台故障返回 HTTP `503` 和
+`CAPABILITY_UNAVAILABLE`；ASR/TTS、形象和唱歌仍由本地独立提供。
 
-LlamaIndex enforces strict retrieval as a code-level invariant. There is no runtime
-environment flag that can restore application-side BM25, co-occurrence graph, or
-RRF-only behavior. A missing sparse companion, failed embedding/rerank call, or failed
-graph model returns `503`. The optional graph route stays unregistered unless
-`QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM backend are configured
-together.
+LlamaIndex 把严格检索作为代码级不变量。不存在能够恢复应用侧 BM25、共现图或
+仅 RRF 行为的运行时环境开关。缺少稀疏配套、嵌入/重排调用失败或图模型失败均返回
+`503`。只有同时启用 `QUERY_GRAPH_ROUTE_ENABLED=true` 并配置可工作的
+LightRAG/LLM 后端时，可选图路由才注册。
 
-## Single-node versus multi-replica
+## 单节点与多副本对比
 
-| Property | Single-node local | Local HA harness |
+| 属性 | 本地单节点 | 本地高可用夹具 |
 | --- | --- | --- |
-| Entry point | `127.0.0.1:8080` | `127.0.0.1:18080` |
-| Gateway / auth / user / query | 1 each | 2 each |
-| learner backend/frontend | 1 each | 2 each |
-| processing worker | 1 | 2 |
-| routing | normal Compose service names | Nginx edge plus DNS round-robin |
-| session affinity | not required | none |
-| shared rate limiting | Redis | Redis atomic bucket |
-| Redis outage | fail closed where auth facts are required | explicitly drilled: fail closed |
-| intended use | development and functional acceptance | local correctness/fault regression |
+| 入口 | `127.0.0.1:8080` | `127.0.0.1:18080` |
+| Gateway / auth / user / query | 各 1 个 | 各 2 个 |
+| 学习者后端/前端 | 各 1 个 | 各 2 个 |
+| 处理 Worker | 1 个 | 2 个 |
+| 路由 | 普通 Compose 服务名 | Nginx 边缘加 DNS 轮询 |
+| 会话粘性 | 不需要 | 无 |
+| 共享限流 | Redis | Redis 原子桶 |
+| Redis 中断 | 需要认证事实时失败关闭 | 已显式演练：失败关闭 |
+| 目标用途 | 开发和功能验收 | 本地正确性与故障回归 |
 
-## Upgrade and rollback
+## 升级与回滚
 
-1. Record both component commits and image digests.
-2. Back up PostgreSQL and verify the restore procedure.
-3. Render both Compose topologies with `config --quiet`.
-4. Start data services and wait for health.
-5. Apply idempotent schema migrations; never delete identity, audit, or task tables
-   during an application rollback.
-6. Deploy the platform before the learner backend when the API contract changes.
-7. Run login, `/api/me`, upload, webhook, retrieval, chat, sandbox, workflow, and
-   console smoke checks.
-8. If rollback is required, switch application images first, preserve the current
-   database, and keep RS256/public-key verification enabled. Do not return to a shared
-   HS256 secret.
+1. 记录两个组件的提交和镜像摘要。
+2. 备份 PostgreSQL 并验证恢复流程。
+3. 使用 `config --quiet` 渲染两种 Compose 拓扑。
+4. 启动数据服务并等待健康。
+5. 应用幂等 schema 迁移；应用回滚时绝不能删除身份、审计或任务表。
+6. API 契约变化时先部署平台，再部署学习者后端。
+7. 运行登录、`/api/me`、上传、Webhook、检索、问答、沙箱、工作流和控制台冒烟
+   检查。
+8. 如需回滚，先切换应用镜像，保留当前数据库，并继续启用 RS256/公钥校验。不得
+   退回共享 HS256 密钥。
 
-See [Release](release.md) for the paired checklist and [HA verification](ha.md) for
-fault-specific acceptance.
+成对检查表见[发布](release.md)，故障专项验收见[高可用验证](ha.md)。

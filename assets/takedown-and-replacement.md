@@ -1,31 +1,24 @@
-# Asset takedown and replacement
+# 资产下架与替换
 
-This runbook applies when an asset license is revoked, an infringement claim is
-received, provenance is found to be incomplete, or a restricted file is detected
-in a public surface.
+资产许可证被撤销、收到侵权主张、发现来源不完整，或公开面检测到受限文件时，适用本
+运行手册。
 
-1. **Freeze publication.** Stop new public demos and artifact publication. Do not
-   argue the claim in the repository or publish the claimant's private evidence.
-2. **Locate exposure.** Search `asset-passports.json` by asset ID and SHA-256, then
-   search tracked files, builds, screenshots, recordings, release attachments, and
-   deployment manifests for the asset path and hash.
-3. **Invalidate the passport.** Change the asset tier to `red`, set the relevant
-   permission to `not_allowed`, or remove the public entrypoint. CI must fail at
-   this point rather than continue serving the asset.
-4. **Remove public material.** Delete the asset from tracked source and public
-   build inputs. If history contains a secret or private identity record, follow
-   the security incident process in addition to this runbook.
-5. **Replace only with green evidence.** Add the replacement's source, license,
-   rights matrix, consent status, evidence hashes, and file hash. A technical
-   placeholder is not a replacement.
-6. **Regenerate and verify.** Run `python scripts/check-assets.py
-   --write-attribution`, then `python scripts/check-assets.py`,
-   `python scripts/check-docs.py`, and `python scripts/check-public.py`. Rebuild the
-   public demo from a fresh checkout before restoring publication.
-7. **Record the outcome.** Preserve the incident date, affected asset IDs,
-   replacement IDs, commit SHAs, public surfaces rebuilt, and remaining review
-   items in the owning issue. This is an engineering record, not a legal opinion.
+1. **冻结发布。** 停止新的公开演示和产物发布。不要在仓库中争辩主张，也不要发布
+   主张方的私有证据。
+2. **定位暴露面。** 按资产 ID 和 SHA-256 搜索 `asset-passports.json`，然后按资产
+   路径和哈希搜索受跟踪文件、构建、截图、录音、发布附件和部署清单。
+3. **使护照失效。** 把资产分级改为 `red`，把相关权限设为 `not_allowed`，或移除
+   公开入口。此时 CI 必须失败，而不是继续提供该资产。
+4. **移除公开材料。** 从受跟踪源码和公开构建输入删除资产。若历史中包含密钥或私有
+   身份记录，除本手册外还必须执行安全事件流程。
+5. **只用绿色证据替换。** 添加替代资产的来源、许可证、权利矩阵、同意状态、证据
+   哈希和文件哈希。技术占位符不构成替代。
+6. **重新生成并验证。** 运行
+   `python scripts/check-assets.py --write-attribution`，再运行
+   `python scripts/check-assets.py`、`python scripts/check-docs.py` 和
+   `python scripts/check-public.py`。恢复发布前从全新检出重建公开演示。
+7. **记录结果。** 在所属 issue 保留事件日期、受影响资产 ID、替代 ID、提交 SHA、
+   已重建公开面和剩余审查项。这是工程记录，不是法律意见。
 
-If the replacement requires purchase, a new contract, voice/portrait consent, or a
-legal interpretation, stop and record it as a decision item. Do not accept terms or
-spend funds on the requester's behalf.
+若替换需要采购、新合同、声音/肖像同意或法律解释，应停止并记录为决策项。不得代表
+请求方接受条款或支出资金。

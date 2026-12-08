@@ -1,78 +1,65 @@
-# Shared Voice Runtime and Migration
+# 共享语音运行时与迁移
 
-This document is the operational companion to
-[shared-voice-foundation.md](./shared-voice-foundation.md). It records the real
-runtime boundary added after the initial control-plane delivery.
+本文是 [shared-voice-foundation.md](./shared-voice-foundation.md) 的运行配套文档，
+记录初版控制面交付后新增的真实运行时边界。
 
-## Ownership
+## 责任归属
 
-| Responsibility | Owner |
+| 职责 | 所有者 |
 | --- | --- |
-| Voice Profile, consent, grants, versions, quota and audit | NexusFlow `speech-service` |
-| Model execution for VoxCPM2, CosyVoice and RVC | NexusFlow `services/voice-worker` |
-| Speaker scripts, pauses, timelines and offline manifests | `code_learning` |
-| Persona binding, dialogue, lipsync and media orchestration | Digital human / `alt-cunningham` |
+| Voice Profile、同意、授权、版本、配额和审计 | NexusFlow `speech-service` |
+| VoxCPM2、CosyVoice 和 RVC 模型执行 | NexusFlow `services/voice-worker` |
+| 口播稿、停顿、时间线和离线清单 | `code_learning` |
+| 人格绑定、对话、口型和媒体编排 | 数字人 / `alt-cunningham` |
 
-The dispatcher resolves the engine from the published `VoiceModelVersion`.
-`speech-service` opens the tenant-owned reference and artifact assets and streams
-their bytes to that engine worker. The worker never selects a model by UUID and
-never receives a product-local filesystem path.
+分发器从已发布 `VoiceModelVersion` 解析引擎。`speech-service` 打开租户拥有的参考
+资产和产物资产，并把字节流式发送给该引擎 Worker。Worker 绝不按 UUID 选择模型，
+也绝不接收产品本地文件系统路径。
 
-## Runtime flow
+## 运行时流程
 
-1. The product sends `voice_profile_id`, `voice_model_version_id` and
-   `product_id`, plus its account/persona/project scope.
-2. `speech-service` checks the profile state, exact profile scope, consent,
-   published version and product grant.
-3. It resolves the version engine and sends a multipart request to the isolated
-   worker with the stable IDs, reference asset bytes and optional artifact bytes.
-4. The worker returns WAV. `speech-service` stores it as a new tenant-scoped
-   output asset and appends audit facts for the profile, model version,
-   reference asset, artifact, training job, product and scope.
-5. The product downloads the stable output asset ID.
+1. 产品发送 `voice_profile_id`、`voice_model_version_id` 和 `product_id`，以及
+   账号/人格/项目作用域。
+2. `speech-service` 检查 Profile 状态、准确作用域、同意、已发布版本和产品授权。
+3. 它解析版本引擎，并把稳定 ID、参考资产字节和可选产物字节以 multipart 发送到
+   隔离 Worker。
+4. Worker 返回 WAV。`speech-service` 将其保存为新的租户范围输出资产，并追加
+   Profile、模型版本、参考资产、产物、训练任务、产品和作用域的审计事实。
+5. 产品下载稳定输出资产 ID。
 
-The legacy OpenAI-compatible TTS endpoint remains available only when no stable
-voice IDs are supplied. A stable voice request never falls through to that
-provider.
+旧 OpenAI 兼容 TTS 端点只在未提供稳定语音 ID 时可用。稳定语音请求绝不会降级到
+该提供方。
 
-## Engine environments
+## 引擎环境
 
-VoxCPM2 and CosyVoice have incompatible Python/torch environments, so they run
-as separate workers. RVC is a conversion stage over CosyVoice base speech and
-requires both its runtime root and the tenant's checkpoint/index artifact.
+VoxCPM2 与 CosyVoice 的 Python/torch 环境不兼容，因此分别运行 Worker。RVC 是在
+CosyVoice 基础语音上执行的转换阶段，需要运行时根目录以及租户的 checkpoint/index
+产物。
 
-- VoxCPM2 accepts a base model or a LoRA ZIP containing `lora_config.json`.
-- CosyVoice uses the reference asset and optional transcript for zero-shot
-  synthesis.
-- RVC accepts a ZIP containing the `.pth` checkpoint and optional `.index`.
-- Missing model files, runtime dependencies or endpoints fail with
-  `VOICE_ENGINE_UNAVAILABLE`; malformed worker output fails with
-  `VOICE_ENGINE_REJECTED`. Neither is converted into a default voice.
+- VoxCPM2 接受基础模型或包含 `lora_config.json` 的 LoRA ZIP。
+- CosyVoice 使用参考资产和可选转写进行零样本合成。
+- RVC 接受包含 `.pth` checkpoint 和可选 `.index` 的 ZIP。
+- 模型文件、运行时依赖或端点缺失时以 `VOICE_ENGINE_UNAVAILABLE` 失败；Worker 输出
+  格式错误时以 `VOICE_ENGINE_REJECTED` 失败。两者都不会转换为默认音色。
 
-`VOICE_TRUST_LOCAL_MODEL_PICKLES=1` is a narrow opt-in for legacy operator-owned
-CosyVoice checkpoints that contain a pickled `spk2info.pt`. It must not be used
-for uploaded or otherwise untrusted artifacts.
+`VOICE_TRUST_LOCAL_MODEL_PICKLES=1` 是对包含 pickled `spk2info.pt` 的旧运维自有
+CosyVoice checkpoint 的窄范围显式选择。不得用于上传或其他不可信产物。
 
-## Training dispatch
+## 训练分发
 
-`SPEECH_VOICE_TRAINING_URL` points at a worker's `/v1/training-jobs` API.
-For VoxCPM2, `speech-service` resolves the Profile reference and uploaded sample
-asset IDs within the caller's tenant, requires a transcript for every sample,
-and streams multipart audio to the worker. A reference clip without a training
-set fails with `VOICE_TRAINING_DATASET_REQUIRED`; it is zero-shot input, not
-LoRA training. Host paths never cross this boundary.
+`SPEECH_VOICE_TRAINING_URL` 指向 Worker 的 `/v1/training-jobs` API。对 VoxCPM2，
+`speech-service` 在调用者租户内解析 Profile 参考和上传样本资产 ID，要求每个样本
+都有转写，并把 multipart 音频流式发送给 Worker。只有参考片段的请求以
+`VOICE_TRAINING_DATASET_REQUIRED` 失败；参考片段是零样本输入，不是 LoRA 训练。
+主机路径绝不跨越此边界。
 
-The worker builds the 16 kHz dataset, runs the existing controlled VoxCPM2 LoRA
-entrypoint, records step/loss output, enforces total and silent-output timeouts,
-and terminates the full child process tree on cancellation. A successful exit
-is only the first check: the worker must find a real
-`lora_weights.safetensors`, load that checkpoint to generate non-silent WAV, and
-then create an allowlisted ZIP with an artifact manifest and provenance.
-`speech-service` verifies the ZIP SHA-256 and required checkpoint members before
-storing the asset. Failed or cancelled jobs cannot produce a publishable model
-version.
+Worker 构建 16 kHz 数据集，运行现有的受控 VoxCPM2 LoRA 入口，记录 step/loss 输出，
+执行总超时和静音输出超时，并在取消时终止完整子进程树。进程成功退出只是第一项检查：
+Worker 必须找到真实 `lora_weights.safetensors`，加载该检查点生成非静音 WAV，然后
+创建带产物清单和来源的允许列表 ZIP。`speech-service` 在存储资产前校验 ZIP
+SHA-256 和必需检查点成员。失败或取消任务不能产生可发布模型版本。
 
-Training runtime paths are explicit worker configuration:
+训练运行时路径是显式 Worker 配置：
 
 - `VOICE_VOXCPM_PYTHON`
 - `VOICE_VOXCPM_REPO`
@@ -82,12 +69,11 @@ Training runtime paths are explicit worker configuration:
 - `VOICE_VOXCPM_EVAL_SCRIPT`
 - `VOICE_TRAINING_DIR`
 
-They are not request fields and are never inferred from a tenant payload. A
-missing training runtime fails closed with an actionable error. Worker state is
-persisted per job; queued/running jobs found after a worker restart become
-`failed` with `VOICE_TRAINING_WORKER_RESTARTED`.
+这些不是请求字段，也绝不从租户载荷推断。缺少训练运行时会以可操作错误失败关闭。
+Worker 状态按任务持久化；Worker 重启后发现排队/运行中的任务会变为 `failed` 并
+记录 `VOICE_TRAINING_WORKER_RESTARTED`。
 
-The VoxCPM2 request shape is:
+VoxCPM2 请求结构：
 
 ```json
 {
@@ -118,70 +104,59 @@ The VoxCPM2 request shape is:
 }
 ```
 
-`VOICE_TRAINING_DATASET_REQUIRED` means only a reference clip was supplied.
-`VOICE_INVALID_TRAINING_SAMPLE` covers missing, cross-tenant or unsupported
-sample assets. `VOICE_TRAINING_DUPLICATE_SUBMISSION` is returned when the same
-tenant/Profile/idempotency key already exists. `POST /v1/voices/training-jobs/:id/cancel`
-requests process-tree cancellation.
-For ERIS-27 compatibility, `dataset_asset_ids` plus one shared `transcript`
-is also accepted and normalized into per-sample records.
+`VOICE_TRAINING_DATASET_REQUIRED` 表示只提供了参考片段。
+`VOICE_INVALID_TRAINING_SAMPLE` 覆盖缺失、跨租户或不支持的样本资产。
+相同租户/Profile/幂等键已存在时返回 `VOICE_TRAINING_DUPLICATE_SUBMISSION`。
+`POST /v1/voices/training-jobs/:id/cancel` 请求取消进程树。为兼容 ERIS-27，
+也接受 `dataset_asset_ids` 加一个共享 `transcript`，并规范化为逐样本记录。
 
-Deployment uses
+部署使用
 [`deploy/docker-compose.voice-engines.yml`](../deploy/docker-compose.voice-engines.yml)
-as an overlay. Each engine image must provide its own model dependencies; model
-and third-party repository directories are mounted read-only.
+作为覆盖层。每个引擎镜像必须提供自己的模型依赖；模型和第三方仓库目录以只读方式
+挂载。
 
-## Product migration
+## 产品迁移
 
-Both product TTS entries now use the shared contract:
+两个产品 TTS 入口现在都使用共享契约：
 
-- `code_learning/scripts/tts/synthesize.py --backend nexusflow`.
-- Digital human `dialogue.tts_engine: nexusflow`.
-- Digital human `dialogue.voice_ref_backend: nexusflow` uploads persona
-  references directly to stable assets and exposes the created Profile/version
-  through the existing voice-model UI. The transcript and stable-ID mapping are
-  the only local compatibility metadata.
-- Digital human `POST /avatar/media` composes shared VoxCPM2 output with
-  DriveHub durability, request-scoped `/ws/drive` frames and a playable media
-  preview. See
+- `code_learning/scripts/tts/synthesize.py --backend nexusflow`。
+- 数字人 `dialogue.tts_engine: nexusflow`。
+- 数字人 `dialogue.voice_ref_backend: nexusflow` 把人声参考直接上传为稳定资产，并
+  通过现有语音模型 UI 展示创建的 Profile/版本。转写与稳定 ID 映射是唯一的本地兼容
+  元数据。
+- 数字人 `POST /avatar/media` 把共享 VoxCPM2 输出与 DriveHub 持久性、请求范围
+  `/ws/drive` 帧和可播放媒体预览组合。参见
   [avatar-media-output.md](../../alt-cunningham/ldt-mvp/docs/avatar-media-output.md).
 
-The defaults are part of the cutover: code-learning's CLI defaults to
-`nexusflow`, and the digital human defaults to `nexusflow` for both
-`tts_engine` and `voice_ref_backend`. New digital-human references default to
-`tts_nexusflow_engine: voxcpm2`. Local rollback is explicit: set the digital
-human to `tts_engine: cosyvoice` and `voice_ref_backend: local`, or pass
-`--backend voxcpm` to code-learning. `--backend mock` is test-only and is never
-accepted as model evidence.
+默认值也是切换的一部分：`code_learning` CLI 默认 `nexusflow`，数字人
+`tts_engine` 和 `voice_ref_backend` 都默认 `nexusflow`。新的数字人人声参考默认
+`tts_nexusflow_engine: voxcpm2`。本地回滚必须显式：把数字人设置为
+`tts_engine: cosyvoice` 和 `voice_ref_backend: local`，或给 `code_learning` 传
+`--backend voxcpm`。`--backend mock` 仅用于测试，不能作为模型证据。
 
-The products retain their own orchestration. The compatibility paths below are
-not allowed to remain as a second long-term control plane. ERIS-26 tracks the
-cleanup work and acceptance criteria.
+产品保留自己的编排。下列兼容路径不得长期保留为第二套控制面。ERIS-26 跟踪清理
+工作与验收标准。
 
-| Compatibility path | Owner | Removal condition | Deadline |
+| 兼容路径 | 所有者 | 移除条件 | 截止时间 |
 | --- | --- | --- | --- |
-| `code_learning` local VoxCPM2 backend | Voice platform | Shared VoxCPM2 entry passes one release cycle of offline script regression | Ascent 1.0 / 2027-01-31 |
-| Digital-human local reference files and `voice_model.py` / `voice_model_pg.py` state | Voice platform | Existing profiles/grants/artifacts are reconciled to stable shared IDs and shared preview/inference covers the UI | Ascent 1.0 / 2027-01-31 |
-| Digital-human `voice_train_runner.py` process orchestration | Voice platform | Shared training dispatcher produces the same checkpoint/index bundle and status history | Ascent 1.0 / 2027-01-31 |
-| Legacy `voice`-only TTS requests | NexusFlow API owner | All known product calls send stable profile/version/product IDs | Ascent 1.1 / 2027-03-31 |
+| `code_learning` 本地 VoxCPM2 后端 | 语音平台 | 共享 VoxCPM2 入口通过一个发布周期的离线脚本回归 | Ascent 1.0 / 2027-01-31 |
+| 数字人本地参考文件和 `voice_model.py` / `voice_model_pg.py` 状态 | 语音平台 | 现有 Profile/授权/产物对账为稳定共享 ID，且共享预览/推理覆盖 UI | Ascent 1.0 / 2027-01-31 |
+| 数字人 `voice_train_runner.py` 进程编排 | 语音平台 | 共享训练分发器产生相同 checkpoint/index 包和状态历史 | Ascent 1.0 / 2027-01-31 |
+| 旧仅 `voice` 的 TTS 请求 | NexusFlow API 所有者 | 所有已知产品调用发送稳定 Profile/版本/产品 ID | Ascent 1.1 / 2027-03-31 |
 
-Rollback disables the product's `nexusflow` switch and restores the previous
-product release. It does not delete shared Profiles, versions, grants, audit
-events or output assets. Re-enabling uses the same stable IDs.
+回滚会关闭产品的 `nexusflow` 开关并恢复上一产品发布，不删除共享 Profile、版本、
+授权、审计事件或输出资产。重新启用时使用相同稳定 ID。
 
-## Management workbench
+## 管理工作台
 
-The NexusFlow management console exposes the shared lifecycle at
-`/voice-workbench` with `voice:manage`. It uploads stable reference assets,
-renders framework/parameter forms from the server capability schema, recovers
-training jobs from the task center, lists artifacts by stable ID, publishes
-versions with confirmation, appends rollback versions, manages product grants
-and writes archive/restore audit records. See
-[voice-workbench.md](./voice-workbench.md) for the API and acceptance boundary.
+NexusFlow 管理控制台在 `/voice-workbench` 通过 `voice:manage` 暴露共享生命周期。
+它上传稳定参考资产，根据服务端能力 schema 渲染框架/参数表单，从任务中心恢复训练
+任务，按稳定 ID 列出产物，在确认后发布版本，追加回滚版本，管理产品授权，并写入
+归档/恢复审计记录。API 与验收边界见 [voice-workbench.md](./voice-workbench.md)。
 
-## Verification
+## 验证
 
-The repository-level real E2E command is:
+仓库级真实 E2E 命令：
 
 ```bash
 python NexusFlow/scripts/shared_voice_e2e.py \
@@ -190,29 +165,24 @@ python NexusFlow/scripts/shared_voice_e2e.py \
   --output-dir /tmp/ascent-voice-e2e
 ```
 
-It uploads the reference, creates one Profile and two product grants, publishes
-one version, runs the `code_learning` oral-plan batch entry and the digital-human
-TTS adapter against that same version, then checks for two allowed inference
-audit events.
+它会上传参考，创建一个 Profile 和两个产品授权，发布一个版本，针对同一版本运行
+`code_learning` 口播计划批处理和数字人 TTS 适配器，然后检查两个允许推理的审计事件。
 
-The ERIS-25 baseline run used VoxCPM2 on CUDA with real weights and produced two
-non-silent WAV outputs. Its training dispatch intentionally stopped at
-`VOICE_TRAINING_EXECUTOR_UNAVAILABLE`. PostgreSQL integration tests run against
-PostgreSQL 16; fake-provider and fake-executor tests remain separate and are not
-counted as real model-training evidence.
+ERIS-25 基线运行在 CUDA 上使用真实 VoxCPM2 权重，产生两个非静音 WAV。其训练分发
+有意停在 `VOICE_TRAINING_EXECUTOR_UNAVAILABLE`。PostgreSQL 集成测试针对
+PostgreSQL 16；模拟提供方和模拟执行器测试单独保留，不计为真实模型训练证据。
 
-Local evidence from the final run:
+最终运行的本地证据：
 
-- Voice Profile: `b0444170-b5e8-4449-a36a-6c9f096d23d6`
-- Model version: `cda67aee-cda8-4ed6-904d-845e125513f9`
-- Reference asset: `f193c616-5cd7-45ba-987d-b0c3b9843259`
-- Training dispatch job: `be9d4a4d-019d-4c8e-a621-d5d1caa3f314`, persisted as
-  the ERIS-25 baseline blocker with `VOICE_TRAINING_EXECUTOR_UNAVAILABLE`
-- `code_learning` output: 24 kHz, 4.16 seconds, non-silent
-- Digital-human output: 48 kHz, 4.16 seconds, non-silent
-- Audit: two `voice.tts.inference` allow events for the two product IDs
+- Voice Profile：`b0444170-b5e8-4449-a36a-6c9f096d23d6`
+- 模型版本：`cda67aee-cda8-4ed6-904d-845e125513f9`
+- 参考资产：`f193c616-5cd7-45ba-987d-b0c3b9843259`
+- 训练分发任务：`be9d4a4d-019d-4c8e-a621-d5d1caa3f314`，以
+  `VOICE_TRAINING_EXECUTOR_UNAVAILABLE` 记录为 ERIS-25 基线阻塞项
+- `code_learning` 输出：24 kHz、4.16 秒、非静音
+- 数字人输出：48 kHz、4.16 秒、非静音
+- 审计：两个产品 ID 各有一个 `voice.tts.inference` 允许事件
 
-CosyVoice and RVC remain environment-gated. The worker code and health/failure
-paths are present, but the current local CosyVoice2 checkpoint failed during
-weight loading and no RVC checkpoint artifact was available. Those paths must
-not be reported as real-model verified until their worker smoke tests pass.
+CosyVoice 和 RVC 仍受环境门禁。Worker 代码和健康/失败路径已存在，但当前本地
+CosyVoice2 checkpoint 在权重加载时失败，且没有可用 RVC checkpoint 产物。在 Worker
+冒烟测试通过前，不得把这些路径报告为真实模型已验证。

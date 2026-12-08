@@ -1,20 +1,16 @@
-# NexusFlow · Part of Ascent
+# NexusFlow · Ascent 的一部分
 
-> **Ascent deployment boundary:** Qdrant, LlamaIndex, sparse indexing, reranking, or
-> model failures are fail-closed. Strict retrieval is a code-level invariant with no
-> runtime disable switch; generic driver, co-occurrence graph, and rollback notes
-> later in this document are historical implementation details and are not
-> automatic-fallback permission for Ascent. See
-> [Capability boundary](../docs/capability-boundary.md).
+> **Ascent 部署边界：** Qdrant、LlamaIndex、稀疏索引、重排或模型失败均失败关闭。
+> 严格检索是代码级不变量，不存在运行时关闭开关；本文后续通用驱动、共现图和回滚
+> 说明属于历史实现细节，不构成 Ascent 自动降级许可。参见
+> [能力边界](../docs/capability-boundary.md)。
 >
-> This directory is the AI platform component of the public **Ascent** repository.
-> Start with the [Ascent root guide](../README.md) and the canonical
-> [public documentation](../docs/README.md). The original project name is retained
-> for build and Compose compatibility.
+> 本目录是公开 **Ascent** 仓库中的 AI 平台组件。请先阅读
+> [Ascent 根指南](../README.md)和权威[公开文档](../docs/README.md)。原项目名
+> 因构建和 Compose 兼容性而保留。
 >
-> For this public preview, use the root `scripts/setup-local.ps1` command to generate
-> local keys and credentials. Never use a development default password in a shared or
-> publicly reachable environment.
+> 本公开预览使用根目录 `scripts/setup-local.ps1` 生成本地密钥和凭据。不得在共享
+> 或可公开访问环境中使用开发默认密码。
 
 分布式文件向量化工作流：**Go 编排调度 + MinerU 解析 + LlamaIndex 数据加工 + Agent Hub 多智能体 + OpenSandbox 执行**。
 

@@ -1,86 +1,70 @@
-# Licensing and content provenance
+# 许可与内容来源
 
-## First-party code
+## 第一方代码
 
-The root [LICENSE](../LICENSE) applies MIT terms to first-party Ascent code. The
-original learner application also retains its MIT license at
-`code_learning/LICENSE`.
+根目录 [LICENSE](../LICENSE) 对 Ascent 第一方代码适用 MIT 条款。原学习者应用
+也保留自己的 MIT 许可证：`code_learning/LICENSE`。
 
-## Bundled third-party learning material
+## 随仓库分发的第三方学习材料
 
 ### fe-interview
 
-- Source: <https://github.com/haizlin/fe-interview>
-- License: MIT
-- Copyright: 2019 haizhilin
-- Use: 20 AI-rewritten objective questions based on upstream HTML/CSS/JavaScript
-  topics.
-- Full upstream license and adaptation statement:
-  `code_learning/docs/question-bank-staging/notice-fe-interview.md`.
+- 来源：<https://github.com/haizlin/fe-interview>
+- 许可证：MIT
+- 版权：2019 haizhilin
+- 用途：基于上游 HTML/CSS/JavaScript 主题，由 AI 改写的 20 道客观题。
+- 完整上游许可证和改编声明：
+  `code_learning/docs/question-bank-staging/notice-fe-interview.md`。
 
 ### Alibaba Cloud ACP learning quizzes
 
-- Source: <https://atomgit.com/alibabaclouddocs/aliyun_acp_learning>
-- License: Apache License 2.0
-- Use: 32 transcribed objective questions from the official open tutorial after
-  removing presentation markup.
-- Provenance: `code_learning/docs/question-bank-staging/provenance.md`.
-- License text: [Apache-2.0](../third-party-licenses/Apache-2.0.txt).
+- 来源：<https://atomgit.com/alibabaclouddocs/aliyun_acp_learning>
+- 许可证：Apache License 2.0
+- 用途：从官方开放教程整理 32 道客观题，并移除展示标记。
+- 来源记录：`code_learning/docs/question-bank-staging/provenance.md`。
+- 许可证原文：[Apache-2.0](../third-party-licenses/Apache-2.0.txt)。
 
-Other question-bank entries are recorded as self-authored/AI-generated and manually
-reviewed in the provenance file. The Markdown and JSON files remain the source of
-record for counts and transformations.
+其他题库条目在来源文件中记录为自建或 AI 生成并经过人工审核。数量和转换过程的
+权威记录仍是 Markdown 与 JSON 文件。
 
-## Runtime dependencies and models
+## 运行时依赖与模型
 
-Go modules, Python packages, npm packages, container images, fonts, and model weights
-are not relicensed by this repository. Their pinned versions and upstream licenses
-continue to apply.
+本仓库不会重新许可 Go module、Python 包、npm 包、容器镜像、字体或模型权重。
+其固定版本和上游许可证继续适用。
 
-This source repository does not vendor those dependencies. Before distributing binary
-images or a hosted service, generate an SBOM and a transitive third-party notice set
-from the exact image contents. Verify model and dataset licenses separately from the
-software license.
+本源仓库不分发这些依赖。发布二进制镜像或托管服务前，必须根据准确镜像内容生成
+SBOM 和传递第三方声明集。模型与数据集许可证必须与软件许可证分开核验。
 
-### Kokoro quick-case TTS
+### Kokoro 快速案例 TTS
 
-The public digital-human quick case uses `hexgrad/Kokoro-82M-v1.1-zh` and the
-`zf_001` voice under Apache-2.0, through the `kokoro==0.9.4` inference package.
-The Chinese G2P dependency is `misaki==0.9.4`, also Apache-2.0. Code, model
-checkpoint, and voice package are recorded separately in
-[`kokoro-model-lock.json`](../assets/kokoro-model-lock.json) and
-[`kokoro-voice-zf-001.json`](../assets/kokoro-voice-zf-001.json). The source lock
-is public; model and voice binaries are downloaded by the operator and excluded
-from this repository. The model and `zf_001` package SHA-256 values are verified
-by the service before use.
+公开数字人快速案例通过 `kokoro==0.9.4` 推理包使用 Apache-2.0 许可的
+`hexgrad/Kokoro-82M-v1.1-zh` 和 `zf_001` 音色。中文 G2P 依赖为
+`misaki==0.9.4`，同样使用 Apache-2.0。代码、模型检查点和音色包分别记录在
+[`kokoro-model-lock.json`](../assets/kokoro-model-lock.json) 和
+[`kokoro-voice-zf-001.json`](../assets/kokoro-voice-zf-001.json)。源码锁文件
+公开；模型和音色二进制由运维方下载，不进入本仓库。服务在使用前校验模型和
+`zf_001` 包的 SHA-256。
 
-The public case does not make a real-person identity or voice-cloning claim. Its
-record is engineering provenance, not a legal opinion or a guarantee against
-third-party claims.
+公开案例不声称使用真实人物身份或克隆真实声音。其记录属于工程来源信息，不是法律
+意见，也不构成对第三方主张的保证。
 
-## Managed creative and media assets
+## 受管创意与媒体资产
 
-Tracked creative/media files and bundled browser runtimes are enumerated in
-[asset-passports.json](../assets/asset-passports.json). The automated gate checks
-source, license, permission matrix, consent, attribution, evidence hashes, and the
-asset's own SHA-256. Only green assets may be tracked in the public tree; unknown or
-incomplete terms fail closed.
+受 Git 跟踪的创意/媒体文件和随仓库分发的浏览器运行时列在
+[asset-passports.json](../assets/asset-passports.json)。自动门禁检查来源、许可证、
+权限矩阵、同意、署名、证据哈希和资产自身 SHA-256。只有“绿色”资产可以进入公开树；
+条款未知或不完整时失败关闭。
 
-See [the asset-control guide](../assets/README.md), the
-[public quick case](public-digital-human-quick-case.md), the generated
-[asset register](../assets/asset-register.md), generated
-[attribution list](../assets/attribution.md), and the
-[takedown/replacement procedure](../assets/takedown-and-replacement.md).
+参见[资产控制指南](../assets/README.md)、[公开快速案例](public-digital-human-quick-case.md)、
+生成的[资产登记册](../assets/asset-register.md)、生成的[署名清单](../assets/attribution.md)
+以及[下架与替换流程](../assets/takedown-and-replacement.md)。
 
-## Excluded private material
+## 排除的私有材料
 
-The public snapshot does not include user résumés, uploaded customer documents,
-internal prompts, internal task records, production deployment keys, or private
-architecture material.
+公开快照不包含用户简历、上传的客户文档、内部提示词、内部任务记录、生产部署密钥
+或私有架构材料。
 
-The `alt-cunningham/` import excludes third-party character models and textures,
-VRM samples, person portraits, voice references, persona records, recordings,
-screenshots, generated media, and model weights. Source-code references or sample
-configuration names do not grant rights to those assets. See
-[Import provenance](../alt-cunningham/docs/import-provenance.md) and the project
-[README](../alt-cunningham/README.md) for the local-only boundary.
+`alt-cunningham/` 导入不包含第三方角色模型与贴图、VRM 示例、人物肖像、声音参考、
+人格记录、录音、截图、生成媒体和模型权重。源码引用或示例配置名称不授予这些资产
+的权利。本地限定边界见[导入来源](../alt-cunningham/docs/import-provenance.md)和项目
+[README](../alt-cunningham/README.md)。

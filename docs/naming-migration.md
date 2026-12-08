@@ -1,0 +1,112 @@
+# 命名迁移清单
+
+本清单记录已经落地的路径迁移、保留例外和复核方式。只有 Git 状态为 `R*` 的
+旧、新路径对才记为改名；导入提交中直接以最终名称新增的路径单独记录，不把
+`git mv` 当作未经历史证明的事实。
+
+## 2026-12-03 安全改名
+
+首次规范化批次来自提交 `aa6a58b`，共迁移 24 个文件和 1 个目录。下表列出旧路径、
+新路径和保留原因；所有旧路径均经过全仓搜索，文档、脚本、构建配置和测试中的
+引用已在同批次更新。
+
+| 旧路径 | 新路径 | 原因 |
+| --- | --- | --- |
+| `code_learning/docs/AI工程面试题集.md` | `code_learning/docs/ai-engineering-interview-questions.md` | 去掉非 ASCII 路径，保留题库语义 |
+| `code_learning/docs/AI 工程面试题集.md` | `code_learning/docs/ai-engineering-interview-questions-extended.md` | 去掉非 ASCII 路径与空格，并区分扩展题库 |
+| `code_learning/docs/中间件与运维面试题集.md` | `code_learning/docs/middleware-and-operations-interview-questions.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/多模态模型工程笔记.md` | `code_learning/docs/multimodal-model-engineering-notes.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/检索向量化与混合检索笔记.md` | `code_learning/docs/retrieval-vectorization-and-hybrid-search-notes.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/研发工程实践面试题集.md` | `code_learning/docs/software-engineering-interview-questions.md` | 使用可预测的英文 kebab-case |
+| `code_learning/docs/SQL 与数据库面试题集.md` | `code_learning/docs/sql-and-database-interview-questions.md` | 去掉空格和非 ASCII 字符 |
+| `code_learning/docs/ARCHITECTURE_INTEGRATION.md` | `code_learning/docs/architecture-integration.md` | 人工维护文档使用小写 kebab-case |
+| `code_learning/docs/eval/LIVE-REPORT.md` | `code_learning/docs/eval/live-report.md` | 报告标题改为可读的描述性名称 |
+| `code_learning/docs/eval/REPORT.md` | `code_learning/docs/eval/offline-evaluation-report.md` | 消除泛化文件名 |
+| `code_learning/docs/eval/PERF-REPORT.md` | `code_learning/docs/eval/performance-report.md` | 使用完整领域词 |
+| `code_learning/docs/eval/QUESTION-RETRIEVAL-REPORT.md` | `code_learning/docs/eval/question-retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-JUDGE-REPORT.md` | `code_learning/docs/eval/rag-judge-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-LIVE-REPORT.md` | `code_learning/docs/eval/rag-live-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RAG-RETRIEVAL-REPORT.md` | `code_learning/docs/eval/rag-retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RELIABILITY-REPORT.md` | `code_learning/docs/eval/reliability-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/eval/RETRIEVAL-REPORT.md` | `code_learning/docs/eval/retrieval-report.md` | 人工维护报告使用小写 kebab-case |
+| `code_learning/docs/question-bank-staging/01-题集20.json` | `code_learning/docs/question-bank-staging/01-question-set-20.json` | 去掉非 ASCII 段并保留顺序 |
+| `code_learning/docs/question-bank-staging/02-本地100题.json` | `code_learning/docs/question-bank-staging/02-local-100-questions.json` | 去掉非 ASCII 段并描述内容 |
+| `code_learning/docs/question-bank-staging/03-七方向379题.json` | `code_learning/docs/question-bank-staging/03-seven-directions-379-questions.json` | 去掉非 ASCII 段并描述内容 |
+| `code_learning/docs/question-bank-staging/NOTICE-fe-interview.md` | `code_learning/docs/question-bank-staging/notice-fe-interview.md` | 文档名使用小写 kebab-case |
+| `code_learning/docs/question-bank-staging/PROVENANCE.md` | `code_learning/docs/question-bank-staging/provenance.md` | 文档名使用小写 kebab-case |
+| `NexusFlow/docs/rag_enhancement_plan.md` | `NexusFlow/docs/rag-enhancement-plan.md` | 文档名使用小写 kebab-case |
+| `NexusFlow/docs/schema_enterprise_v1_1_to_1_5.sql` | `NexusFlow/docs/schema-enterprise-v1-1-to-1-5.sql` | 文档资源使用小写 kebab-case |
+| `THIRD_PARTY_LICENSES/` | `third-party-licenses/` | 资产容器使用小写 kebab-case |
+
+### alt-cunningham 导入历史核验（不是改名）
+
+`git log --follow --name-status` 和导入提交的 `git show --name-status` 均显示，
+以下四个文件在公开历史中只有最终路径的 `A`（新增）记录；曾经写成的旧拼写
+没有出现，因此不能记为 `git mv` 改名。PR 分支的导入提交是 `d013a576`；
+任务提到的 `1a0dd8a` 仅由本地备份引用
+`refs/backup/eris-14/pr-1-head` 提供，也记录了相同的新增事实，但不在当前
+`main`/PR 分支的祖先链上。
+
+| 曾假定的导入前路径 | 当前路径 | 发现方式 | 提交依据 | 当前状态 |
+| --- | --- | --- | --- | --- |
+| `alt-cunningham/docs/SCRIPTS.md` | `alt-cunningham/docs/scripts.md` | `git log --follow --name-status` 只返回最终路径新增 | `1a0dd8a`、`d013a576` 均为 `A` 最终路径，无 `R` | 最终路径存在；原名无公开历史 |
+| `alt-cunningham/docs/USER-GUIDE.md` | `alt-cunningham/docs/user-guide.md` | `git log --follow --name-status` 只返回最终路径新增 | `1a0dd8a`、`d013a576` 均为 `A` 最终路径，无 `R` | 最终路径存在；原名无公开历史 |
+| `alt-cunningham/ldt-mvp/docs/evidence/lipsync_check.csv` | `alt-cunningham/ldt-mvp/docs/evidence/lipsync-check.csv` | `git show --name-status d013a576` 与当前文件树 | 两个导入提交均直接新增最终路径 | 最终路径存在；旧记录中的 `tests` 目录从未包含该 CSV |
+| `alt-cunningham/ldt-mvp/services/singing/RVC_PIPELINE.md` | `alt-cunningham/ldt-mvp/services/singing/rvc-pipeline.md` | `git log --follow --name-status` 只返回最终路径新增 | `1a0dd8a`、`d013a576` 均为 `A` 最终路径，无 `R` | 最终路径存在；原名无公开历史 |
+
+## 保留例外
+
+| 路径或名称 | 原因 | 引用边界 |
+| --- | --- | --- |
+| `NexusFlow/` | 产品名、Go 工作区、镜像和 Compose 构建上下文 | 仅顶层根保留 |
+| `code_learning/` | 产品历史、Python 导入和 Compose 构建上下文 | 仅顶层根保留 |
+| `alt-cunningham/ldt-mvp/` | `ldtflow` 和部署脚本路径 | 模块根保留 |
+| `alt-cunningham/ldt-mvp-desktop/` | Electron 打包标识和桌面构建 | 模块根保留 |
+| `code_learning/backend/qbank_mcp/` | Python 可导入包名 | 包目录保留 |
+| `NexusFlow/services/agent-hub/src/nexusflow_agents/` | 可发布 Python 包名 | 包目录保留 |
+| `NexusFlow/web/src/components/ui/__tests__/` | Vitest 测试发现约定 | 测试目录保留 |
+| `*.tsx`、`*.ts`、`*.py`、`*.go` 源文件 | 语言生态和框架约定 | 内容文件名规则不适用 |
+| `*.pb.go`、`*_grpc.pb.go`、锁文件 | 生成器输出 | 不由人工改名 |
+| API、数据库、环境变量、Compose 资源 | 对外或持久化契约 | 改名需要兼容迁移 |
+| `third-party-licenses/` 内文件 | 外部许可证原文 | 不改写名称或正文 |
+
+`scripts/check-naming.py` 登记了 5 个完整路径例外：`NexusFlow/`、
+`code_learning/`、`code_learning/backend/qbank_mcp/`、
+`NexusFlow/services/agent-hub/src/nexusflow_agents/` 和
+`NexusFlow/web/src/components/ui/__tests__/`。表中
+`alt-cunningham/ldt-mvp/` 与 `alt-cunningham/ldt-mvp-desktop/` 已符合普通目录
+规则，只因模块路径和打包契约保留原名；`.github/` 等点开头目录由目录规则单独
+允许，不占完整路径例外。
+
+## 2026-12-08 复核
+
+本轮扫描全部 1,896 个受 Git 跟踪路径，并逐个检查目录段、内容文件名、大小写
+冲突、空格和非 ASCII 字符。未发现新的普通目录或内容文件符合安全迁移条件，因此
+没有为制造改动而执行无收益的 `git mv`。所有仍非 kebab-case 的目录均属于上表
+登记的生态或兼容例外。
+
+命名检查器已按完整路径登记例外，不再豁免 `NexusFlow/` 或 `code_learning/` 的
+整个子树。新增的普通目录必须在产品根内部继续使用小写 kebab-case。
+
+验证命令：
+
+```powershell
+python ./scripts/check-naming.py
+python ./scripts/check-naming-migration.py
+python ./scripts/check-docs.py
+```
+
+本轮验证结果记录在[测试与证据](testing.md)及拉取请求说明中。
+
+## 本轮验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `python scripts/check-naming.py` | 通过，1,896 个受跟踪路径 |
+| `python scripts/check-naming-migration.py` | 通过，25 个真实 rename；4 个导入新增路径与 Git 历史一致 |
+| `python scripts/check-docs.py` | 通过，220 个本地链接、48 个权威文件和 85 个人工维护文档 |
+| `python scripts/check-public.py` | 通过，1,896 个公开文件 |
+| `python scripts/check-assets.py` | 通过，15 个绿色受管资产 |
+| `python scripts/check-e2e-scenarios.py` | 通过，22 个场景和全部非空截图 |
+| `python -m pytest tests/test_asset_gate.py -q` | 12 个测试通过 |
+| `scripts/local.ps1 -Action config` | 单节点和高可用 Compose 均渲染成功 |

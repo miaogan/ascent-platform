@@ -1,154 +1,132 @@
-# Testing and evidence
+# 测试与证据
 
-The public preview is backed by component tests and a combined local E2E run. This
-page records the evidence boundary; it does not promise that every test is fast,
-hermetic, or independent of a local model/cache.
+公开预览由组件测试和一次组合本地 E2E 运行支撑。本文记录证据边界，不承诺每个
+测试都快速、完全隔离或不依赖本地模型与缓存。
 
-## Component results
+## 组件结果
 
-On the release snapshot:
+发布快照上的结果：
 
-- Learner backend: 1,473 Python tests collected, one conditional skip; non-engineering
-  tests passed in isolated database shards and 42 engineering/static gates passed on
-  the host. Ruff passed.
-- NexusFlow backend: `go test ./...`, `go vet ./...`, and `go build ./...` passed.
-- Learner web: typecheck, lint, build, and 58 test files / 734 tests passed with a
-  15-second timeout.
-- Compose: both the single-node fusion and local HA configurations rendered
-  successfully.
+- 学习者后端：收集 1,473 个 Python 测试，一个条件跳过；非工程测试在隔离数据库
+  分片中通过，42 个工程/静态门禁在主机通过，Ruff 通过。
+- NexusFlow 后端：`go test ./...`、`go vet ./...` 和 `go build ./...` 通过。
+- 学习者 Web：类型检查、Lint、构建以及 58 个测试文件共 734 个测试通过，超时
+  设置为 15 秒。
+- Compose：单节点融合配置和本地高可用配置均成功渲染。
 
-### ERIS-18 local speech closure
+### ERIS-18 本地语音闭环
 
-The ERIS-18 branch adds a separate faster-whisper model service and independently
-routable ASR/TTS endpoints. On the recorded Windows/RTX 4070 Laptop local run:
+ERIS-18 分支增加了独立 faster-whisper 模型服务和可独立路由的 ASR/TTS 端点。
+记录的 Windows / RTX 4070 Laptop 本地运行结果如下：
 
-- Python ASR service protocol/negative-path tests: 14 passed; Ruff passed.
-- Affected NexusFlow Go packages passed, including independent provider routing,
-  one-capability-unavailable behavior, and the native `tts -> asr` DAG test.
-- The direct HTTP test synthesized a non-silent 5.0-second Chinese WAV with Kokoro
-  and transcribed it back with faster-whisper `large-v3-turbo`.
-- The real NexusFlow DAG test passed through `TTSNode -> speech-service -> Kokoro`,
-  returned a new `asset_id`, then passed that ID through
-  `ASRNode -> speech-service -> faster-whisper`. The workflow exchanged no base64
-  audio. GPU device, model digest, WAV hash, and timings are recorded on ERIS-18.
-- The base and local-speech Compose overlay both passed
-  `docker compose config --quiet`.
+- Python ASR 服务协议与负路径测试 14 个通过，Ruff 通过。
+- 受影响的 NexusFlow Go 包通过，包括独立提供方路由、单能力不可用行为以及原生
+  `tts -> asr` DAG 测试。
+- 直接 HTTP 测试用 Kokoro 合成了 5.0 秒非静音中文 WAV，并通过
+  faster-whisper `large-v3-turbo` 转写回来。
+- 真实 NexusFlow DAG 测试经过 `TTSNode -> speech-service -> Kokoro`，返回新的
+  `asset_id`，再通过 `ASRNode -> speech-service -> faster-whisper` 传递该 ID。
+  工作流不交换 base64 音频。GPU 设备、模型摘要、WAV 哈希和耗时记录在 ERIS-18。
+- 基础 Compose 和本地语音覆盖层均通过 `docker compose config --quiet`。
 
-CI runs the protocol and Go routing tests without model weights. Real inference is
-an explicit `SPEECH_REAL_E2E=1` run, not a hidden CI skip. See
-[Local faster-whisper ASR](../NexusFlow/docs/local-faster-whisper-asr.md).
+CI 在没有模型权重的情况下运行协议与 Go 路由测试。真实推理使用显式的
+`SPEECH_REAL_E2E=1` 运行，不是隐藏的 CI 跳过。参见
+[本地 faster-whisper ASR](../NexusFlow/docs/local-faster-whisper-asr.md)。
 
-## Security and reliability scenarios
+## 安全与可靠性场景
 
-- RS256 signing and verification, unknown `kid`, key rotation, public-only JWKS, and
-  rejection of production HMAC mode.
-- Access and refresh invalidation after logout, password change, administrator reset,
-  and account disable.
-- Redis outage on both gateway and learner backend: protected requests fail closed
-  and recover after Redis resumes.
-- Duplicate completed task delivery does not republish or regress state.
-- Delayed failure cannot overwrite a successful terminal state.
-- Retry exhaustion enters the dead-letter path; workflows cover cancellation and
-  retry.
-- Concurrent learner-backend startup uses a PostgreSQL advisory lock for schema/seed
-  initialization.
-- Fused learner AI, RAG, embedding, and long-term-memory paths fail closed with
-  `CAPABILITY_UNAVAILABLE`; tests assert that local vector/model/memory fallbacks are
-  not invoked.
-- Alt Cunningham's central NexusFlow client covers successful chat/SSE, 401, 403,
-  429, 5xx, connection failure, invalid JSON, broken streams, scope propagation,
-  health, and no-local-memory-fallback behavior.
-- NexusFlow memory scope tests isolate persona and team reads before ranking and
-  reject JWT account switching while allowing bounded API-key delegation.
-- Offline speech tests cover tenant-scoped `asset_id` storage, audio header validation,
-  OpenAI-compatible ASR/TTS adapters, priority admission bounds, capability billing
-  records, native DAG nodes, and a full ASR-to-TTS asset round trip. Model responses
-  are faked; real provider latency and capacity still require target-environment tests.
-- LlamaIndex strict retrieval tests cover a missing sparse companion, failed sparse
-  lookup, failed graph extraction, failed rerank, and Qdrant readiness; none may
-  return co-occurrence, scroll-BM25, or RRF-only success.
-- The historical standalone `code_learning` Compose project is absent while its
-  preserved named volumes remain available for recovery.
+- RS256 签发与校验、未知 `kid`、密钥轮换、仅公开 JWKS，以及拒绝生产 HMAC 模式。
+- 登出、改密、管理员重置和账号停用后的 access/refresh 失效。
+- 网关和学习者后端同时中断 Redis：受保护请求失败关闭，Redis 恢复后恢复服务。
+- 重复完成的任务投递不会重复发布索引或使状态回退。
+- 延迟失败不能覆盖成功的终态。
+- 重试耗尽进入死信路径；工作流覆盖取消和重试。
+- 学习者后端并发启动使用 PostgreSQL advisory lock 完成 schema/seed 初始化。
+- 融合学习者 AI、RAG、嵌入和长期记忆路径以 `CAPABILITY_UNAVAILABLE` 失败关闭；
+  测试断言不会调用本地向量、模型或记忆降级。
+- Alt Cunningham 的中心 NexusFlow 客户端覆盖成功问答/SSE、401、403、429、5xx、
+  连接失败、无效 JSON、断流、作用域传递、健康和禁止本地记忆降级。
+- NexusFlow 记忆作用域测试在排序前隔离人格与团队读取，拒绝 JWT 切换账号，同时
+  允许有界的 API Key 委托。
+- 离线语音测试覆盖租户范围 `asset_id` 存储、音频头校验、OpenAI 兼容 ASR/TTS
+  适配器、优先级准入边界、能力计费记录、原生 DAG 节点和完整 ASR/TTS 资产往返。
+  模型响应为模拟数据；真实提供方延迟和容量仍需目标环境测试。
+- LlamaIndex 严格检索测试覆盖稀疏配套缺失、稀疏查询失败、图抽取失败、重排失败
+  和 Qdrant 就绪状态；这些情况都不得返回共现图、scroll-BM25 或仅 RRF 的成功。
+- 历史独立 `code_learning` Compose 项目已不存在，但其命名卷仍可用于恢复。
 
-## Fused boundary regression
+## 融合边界回归
 
-The closing verification run included:
+收尾验证运行包含：
 
-- `go test ./...` and `go vet ./...` for NexusFlow.
-- 261 Agent Hub tests passed with 3 documented skips, including strict memory
-  fail-closed tests for missing Qdrant, embedding, and extraction LLM.
-- Focused learner backend tests for fused RAG, NexusFlow configuration/client,
-  production startup guards, memory forwarding, resume polling failure semantics,
-  and engineering gates.
-- 58 learner web test files / 734 tests, plus typecheck, lint, and production build.
-- Single-node, HA, and production-overlay `docker compose config --quiet`.
-- Public-tree, documentation-link, naming, and `git diff --check` gates.
+- NexusFlow 的 `go test ./...` 和 `go vet ./...`。
+- 261 个 Agent Hub 测试通过，3 个记录在案的跳过；其中包括 Qdrant、嵌入和抽取
+  LLM 缺失时的严格记忆失败关闭测试。
+- 学习者后端聚焦测试覆盖融合 RAG、NexusFlow 配置/客户端、生产启动防护、记忆
+  转发、简历轮询失败语义和工程门禁。
+- 58 个学习者 Web 测试文件共 734 个测试，另含类型检查、Lint 和生产构建。
+- 单节点、高可用和生产覆盖层均通过 `docker compose config --quiet`。
+- 公开树、文档链接、命名和 `git diff --check` 门禁通过。
 
-## Combined E2E
+## 组合 E2E
 
-The release-candidate per-scenario record, screenshots, pass/fail/blocked
-summary, and rerun commands are indexed in
-[ERIS-21 full-stack evidence](e2e-scenarios/README.md). That suite starts from
-the unified product entry, captures browser and API evidence, and includes the
-single-node, local HA, real local speech, and digital-human public-case paths.
+候选发布的分场景记录、截图、通过/失败/阻塞摘要和重跑命令索引在
+[ERIS-21 全栈证据](e2e-scenarios/README.md)。该套件从统一产品入口开始，采集
+浏览器和 API 证据，覆盖单节点、本地高可用、真实本地语音和数字人公开案例路径。
 
-The final local stack verified:
+最终本地栈验证：
 
-1. Administrator login with RS256 and `kid=jwt-2026-12`.
-2. Gateway `/v1/me` and learner `/api/me`.
-3. Markdown upload, parsing, 25 indexed chunks, and a `COMPLETED` task.
-4. A real `task.completed` delivery persisted as `succeeded`.
-5. RAG retrieval and chat.
-6. Sandbox code execution.
-7. Leap/no-op workflow execution.
-8. Learner frontend and `/admin/engine/` management entry.
-9. Local RAG index mutation rejected with `CAPABILITY_UNAVAILABLE`.
-10. Long-term memory extracted, listed, and deleted through NexusFlow only.
-11. Alt Cunningham chat, SSE, embedding/knowledge retrieval and memory calls use the
-    same authenticated NexusFlow gateway; platform outages return `503` and never
-    invoke the local heuristic/model/vector stores.
+1. 管理员使用 RS256 和 `kid=jwt-2026-12` 登录。
+2. 网关 `/v1/me` 和学习者 `/api/me`。
+3. Markdown 上传、解析、产生 25 个索引分块，任务达到 `COMPLETED`。
+4. 真实 `task.completed` 投递持久化为 `succeeded`。
+5. RAG 检索与问答。
+6. 沙箱代码执行。
+7. Leap/空操作工作流执行。
+8. 学习者前端和 `/admin/engine/` 管理入口。
+9. 本地 RAG 索引变更被 `CAPABILITY_UNAVAILABLE` 拒绝。
+10. 长期记忆仅通过 NexusFlow 完成抽取、列表和删除。
+11. Alt Cunningham 的问答、SSE、嵌入/知识检索和记忆调用均使用同一认证
+    NexusFlow 网关；平台故障返回 `503`，绝不调用本地启发式、模型或向量存储。
 
-The temporary knowledge base and uploaded test file were removed after verification.
+验证后已删除临时知识库和上传测试文件。
 
-### ERIS-8 Alt Cunningham acceptance
+### ERIS-8 Alt Cunningham 验收
 
-The local HA stack was rebuilt for the final gateway and memory-agent code and
-verified with a real administrator JWT:
+本地高可用栈已使用最终网关和记忆 Agent 代码重建，并通过真实管理员 JWT 验证：
 
-- `/health` and authenticated `/v1/models` probe both passed.
-- Embeddings returned 1,024-dimensional vectors through `POST /v1/embeddings`.
-- OpenAI-compatible chat and SSE both returned content through the NexusFlow
-  gateway.
-- Scoped memory extraction, list, semantic recall and deletion succeeded; the
-  synthetic marker was removed after the check.
-- Knowledge search returned a successful result.
-- `/v1/capability-calls/me` returned the expected chat, LLM and search records.
+- `/health` 和认证后的 `/v1/models` 探测均通过。
+- `POST /v1/embeddings` 返回 1,024 维向量。
+- OpenAI 兼容问答和 SSE 均通过 NexusFlow 网关返回内容。
+- 作用域记忆抽取、列表、语义召回和删除成功；检查后已删除合成标记。
+- 知识搜索返回成功结果。
+- `/v1/capability-calls/me` 返回预期的问答、LLM 和搜索记录。
 
-Public-snapshot note: a bare `alt-cunningham/ldt-mvp` full test run in this clone
-reports `1744 passed, 29 skipped, 32 failed, 8 errors`. The failures/errors are
-asset-dependent tests that expect ignored local `configs/default.yaml` and
-persona/media fixtures omitted from the public tree. The focused ERIS-8 suite,
-the local-media suite, NexusFlow Go tests, Agent Hub tests and frontend build do
-not depend on those private fixtures and pass.
+公开快照说明：在本克隆中直接对 `alt-cunningham/ldt-mvp` 运行全量测试，结果为
+`1744 passed, 29 skipped, 32 failed, 8 errors`。失败和错误来自依赖资产的测试，
+它们期待被公开树排除的本地 `configs/default.yaml` 以及人格/媒体夹具。聚焦的
+ERIS-8 套件、本地媒体套件、NexusFlow Go 测试、Agent Hub 测试和前端构建不依赖
+这些私有夹具，均通过。
 
-## HA evidence
+## 高可用证据
 
-The HA harness reports:
+高可用夹具报告：
 
-- 24 containers, including two healthy replicas for each required application service.
-- Cross-replica login, logout, password change, refresh, and invalidation.
-- Shared rate limits that are not multiplied by replica count.
-- Redis fail-closed and recovery.
-- Rolling replacement of twelve application targets with no unhandled 5xx.
-- Cross-backend upload/read and idempotent duplicate webhook delivery.
+- 共 24 个容器，每个必需应用服务都有两个健康副本。
+- 跨副本登录、登出、改密、刷新和失效。
+- 共享限流不会随副本数倍增。
+- Redis 失败关闭与恢复。
+- 十二个应用目标滚动替换，没有未处理的 5xx。
+- 跨后端上传/读取和重复 Webhook 幂等投递。
 
-See [HA verification](ha.md) for commands and topology.
+命令与拓扑见[高可用验证](ha.md)。
 
-## Reproducing
+## 复现
 
 ```powershell
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
+python ./scripts/check-naming-migration.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
 cd code_learning/backend
@@ -174,13 +152,12 @@ npm ci
 npm run build
 ```
 
-Tests that require PostgreSQL, Redis, RabbitMQ, Qdrant, a model endpoint, Docker, or
-Git access are environment-sensitive. Record skips and the environment instead of
-reporting a blanket green result.
+依赖 PostgreSQL、Redis、RabbitMQ、Qdrant、模型端点、Docker 或 Git 访问的测试对
+环境敏感。必须记录跳过项和环境，不得笼统报告为全部通过。
 
-## Limits
+## 限制
 
-- Local benchmark results use a single machine and local/no external model calls.
-- The HA harness does not test middleware failover or multi-zone networking.
-- Local FakeAI and synthetic evidence do not establish production model behavior.
-- The full test matrix must be rerun for every release candidate.
+- 本地基准仅使用一台机器，并使用本地模型或不调用外部模型。
+- 高可用夹具不测试中间件故障切换或多可用区网络。
+- 本地 FakeAI 和合成证据不能证明生产模型行为。
+- 每个候选发布都必须重跑完整测试矩阵。

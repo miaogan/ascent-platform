@@ -1,64 +1,50 @@
-# Persona management console
+# 人格管理控制台
 
-`/persona-management` is the administrator-only release console for the
-digital-human API. It is intentionally a version-management surface, not a
-persona text editor.
+`/persona-management` 是数字人 API 的仅管理员发布控制台。它有意定位为版本管理面，
+不是人格文本编辑器。
 
-## Scope and deep links
+## 作用域与深链接
 
-The URL is the source of truth for the active scope and selection:
+URL 是活动作用域和选择的权威来源：
 
 ```text
 /persona-management?persona=<id>&team=<id>&profile=private|public&shareable=true|false&version=<id>
 ```
 
-Use `draft=<id>` instead of `version=<id>` while reviewing a proposal. The page
-uses `replace` when the scope or selection changes, so back-button history is
-not polluted by every timeline click.
+审阅提案时使用 `draft=<id>` 代替 `version=<id>`。作用域或选择变化时页面使用
+`replace`，避免每次时间线点击污染后退历史。
 
-Changing the persona, team, profile, or shareability cancels in-flight requests,
-clears old business data immediately, and removes version/draft parameters that
-belong to the previous scope.
+修改人格、团队、Profile 或共享性会取消进行中的请求，立即清空旧业务数据，并移除
+属于上一作用域的版本/草稿参数。
 
-## Decision semantics
+## 决策语义
 
-- A draft stays read-only until an administrator enters a note and confirms
-  publication.
-- Publication is never optimistic. The page re-reads versions and drafts, checks
-  `status=published` and `published_version_id`, then selects the appended
-  version.
-- Rollback checks the ledger again before sending the request. If the ledger
-  changed, the request is not sent and the note remains available for a new
-  confirmation.
-- Rollback must append a `rollback` version whose `restored_version_id` matches
-  the selected target. Existing history is never rewritten.
-- Ambiguous writes (timeout, broken connection, or 5xx) enter `unknown`. They
-  never auto-retry and expose only explicit reconciliation and leaving the page.
-- Every evolution read has a 10-second client deadline. A deadline aborts the
-  transport and is retried once, just like a network error or `502/503/504`.
-  `403`, `404`, `422`, and ordinary cancellation are never retried.
+- 草稿保持只读，直到管理员输入备注并确认发布。
+- 发布绝不乐观处理。页面重新读取版本和草稿，检查 `status=published` 与
+  `published_version_id`，然后选择追加的版本。
+- 回滚发送请求前再次检查台账。台账变化时不发送请求，备注仍可用于新的确认。
+- 回滚必须追加 `rollback` 版本，其 `restored_version_id` 与所选目标匹配。现有历史
+  永不被改写。
+- 模糊写入（超时、连接断开或 5xx）进入 `unknown`，绝不自动重试，只提供显式对账和
+  离开页面。
+- 每次演化读取有 10 秒客户端期限。超时会中止传输并重试一次，与网络错误和
+  `502/503/504` 相同。`403`、`404`、`422` 和普通取消绝不重试。
 
-The API has no independent active-version pointer in this release. The UI
-therefore labels the newest ledger record as “台账最新版本” rather than claiming
-it proves the current active persona.
+本发布中的 API 没有独立活动版本指针。因此 UI 把最新台账记录标为“台账最新版本”，
+而不是声称它证明当前活动人格。
 
-## Failure behavior
+## 失败行为
 
-- A missing or unauthorized administrator session shows a full-page 403 before
-  any evolution endpoint is called.
-- A later 403 clears all loaded version, draft, and evidence data.
-- A 401 stores the unsubmitted note and current URL for the next login.
-- A deep-link 404 removes only that invalid parameter; the rest of the ledger
-  remains usable.
-- Module refresh failures preserve the last successful data, mark it `stale`,
-  and disable publish and rollback.
-- Initial read timeouts leave the affected module in a persistent error state
-  with an explicit re-read action. A later scope switch still discards the old
-  deadline or its late failure.
-- A stale draft base conflict preserves the Diff and note, marks the draft
-  `stale`, and never offers a “publish anyway” action.
+- 管理员会话缺失或未授权时，在调用任何演化端点前显示整页 403。
+- 后续 403 会清空所有已加载版本、草稿和证据数据。
+- 401 会保存未提交备注和当前 URL，供下次登录使用。
+- 深链接 404 只移除该无效参数，台账其余部分仍可用。
+- 模块刷新失败时保留最后一次成功数据，标记为 `stale`，并禁用发布和回滚。
+- 初始读取超时会使受影响模块进入持续错误状态，并提供显式重新读取操作。之后切换
+  作用域仍会丢弃旧期限或其迟到失败。
+- 草稿基线冲突时保留 Diff 和备注，把草稿标为 `stale`，绝不提供“仍然发布”。
 
-## Verification
+## 验证
 
 ```powershell
 cd alt-cunningham/ldt-mvp-desktop
@@ -68,7 +54,6 @@ npm run typecheck
 npm run build
 ```
 
-The component suite includes controlled-delay and error responses for loading,
-hung reads, retry recovery, retry exhaustion, cancellation, empty data, 403,
-404, stale refresh, late old-scope failures, stale-base conflict, duplicate
-submission, ledger changes, and ambiguous publish/rollback reconciliation.
+组件测试套件包含受控延迟和错误响应，覆盖加载、挂起读取、重试恢复、重试耗尽、取消、
+空数据、403、404、过期刷新、旧作用域迟到失败、过期基线冲突、重复提交、台账变化
+和模糊发布/回滚对账。

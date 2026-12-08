@@ -1,55 +1,51 @@
-# Digital-human integration regression
+# 数字人集成回归
 
-This is the release-candidate path that joins ERIS-8, ERIS-10, ERIS-11,
-ERIS-12, and the speech asset boundary. It uses the local HA Compose stack, local
-embedding/rerank models, the self-hosted Kokoro service, and the configured
-NexusFlow model endpoint. It does not deploy a remote environment.
+这是连接 ERIS-8、ERIS-10、ERIS-11、ERIS-12 和语音资产边界的候选发布路径。
+它使用本地高可用 Compose 栈、本地嵌入/重排模型、自托管 Kokoro 服务和已配置的
+NexusFlow 模型端点，不部署远端环境。
 
-## Prerequisites
+## 前置条件
 
-- Docker Desktop with enough memory for the HA stack and local embedding models.
-- Python dependencies used by `code_learning/scripts/ha`.
-- The CPU TTS environment created by
-  `alt-cunningham/ldt-mvp/scripts/setup_tts_cpu.bat`.
-- Node.js 22 or newer and a Chromium-compatible browser.
-- Local secrets created by `scripts/setup-local.ps1`.
+- 有足够内存运行高可用栈和本地嵌入模型的 Docker Desktop。
+- `code_learning/scripts/ha` 使用的 Python 依赖。
+- 由 `alt-cunningham/ldt-mvp/scripts/setup_tts_cpu.bat` 创建的 CPU TTS 环境。
+- Node.js 22 或更新版本，以及兼容 Chromium 的浏览器。
+- 由 `scripts/setup-local.ps1` 创建的本地密钥。
 
-## Reproduce
+## 复现
 
-Prepare local secrets and point the speech service at Kokoro:
+准备本地密钥，并把语音服务指向 Kokoro：
 
 ```powershell
 .\scripts\setup-local.ps1 -EnableLocalKokoro
 ```
 
-Start the two-replica HA stack. The harness enables the `local-models` profile
-and builds `speech-service` together with the other services.
+启动双副本高可用栈。夹具启用 `local-models` profile，并与其他服务一起构建
+`speech-service`。
 
 ```powershell
 .\code_learning\scripts\ha\local_ha.ps1 -Action up -Replicas 2
 .\code_learning\scripts\ha\local_ha.ps1 -Action verify -Replicas 2
 ```
 
-Start the self-hosted Kokoro service in one terminal:
+在一个终端启动自托管 Kokoro 服务：
 
 ```powershell
 cd alt-cunningham\ldt-mvp
 .\scripts\serve_kokoro.bat --device cpu --warm --offline
 ```
 
-Verify the real speech asset and workflow path:
+验证真实语音资产和工作流路径：
 
 ```powershell
 python .\scripts\check-speech-e2e.py
 ```
 
-The script synthesizes text through NexusFlow, downloads the returned WAV by
-`asset_id`, checks that it is non-silent, runs the native `tts` workflow node,
-verifies that workflow output contains only `asset_id` metadata, checks the ASR
-asset boundary, and checks the structured invalid-request response. It removes
-the assets it created.
+脚本通过 NexusFlow 合成文本，按 `asset_id` 下载返回的 WAV，检查其非静音，运行原生
+`tts` 工作流节点，确认工作流输出只包含 `asset_id` 元数据，检查 ASR 资产边界，并
+检查结构化无效请求响应。脚本会删除自己创建的资产。
 
-For `/demo`, build and preview the desktop client:
+验证 `/demo` 时，构建并预览桌面客户端：
 
 ```powershell
 cd alt-cunningham\ldt-mvp-desktop
@@ -58,20 +54,18 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4173
 ```
 
-In another terminal, exercise the page with headless Edge or Chrome:
+在另一个终端使用无头 Edge 或 Chrome 操作页面：
 
 ```powershell
 node .\scripts\check-public-quick-case.mjs
 ```
 
-The browser check submits text, waits for the real Kokoro WAV, confirms that the
-page reaches the completed six-step state, observes mouth motion driven by audio,
-and traps browser `speechSynthesis.speak()` to prove it is never used.
+浏览器检查提交文本，等待真实 Kokoro WAV，确认页面达到六步完成状态，观察由音频
+驱动的嘴部动作，并拦截浏览器 `speechSynthesis.speak()`，证明从未使用浏览器语音。
 
-## Persona evolution
+## 人格演化
 
-Create a disposable persona through `POST /persona`, start the local API in
-fused mode, and run:
+通过 `POST /persona` 创建临时人格，以融合模式启动本地 API，然后运行：
 
 ```powershell
 python .\alt-cunningham\ldt-mvp\scripts\e2e_persona_evolution.py `
@@ -84,15 +78,13 @@ python .\alt-cunningham\ldt-mvp\scripts\e2e_persona_evolution.py `
   --rollback
 ```
 
-The run must show cited RAG evidence, a non-empty Diff, explicit publish,
-NexusFlow-backed conversation, a cited reflection proposal, and rollback to the
-baseline. Delete the temporary persona and any test memories/tasks afterward.
+运行结果必须显示带引用的 RAG 证据、非空 Diff、显式发布、由 NexusFlow 支撑的
+对话、带引用的反思提案，以及回滚到基线。之后删除临时人格和所有测试记忆/任务。
 
-## Machine-dependent boundaries
+## 机器相关边界
 
-- The local embedding/rerank services require cached Hugging Face models and the
-  NVIDIA container support used by the development machine.
-- Kokoro CPU synthesis is a local verification path, not a production capacity
-  promise.
-- A separate ASR provider is not bundled. When it is absent, ASR must return
-  structured `CAPABILITY_UNAVAILABLE`; silent or browser fallback is a failure.
+- 本地嵌入/重排服务需要缓存的 Hugging Face 模型，以及开发机器使用的 NVIDIA 容器
+  支持。
+- Kokoro CPU 合成只是本地验证路径，不承诺生产容量。
+- 仓库不捆绑独立 ASR 提供方。缺少提供方时，ASR 必须返回结构化
+  `CAPABILITY_UNAVAILABLE`；静音或浏览器降级均视为失败。

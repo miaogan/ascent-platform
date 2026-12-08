@@ -1,83 +1,79 @@
-# Import provenance
+# 导入来源
 
-This directory is a filtered snapshot of the local-only `alt_cunningham`
-repository. The workstation absolute path is intentionally omitted from the public
-tree; the task record retains the exact source location for reviewers.
+本目录是仅本地 `alt_cunningham` 仓库的过滤快照。公开树有意省略工作站绝对路径；
+任务记录为审查者保留准确源位置。
 
-## Baseline
+## 基线
 
-| Item | Value |
+| 项目 | 值 |
 | --- | --- |
-| Source repository | Local Git repository named `alt_cunningham` |
-| Source branch | `master` |
-| Source HEAD | `39f1a41ee76b4df98c0de3aeb02537440779b5c9` |
-| Tracked files at source HEAD | 506 |
-| Total tracked bytes at source HEAD | 24,595,529 |
-| Imported paths after filtering | 392 |
-| Imported bytes after filtering | 8,262,601 |
-| Import date | 2026-12-03 |
-| Destination root | `alt-cunningham/` |
+| 源仓库 | 名为 `alt_cunningham` 的本地 Git 仓库 |
+| 源分支 | `master` |
+| 源 HEAD | `39f1a41ee76b4df98c0de3aeb02537440779b5c9` |
+| 源 HEAD 的受跟踪文件 | 506 |
+| 源 HEAD 的受跟踪总字节数 | 24,595,529 |
+| 过滤后导入路径 | 392 |
+| 过滤后导入字节数 | 8,262,601 |
+| 导入日期 | 2026-12-03 |
+| 目标根目录 | `alt-cunningham/` |
 
-The source worktree was clean before and after the import. The source repository
-has no remote and was not modified.
+源工作区在导入前后均保持干净。源仓库没有远端，且未被修改。
 
-## Import method
+## 导入方法
 
-The import uses a current-file snapshot rather than publishing the source history:
+导入使用当前文件快照，不发布源历史：
 
-1. Enumerate the tracked source files and capture the HEAD and byte count.
-2. Export the tracked tree with `git archive`.
-3. Extract it under the new product root `alt-cunningham/`.
-4. Remove unlicensed or private content and machine-specific historical material.
-5. Normalize safe documentation and fixture paths with `git mv`.
-6. Stage the filtered snapshot in an independent Ascent task branch.
+1. 枚举受跟踪源文件，并记录 HEAD 和字节数。
+2. 使用 `git archive` 导出受跟踪树。
+3. 解压到新产品根 `alt-cunningham/`。
+4. 移除未许可或私有内容以及机器相关历史材料。
+5. 按命名规范核对过滤后路径并更新引用；只有确实发生文件移动时才使用 `git mv`。
+6. 把过滤快照提交到独立 Ascent 任务分支。
 
-No source `.git` directory, commit history, reflog, stash, remote credential, or
-working-tree cache enters the public repository.
+源 `.git`、提交历史、reflog、stash、远端凭据或工作区缓存都不会进入公开仓库。
 
-## Exclusions
+## 排除项
 
-The source tree and the listed material types were audited before selection. The
-following are intentionally absent:
+选择前已审计源树和以下材料类型。以下内容有意排除：
 
-- third-party Live2D character models, textures, motions, and notices;
-- the VRM constraint sample model;
-- person or synthetic portrait image files and mouth-region caches;
-- the checked-in persona record;
-- lip-sync test video and generated visual evidence;
-- source, sample, output, recording, screenshot, and model-weight directories;
-- real environment files, keys, databases, caches, virtual environments, logs,
-  build products, and archives;
-- person/voice authorization evidence and voice-reference material;
-- historical agent handoff notes and machine-specific development reports;
-- scripts dedicated to extracting or retrieving third-party character voices;
-- feature-specific UI probes that require an excluded third-party character model.
-- a legacy persona-demo script containing an embedded model API key.
+- 第三方 Live2D 角色模型、贴图、动作和声明；
+- VRM 约束示例模型；
+- 人物或合成肖像图片和嘴部区域缓存；
+- 已提交的人格记录；
+- 口型测试视频和生成视觉证据；
+- 源码、样本、输出、录音、截图和模型权重目录；
+- 真实环境文件、密钥、数据库、缓存、虚拟环境、日志、构建产物和归档；
+- 人物/声音授权证据和声音参考材料；
+- 历史 Agent 交接记录和机器相关开发报告；
+- 专门提取或获取第三方角色声音的脚本；
+- 依赖被排除第三方角色模型的功能 UI 探针；
+- 包含嵌入模型 API Key 的旧人格演示脚本。
 
-The source repository keeps these files at their original locations. Public
-development must place authorized replacements in ignored local paths; see the
-project [README](../README.md).
+源仓库仍在原位置保留这些文件。公开开发必须把获授权替代材料放在被忽略本地路径，
+参见项目 [README](../README.md)。
 
-## Naming changes
+## 命名变更
 
-The imported paths follow the root [naming policy](../../docs/naming.md). The safe
-snapshot batch uses `git mv` and updates references for:
+导入路径遵循根[命名规范](../../docs/naming.md)。公开导入提交直接新增了最终路径，
+没有记录这些文件的 `git mv` 改名：
 
-- `docs/SCRIPTS.md` to `docs/scripts.md`;
-- `docs/USER-GUIDE.md` to `docs/user-guide.md`;
-- `ldt-mvp/docs/evidence/lipsync_check.csv` to
-  `ldt-mvp/docs/evidence/lipsync-check.csv`;
-- `ldt-mvp/services/singing/RVC_PIPELINE.md` to
-  `ldt-mvp/services/singing/rvc-pipeline.md`.
+- `docs/scripts.md`；
+- `docs/user-guide.md`；
+- `ldt-mvp/docs/evidence/lipsync-check.csv`；
+- `ldt-mvp/services/singing/rvc-pipeline.md`。
 
-The `alt-cunningham`, `ldt-mvp`, and `ldt-mvp-desktop` names are compatibility
-contracts. Python packages, React component filenames, TypeScript modules, lock
-files, generated files, environment variables, API routes, database identifiers,
-and external service names retain their language or runtime conventions.
+`git log --follow --name-status` 和 `git show --name-status d013a576` 只能证明
+上述路径以 `A` 新增。PR 分支的导入提交是 `d013a576`；任务审计时还在本地
+备份引用中核对了同类的 `1a0dd8a`。旧记录中的 `tests` CSV 路径不存在，CSV
+实际位于 `ldt-mvp/docs/evidence/`。因此本页把这些路径记作“导入时已采用最终
+名称”，不虚构导入前的改名。
 
-## Public-tree rule
+`alt-cunningham`、`ldt-mvp` 和 `ldt-mvp-desktop` 是兼容契约。Python 包、React
+组件文件名、TypeScript 模块、锁文件、生成文件、环境变量、API 路由、数据库标识
+和外部服务名继续沿用各自语言或运行时约定。
 
-Only source, configuration examples, public documentation, schemas, and minimal
-synthetic test fixtures belong in this directory. Files needed for a local
-demonstration must remain ignored and must not be attached to issues, published as
-demo assets, or delivered as commercial material without explicit authorization.
+## 公开树规则
+
+本目录只允许源码、配置示例、公开文档、schema 和最少量的合成测试夹具。本地演示
+所需文件必须保持被忽略，且未经明确授权不得附加到 issue、作为演示资产发布或作为
+商业材料交付。

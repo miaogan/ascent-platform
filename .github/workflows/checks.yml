@@ -25,6 +25,8 @@ jobs:
         run: python scripts/check-docs.py
       - name: Check repository path naming
         run: python scripts/check-naming.py
+      - name: Check naming migration history
+        run: python scripts/check-naming-migration.py
       - name: Check managed asset passports
         run: python scripts/check-assets.py
       - name: Check E2E scenario evidence

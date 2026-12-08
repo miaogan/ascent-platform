@@ -1,20 +1,18 @@
-# Local multi-replica HA verification
+# 本地多副本高可用验证
 
-The local HA profile validates application correctness under multiple replicas. It is
-not a production cluster and does not prove middleware high availability.
+本地高可用配置验证多副本下的应用正确性。它不是生产集群，也不证明中间件高可用。
 
-## Topology
+## 拓扑
 
-Two Compose projects are used:
+使用两个 Compose 项目：
 
-- `epic-blend-ha`: NexusFlow services and shared middleware on network
-  `epic-blend-ha`.
-- `epic-blend-ha-apps`: learner backend/frontend plus the Nginx edge.
+- `epic-blend-ha`：NexusFlow 服务和共享中间件，使用网络 `epic-blend-ha`。
+- `epic-blend-ha-apps`：学习者后端/前端和 Nginx 边缘。
 
-The single-node stack at port `8080` remains independent. HA uses port `18080` and a
-separate PostgreSQL volume/database for learner data.
+端口 `8080` 的单节点栈保持独立。高可用模式使用端口 `18080`，以及独立的学习者
+数据 PostgreSQL 卷和数据库。
 
-Required application replicas:
+需要多副本的应用：
 
 - gateway
 - auth service
@@ -24,11 +22,10 @@ Required application replicas:
 - learner backend
 - learner frontend
 
-PostgreSQL, Redis, RabbitMQ, Qdrant, and object storage are shared. No session,
-revocation, rate-limit, idempotency, or task-claim state may depend on a request
-remaining on one replica.
+PostgreSQL、Redis、RabbitMQ、Qdrant 和对象存储共享。会话、撤销、限流、幂等或任务
+领取状态都不能依赖请求停留在某一个副本。
 
-## Start and stop
+## 启动与停止
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action up -Replicas 2
@@ -37,58 +34,52 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/l
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action down
 ```
 
-`down` preserves named volumes. Use the scripts' explicit clean/remove operations
-only when local data loss is intended.
+`down` 保留命名卷。只有明确希望丢失本地数据时，才使用脚本提供的清理/删除操作。
 
-## What was verified
+## 已验证内容
 
-The 2026-12-03 local run started 24 containers and confirmed two healthy replicas for
-every required application service.
+2026-12-03 的本地运行启动 24 个容器，并确认每个必需应用服务都有两个健康副本。
 
-| Area | Evidence |
+| 领域 | 证据 |
 | --- | --- |
-| Identity | Login, `/v1/me`, `/api/me`, refresh, logout, password change, and disabled tokens worked across replicas. |
-| Token invalidation | Old access and refresh tokens returned `401` after logout/password change. |
-| Shared rate limits | A 6 RPM key produced one success and seven `429`s across two gateways; a tenant burst was split across both gateways without doubling the quota. |
-| Redis outage | Both gateway and learner backend returned `503`; traffic recovered after Redis resumed. |
-| Rolling replacement | Twelve target replicas were terminated one at a time; replacements became healthy and continuous probes saw no unhandled 5xx. |
-| Database initialization | Two empty learner backends started concurrently; PostgreSQL advisory locking produced one schema/seed initialization. |
-| Upload and webhook | A file uploaded through one backend was readable through another; duplicate `task.completed` delivery produced one persisted event. |
-| Product E2E | RAG, sandbox, no-op workflow, upload/parse, frontend, and `/admin/engine/` worked through the single edge. |
+| 身份 | 登录、`/v1/me`、`/api/me`、刷新、登出、改密和停用令牌均可跨副本工作。 |
+| 令牌失效 | 登出或改密后，旧 access 和 refresh 令牌返回 `401`。 |
+| 共享限流 | 一个 6 RPM Key 在两个网关间只产生一次成功和七次 `429`；租户突发分散到两个网关但配额没有翻倍。 |
+| Redis 中断 | 网关和学习者后端均返回 `503`；Redis 恢复后流量恢复。 |
+| 滚动替换 | 十二个目标副本逐个终止；替代副本变为健康，持续探测未发现未处理 5xx。 |
+| 数据库初始化 | 两个空学习者后端同时启动；PostgreSQL advisory lock 只产生一次 schema/seed 初始化。 |
+| 上传与 Webhook | 通过一个后端上传的文件可从另一个后端读取；重复 `task.completed` 投递只产生一个持久事件。 |
+| 产品 E2E | RAG、沙箱、空操作工作流、上传/解析、前端和 `/admin/engine/` 均可通过单一入口工作。 |
 
-## Fault commands
+## 故障命令
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action rolling -Replicas 2
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action redis-fault -Replicas 2
 ```
 
-The rolling drill kills exact local container names and lets the harness recreate the
-expected task. Compose does not provide Kubernetes controller semantics; this
-compensation must not be described as a production rollout.
+滚动演练终止准确的本地容器名，并由夹具重新创建预期任务。Compose 不提供
+Kubernetes controller 语义；这种补偿不能描述为生产滚动发布。
 
-The Redis drill pauses shared Redis, verifies fail-closed responses, resumes Redis,
-and checks that protected traffic returns to `200`.
+Redis 演练暂停共享 Redis，验证失败关闭响应，恢复 Redis，然后检查受保护流量恢复
+为 `200`。
 
-## Capacity rerun
+## 重跑容量测试
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/local_ha.ps1 -Action capacity
 ```
 
-The harness runs the same four-concurrency paths at one and two replicas. Interpret
-successful requests, `429` count, latency, CPU/RSS, PostgreSQL connections, and Redis
-clients together. A higher request rate dominated by `429` is not additional capacity.
+夹具会在单副本和双副本下运行相同的四并发路径。解释结果时需同时考虑成功请求、
+`429` 数、延迟、CPU/RSS、PostgreSQL 连接和 Redis 客户端。由 `429` 主导的更高
+请求率不代表额外容量。
 
-Current results are in [Capacity](capacity.md).
+当前结果见[容量](capacity.md)。
 
-## Known limitations
+## 已知限制
 
-- Middleware is single-instance and is not failed over.
-- Docker Desktop scale-out is not a substitute for Kubernetes readiness, PDB, anti-
-  affinity, or rolling-update behavior.
-- The capacity workload uses local/no external-model inference and cannot predict
-  hosted model latency or quota.
-- Long-running SSE and workflow behavior under real model latency still needs a
-  dedicated production-like test.
-- Delegated service-token calls still need end-user audit attribution.
+- 中间件为单实例，未做故障切换。
+- Docker Desktop 横向扩展不能替代 Kubernetes 就绪、PDB、反亲和或滚动更新行为。
+- 容量负载使用本地模型或无外部模型推理，不能预测托管模型延迟或配额。
+- 真实模型延迟下的长连接 SSE 和工作流行为仍需专门的生产类测试。
+- 服务令牌委托调用仍需最终用户审计归因。

@@ -1,34 +1,33 @@
-# Documentation
+# 文档中心
 
-Start with the root [README](../README.md). The public documentation is organized
-around the questions needed to run, review, and release Ascent:
+请先阅读根目录 [README](../README.md)。公开文档围绕运行、审查和发布 Ascent
+所需的问题组织：
 
-| Topic | Document |
+| 主题 | 文档 |
 | --- | --- |
-| Product and system boundaries | [Architecture](architecture.md) |
-| Runtime and failure boundary | [Capability boundary](capability-boundary.md) |
-| Digital-human NexusFlow integration | [Alt Cunningham integration](alt-cunningham-nexusflow-integration.md) |
-| Offline ASR/TTS capability and failure contract | [Speech capabilities](../NexusFlow/docs/speech-capabilities.md) |
-| Shared voice profiles, consent, versions and migration | [Shared voice foundation](../NexusFlow/docs/shared-voice-foundation.md) |
-| Shared voice engine dispatch and real runtime evidence | [Shared voice runtime](../NexusFlow/docs/shared-voice-runtime.md) |
-| Digital-human import and exclusions | [Import provenance](../alt-cunningham/docs/import-provenance.md) |
-| Public digital-human quick case | [Green-asset demo](public-digital-human-quick-case.md) |
-| Digital-human integration regression | [Integration regression](integration-regression.md) |
-| Managed asset passports | [Asset control](../assets/README.md) |
-| Single-node and HA operation | [Deployment](deployment.md) |
-| Multi-replica verification | [HA verification](ha.md) |
-| Local performance evidence | [Capacity](capacity.md) |
-| Test matrix and evidence | [Testing](testing.md) |
-| Per-scenario full-stack evidence | [ERIS-21 E2E scenarios](e2e-scenarios/README.md) |
-| Public-tree audit and security posture | [Security audit](security.md) |
-| Paired release manifest and rollback | [Release](release.md) |
-| Third-party and content licensing | [Licensing](licensing.md) |
-| Repository path and file naming | [Naming conventions](naming.md) |
+| 产品与系统边界 | [架构](architecture.md) |
+| 运行时与失败边界 | [能力边界](capability-boundary.md) |
+| 数字人与 NexusFlow 集成 | [Alt Cunningham 集成](alt-cunningham-nexusflow-integration.md) |
+| 离线 ASR/TTS 能力与失败契约 | [语音能力](../NexusFlow/docs/speech-capabilities.md) |
+| 共享语音档案、授权、版本与迁移 | [共享语音底座](../NexusFlow/docs/shared-voice-foundation.md) |
+| 共享语音引擎分发与真实运行证据 | [共享语音运行时](../NexusFlow/docs/shared-voice-runtime.md) |
+| 数字人导入来源与排除项 | [导入来源](../alt-cunningham/docs/import-provenance.md) |
+| 公开数字人快速案例 | [绿色资产演示](public-digital-human-quick-case.md) |
+| 数字人集成回归 | [集成回归](integration-regression.md) |
+| 受管资产护照 | [资产控制](../assets/README.md) |
+| 单节点与高可用运行 | [部署](deployment.md) |
+| 多副本验证 | [高可用验证](ha.md) |
+| 本地性能证据 | [容量](capacity.md) |
+| 测试矩阵与证据 | [测试](testing.md) |
+| 分场景全栈证据 | [ERIS-21 E2E 场景](e2e-scenarios/README.md) |
+| 公开树审计与安全态势 | [安全审计](security.md) |
+| 成对发布清单与回滚 | [发布](release.md) |
+| 第三方与内容许可 | [许可](licensing.md) |
+| 仓库路径与文件命名 | [命名规范](naming.md) |
+| 路径改名与保留例外清单 | [命名迁移清单](naming-migration.md) |
 
-Historical internal task folders are not part of the public repository. The
-canonical architecture, evidence, release boundary, and rollback rules are maintained
-in this directory to avoid two drifting copies.
+历史内部任务目录不属于公开仓库。权威架构、证据、发布边界和回滚规则统一维护
+在本目录，避免出现两份会漂移的副本。
 
-The root repository is the only development and release checkout. Its merged history
-contains path-scoped imports from the original `code_learning` and `NexusFlow`
-branches; [Release](release.md) records the branch tips and verification commands.
+根仓库是唯一开发和发布检出目录。合并历史包含来自原 `code_learning` 和
+`NexusFlow` 分支的路径范围导入；[发布](release.md)记录分支末端和验证命令。

@@ -1,6 +1,6 @@
-# Versioned persona evolution
+# 版本化人格演化
 
-ERIS-10 replaces the one-shot "ascension" write with a reviewable state machine:
+ERIS-10 把一次性“飞升”写入替换为可审查状态机：
 
 ```text
 material upload -> classified RAG evidence -> persona draft diff
@@ -8,65 +8,56 @@ material upload -> classified RAG evidence -> persona draft diff
 -> cited reflection proposal -> explicit rollback
 ```
 
-NexusFlow owns document ingestion, retrieval, generation and long-term memory.
-The digital-human backend owns the approval gate, persona validation, version
-ledger and local activation step.
+NexusFlow 负责文档入库、检索、生成和长期记忆。数字人后端负责审批门禁、人格校验、
+版本台账和本地激活步骤。
 
-## API flow
+## API 流程
 
-All evolution routes require an admin session and the same loopback control-plane
-security as the rest of `ldt-mvp`. In fused mode, a missing NexusFlow client or an
-upstream failure returns the existing structured
-`CAPABILITY_UNAVAILABLE` / HTTP 503 response.
+所有演化路由要求管理员会话，并与 `ldt-mvp` 其他部分使用相同的回环控制面安全。
+融合模式下，NexusFlow 客户端缺失或上游失败返回既有结构化
+`CAPABILITY_UNAVAILABLE` / HTTP 503 响应。
 
-| Step | Endpoint | Result |
+| 步骤 | 端点 | 结果 |
 | --- | --- | --- |
-| Ingest | `POST /ascend/evolution/materials` | Uploads a Markdown source to NexusFlow, classifies it into one or more of `identity_fact`, `values`, `experience`, `relationship`, `style`, `knowledge`, and records the task ID. |
-| Extract | `POST /ascend/evolution/materials/{id}/extract` | Searches only that material's chunks by `task_id`, asks NexusFlow for strict JSON evidence, verifies each quote against the retrieved chunk, and attaches source, score and confidence. |
-| Draft | `POST /ascend/evolution/drafts` | Generates a diff without changing the active persona. Evidence may propose identity, voice, values and narrative; the server always restores the current boundaries, memory policy, profiles and appearance. |
-| Publish | `POST /ascend/evolution/drafts/{id}/publish` | Requires explicit approval, rejects a stale base checksum, snapshots the active state, writes approved memories/narrative, and appends an immutable version. |
-| Reflect | `POST /ascend/evolution/reflections` | Retrieves cited post-conversation memory/knowledge and stores a difference proposal. It never changes the active persona. |
-| Review reflection | `POST /ascend/evolution/reflections/{id}/draft` | Converts a reflection into another reviewable draft. Publishing still requires the separate approval call. |
-| Roll back | `POST /ascend/evolution/versions/{id}/rollback` | Restores an earlier version, snapshots the pre-rollback state, and appends a rollback version. History is never rewritten. |
+| 入库 | `POST /ascend/evolution/materials` | 把 Markdown 来源上传到 NexusFlow，分类为 `identity_fact`、`values`、`experience`、`relationship`、`style`、`knowledge` 中一项或多项，并记录任务 ID。 |
+| 抽取 | `POST /ascend/evolution/materials/{id}/extract` | 只按 `task_id` 搜索该材料的 chunk，要求 NexusFlow 返回严格 JSON 证据，逐条对照检索 chunk 校验引用，并附加来源、分数和置信度。 |
+| 草稿 | `POST /ascend/evolution/drafts` | 生成 Diff，不改变活动人格。证据可以提议身份、声音、价值观和叙事；服务器始终恢复当前边界、记忆策略、Profile 和外观。 |
+| 发布 | `POST /ascend/evolution/drafts/{id}/publish` | 要求显式批准，拒绝过期基线 checksum，快照活动状态，写入已批准记忆/叙事，并追加不可变版本。 |
+| 反思 | `POST /ascend/evolution/reflections` | 检索带引用的对话后记忆/知识，并保存差异提案，绝不改变活动人格。 |
+| 审阅反思 | `POST /ascend/evolution/reflections/{id}/draft` | 把反思转换为另一个可审查草稿。发布仍需要单独的批准调用。 |
+| 回滚 | `POST /ascend/evolution/versions/{id}/rollback` | 恢复较早版本，快照回滚前状态，并追加回滚版本。历史永不被改写。 |
 
-Reads are available under `/ascend/evolution/materials`, `/evidence`, `/drafts`,
-`/versions` and `/reflections`.
+读取端点位于 `/ascend/evolution/materials`、`/evidence`、`/drafts`、`/versions` 和
+`/reflections`。
 
-## Version package
+## 版本包
 
-Every published package contains:
+每个已发布包包含：
 
-- the six persona sections: `identity`, `voice`, `values`, `boundaries`,
-  `memory_policy`, and `profiles` (plus `appearance` when configured);
-- cited source evidence with material, task, chunk, retrieval score and
-  confidence;
-- proposed core memories and self-narrative;
-- retrieval priority and immutable-section policy;
-- private/public disclosure boundaries;
-- tenant/account/persona/team/profile/shareable scope;
-- monotonically increasing version number, base version, snapshot rollback point,
-  diff and SHA-256 integrity digest.
+- 六个人格部分：`identity`、`voice`、`values`、`boundaries`、`memory_policy` 和
+  `profiles`，配置时还包括 `appearance`；
+- 带材料、任务、chunk、检索分数和置信度的引用来源证据；
+- 提议的核心记忆与自我叙事；
+- 检索优先级和不可变部分策略；
+- 私有/公开披露边界；
+- 租户/账号/人格/团队/Profile/shareable 作用域；
+- 单调递增版本号、基线版本、快照回滚点、Diff 和 SHA-256 完整性摘要。
 
-The first publish records the pre-change persona as a `baseline` version. A
-rollback to that baseline is therefore meaningful even for the first evolution
-cycle.
+首次发布会把变更前人格记录为 `baseline` 版本，因此即使第一个演化周期也能有意义地
+回滚到该基线。
 
-## Isolation
+## 隔离
 
-Runtime records are stored below `ldt-mvp/data/backups/evolution/`, which is
-already ignored because it contains persona and conversation-derived data. Paths
-hash the tenant and account and include the validated persona ID. Every read
-compares tenant, account, persona, team, profile and shareable scope; a mismatch
-is returned as not found.
+运行记录存储在 `ldt-mvp/data/backups/evolution/` 下；该路径因包含人格和对话派生
+数据而已被忽略。路径对租户和账号做哈希，并包含校验后的人格 ID。每次读取都比较
+租户、账号、人格、团队、Profile 和 shareable 作用域；不匹配时返回未找到。
 
-Material retrieval is restricted to the uploaded task's `task_id`. A public
-profile only permits shareable material, and retrieval content is explicitly
-subordinate to the persona's values, boundaries and disclosure rules in the
-system prompt.
+材料检索限制在上传任务的 `task_id`。公开 Profile 只允许可共享材料，系统提示词明确
+要求检索内容服从人格价值观、边界和披露规则。
 
-## Demo
+## 演示
 
-With `ldt-mvp` running in fused mode:
+`ldt-mvp` 以融合模式运行时：
 
 ```powershell
 cd alt-cunningham/ldt-mvp
@@ -80,17 +71,13 @@ python scripts/e2e_persona_evolution.py `
   --rollback
 ```
 
-Use only material that the persona owner is authorized to ingest. The script
-prints each API result, publishes only when `--approve` is present, and rolls back
-to the automatic baseline when `--rollback` is present.
+只能使用人格所有者获授权入库的材料。脚本打印每个 API 结果，仅在存在 `--approve`
+时发布，并在存在 `--rollback` 时回滚到自动基线。
 
-## Current boundaries
+## 当前边界
 
-- Persona activation is still global to the local `ldt-mvp` installation, matching
-  the existing persona model. Evolution records are account-scoped, and admin
-  authorization remains mandatory.
-- NexusFlow owns remote memory retention and restore. Rollback restores the
-  active persona and self-narrative; evidence and memory history remain
-  append-only rather than being destructively deleted.
-- The workflow is available through the API and the demo script. A dedicated
-  management-console screen is a separate UI task.
+- 人格激活仍对本地 `ldt-mvp` 安装全局生效，与现有人格模型一致。演化记录按账号限定，
+  管理员授权仍为必需。
+- NexusFlow 负责远程记忆保留和恢复。回滚恢复活动人格和自我叙事；证据与记忆历史
+  保持只追加，不做破坏性删除。
+- 工作流通过 API 和演示脚本提供。专用管理控制台页面是独立 UI 任务。

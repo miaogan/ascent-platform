@@ -1,73 +1,61 @@
 # Alt Cunningham
 
-`alt-cunningham/` is the digital-human project imported into the Ascent monorepo.
-It contains the `ldt-mvp` Python backend, the `ldt-mvp-desktop` React/Electron
-client, schemas, configuration examples, tests, and the digital-human domain
-services that remain local to the runtime.
+`alt-cunningham/` 是导入 Ascent 单仓的数字人项目，包含 `ldt-mvp` Python 后端、
+`ldt-mvp-desktop` React/Electron 客户端、schema、配置示例、测试，以及保留在运行
+本地的数字人领域服务。
 
-This snapshot includes the NexusFlow fused adapter. With `nexusflow.enabled: true`,
-text generation, streaming, embeddings, knowledge retrieval and long-term memory
-use NexusFlow and fail with a structured `CAPABILITY_UNAVAILABLE` response when
-the platform is unavailable. Legacy direct-model, local-vector and heuristic
-adapters remain only for explicit development mode. The operating contract is in
-[Alt Cunningham and NexusFlow integration](../docs/alt-cunningham-nexusflow-integration.md).
+本快照包含 NexusFlow 融合适配器。`nexusflow.enabled: true` 时，文本生成、流式
+输出、嵌入、知识检索和长期记忆使用 NexusFlow；平台不可用时返回结构化
+`CAPABILITY_UNAVAILABLE`。旧直接模型、本地向量和启发式适配器只用于显式开发模式。
+运行契约见
+[Alt Cunningham 与 NexusFlow 集成](../docs/alt-cunningham-nexusflow-integration.md)。
 
-The public demonstration entrypoint is now `/demo`: an original persona rendered
-with a procedural SVG avatar, deterministic local dialogue, self-hosted Kokoro
-TTS, and audio-driven mouth/expression animation. It does not load the imported
-character models or require the legacy demo backend. See the
-[public quick-case runbook](../docs/public-digital-human-quick-case.md).
+公开演示入口为 `/demo`：原创人格使用程序化 SVG 形象渲染，配合确定性本地对话、
+自托管 Kokoro TTS 和音频驱动口型/表情动画。它不加载导入的角色模型，也不依赖旧
+演示后端。参见[公开快速案例运行手册](../docs/public-digital-human-quick-case.md)。
 
-## Product boundary
+## 产品边界
 
-The digital-human application owns:
+数字人应用负责：
 
-- realtime capture, avatar rendering, WebSocket drive frames, and media pacing;
-- ASR, TTS, lip-sync, singing conversion, and other latency-sensitive media
-  pipelines;
-- persona configuration, relationship state, authorization records, and local
-  user-facing product state.
+- 实时采集、形象渲染、WebSocket 驱动帧和媒体节奏；
+- ASR、TTS、口型、唱歌转换等延迟敏感的媒体流水线；
+- 人格配置、关系状态、授权记录和本地用户可见产品状态。
 
-NexusFlow owns the portable AI and retrieval infrastructure in fused mode:
+融合模式下，NexusFlow 负责可移植 AI 与检索基础设施：
 
-- text generation and streaming;
-- embeddings, knowledge retrieval, reranking, and citations;
-- long-term-memory extraction and recall;
-- agent and workflow execution where a durable platform workflow is required;
-- trace, permission, quota, and usage audit.
+- 文本生成与流式输出；
+- 嵌入、知识检索、重排和引用；
+- 长期记忆抽取与召回；
+- 需要持久平台工作流时的 Agent 与工作流执行；
+- Trace、权限、配额和用量审计。
 
-ASR, TTS, lip-sync, face generation, and singing conversion remain local until
-NexusFlow gains explicit media interfaces with documented GPU, streaming, and
-latency contracts.
+在 NexusFlow 提供带文档化 GPU、流式和延迟契约的显式媒体接口前，ASR、TTS、口型、
+面部生成和唱歌转换保留在本地。
 
-## Repository layout
+## 仓库布局
 
 ```text
 alt-cunningham/
-  ldt-mvp/                 Python backend, domain libraries, schemas, tests
-  ldt-mvp-desktop/         React and Electron client
-  docs/                    public integration and operator documentation
-  initdb/                  database schema snapshots
-  start-dev.* / stop-dev.* local launcher scripts
+  ldt-mvp/                 Python 后端、领域库、schema 和测试
+  ldt-mvp-desktop/         React 与 Electron 客户端
+  docs/                    公开集成和运维文档
+  initdb/                  数据库 schema 快照
+  start-dev.* / stop-dev.* 本地启动脚本
 ```
 
-The internal module names `ldt-mvp` and `ldt-mvp-desktop` are compatibility names
-and are intentionally retained.
+内部模块名 `ldt-mvp` 和 `ldt-mvp-desktop` 是兼容名称，有意保留。
 
-## Local-only assets
+## 仅本地资产
 
-The public tree intentionally excludes third-party character models, person
-portraits, voice references, persona records, recordings, screenshots, generated
-media, and model weights. These assets are not licensed for redistribution by this
-repository.
+公开树有意排除第三方角色模型、人物肖像、声音参考、人格记录、录音、截图、生成媒体
+和模型权重。本仓库没有重新分发这些资产的许可。
 
-The machine-readable allowlist, rights matrix, hashes, and evidence locations are in
-[the managed asset passports](../assets/asset-passports.json). Unknown or incomplete
-licenses fail CI. The local-only source inventory and takedown procedure are indexed
-from [the asset-control guide](../assets/README.md).
+机器可读白名单、权利矩阵、哈希和证据位置见
+[受管资产护照](../assets/asset-passports.json)。许可证未知或不完整会使 CI 失败。
+仅本地来源清单和下架流程索引在[资产控制指南](../assets/README.md)。
 
-For local validation, place authorized assets only in ignored runtime directories
-such as:
+本地验证时，只能把获授权资产放入被忽略的运行目录，例如：
 
 ```text
 ldt-mvp/data/consent/
@@ -82,27 +70,26 @@ ldt-mvp/out/
 outputs/
 ```
 
-Use only material you own or are authorized to use. Missing local assets may make
-avatar, voice, persona, or media features unavailable; the application must report
-that state rather than substitute someone else's likeness or voice.
+只能使用你拥有或获授权使用的材料。本地资产缺失可能使形象、语音、人格或媒体功能
+不可用；应用必须报告该状态，不能替换为其他人的容貌或声音。
 
-## Local development
+## 本地开发
 
-Prerequisites are Python 3.11 or 3.13, Node.js 18 or newer, and optionally Docker
-Desktop for PostgreSQL and media dependencies.
+前置条件为 Python 3.11 或 3.13、Node.js 18 或更新版本；可选 Docker Desktop 用于
+PostgreSQL 和媒体依赖。
 
-From this directory:
+在本目录运行：
 
 ```powershell
 Copy-Item ldt-mvp/configs/default.example.yaml ldt-mvp/configs/default.yaml
 cd ldt-mvp
 python -m pip install -r requirements.txt
-# For fused mode, set nexusflow.enabled and the NEXUSFLOW_* environment variables.
+# 融合模式下设置 nexusflow.enabled 和 NEXUSFLOW_* 环境变量。
 python scripts/check_nexusflow.py --config configs/default.yaml
 python -m services.api.main --port 8766
 ```
 
-In another terminal:
+在另一个终端：
 
 ```powershell
 cd alt-cunningham/ldt-mvp-desktop
@@ -110,12 +97,10 @@ npm ci
 npm run dev
 ```
 
-The checked-in examples are templates. Review every path and secret placeholder
-before starting a model or media service. Fused mode never falls back when
-NexusFlow is unavailable; local ASR/TTS/avatar/singing services remain the only
-supported media path.
+仓库内示例只是模板。启动模型或媒体服务前检查所有路径和密钥占位符。NexusFlow
+不可用时融合模式绝不降级；本地 ASR/TTS/形象/唱歌服务仍是唯一受支持媒体路径。
 
-For the public demo only:
+仅为公开演示：
 
 ```powershell
 cd alt-cunningham/ldt-mvp
@@ -123,7 +108,7 @@ scripts\setup_tts_cpu.bat
 scripts\serve_kokoro.bat --device cpu --warm
 ```
 
-In another terminal from the repository root:
+在另一个终端从仓库根目录运行：
 
 ```powershell
 cd alt-cunningham/ldt-mvp-desktop
@@ -132,16 +117,14 @@ npm test
 npm run dev
 ```
 
-Open the printed URL followed by `/demo`. Restricted Live2D/VRM/voice comparison
-paths require an explicit `VITE_LDT_PROFILE=local` build after authorized media has
-been placed in ignored local directories.
+打开输出的 URL 并进入 `/demo`。受限 Live2D/VRM/声音对比路径只有在获授权媒体放入
+被忽略本地目录后，才能使用显式 `VITE_LDT_PROFILE=local` 构建。
 
-Live2D technical validation and its separate model/SDK license boundary are
-documented in [docs/live2d-avatar.md](docs/live2d-avatar.md). Browser
-screenshots for the ready, rollback, WebGL and missing-model states are in
-[docs/live2d-scenarios.md](docs/live2d-scenarios.md).
+Live2D 技术验证及其独立模型/SDK 许可边界见
+[docs/live2d-avatar.md](docs/live2d-avatar.md)。就绪、回滚、WebGL 和模型缺失状态
+的浏览器截图见 [docs/live2d-scenarios.md](docs/live2d-scenarios.md)。
 
-## Tests
+## 测试
 
 ```powershell
 cd alt-cunningham/ldt-mvp
@@ -154,7 +137,7 @@ npm run typecheck
 npm run build
 ```
 
-The root repository checks are:
+根仓库检查：
 
 ```powershell
 python scripts/check-public.py
@@ -163,17 +146,16 @@ python scripts/check-naming.py
 python scripts/check-assets.py
 ```
 
-## Documentation
+## 文档
 
-- [Import provenance and exclusions](docs/import-provenance.md)
-- [Versioned persona evolution](docs/persona-evolution.md)
-- [Persona management console](docs/persona-management.md)
-- [NexusFlow integration design](../docs/alt-cunningham-nexusflow-integration.md)
-- [User guide](docs/user-guide.md)
-- [Script index](docs/scripts.md)
-- [Live2D browser scenarios](docs/live2d-scenarios.md)
-- [Backend guide](ldt-mvp/README.md)
+- [导入来源与排除项](docs/import-provenance.md)
+- [版本化人格演化](docs/persona-evolution.md)
+- [人格管理控制台](docs/persona-management.md)
+- [NexusFlow 集成设计](../docs/alt-cunningham-nexusflow-integration.md)
+- [用户指南](docs/user-guide.md)
+- [脚本索引](docs/scripts.md)
+- [Live2D 浏览器场景](docs/live2d-scenarios.md)
+- [后端指南](ldt-mvp/README.md)
 
-All person, voice, persona, and third-party character assets remain local,
-non-public, non-deliverable, and non-commercial unless a separate written
-authorization explicitly says otherwise.
+除另有明确书面授权外，所有人物、声音、人格和第三方角色资产均仅限本地、不得公开、
+不得交付且不得商用。

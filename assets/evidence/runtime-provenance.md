@@ -1,17 +1,14 @@
-# Bundled runtime provenance
+# 随仓库浏览器运行时来源
 
-These JavaScript files are browser runtimes, not character or media assets.
-They are recorded separately so a runtime license check is not mistaken for a
-license to any model, texture, voice, or character loaded by that runtime.
+这些 JavaScript 文件是浏览器运行时，不是角色或媒体资产。它们单独记录，避免把
+运行时许可证检查误认为对其加载的模型、贴图、声音或角色的许可。
 
-| Runtime | Version or immutable anchor | Upstream |
+| 运行时 | 版本或不可变锚点 | 上游 |
 | --- | --- | --- |
-| Three.js core, module, and addons | r186; file SHA-256s are in asset-passports.json | https://github.com/mrdoob/three.js/tree/r186 |
+| Three.js 核心、模块和插件 | r186；文件 SHA-256 在 asset-passports.json | https://github.com/mrdoob/three.js/tree/r186 |
 | `@pixiv/three-vrm` | 3.5.5 | https://github.com/pixiv/three-vrm/tree/v3.5.5 |
 | PixiJS | 7.4.2 | https://github.com/pixijs/pixijs/tree/v7.4.2 |
-| Pixi Live2D display adapter | Minified file does not embed a release number; SHA-256 is the version anchor | https://github.com/guansss/pixi-live2d-display |
+| Pixi Live2D display 适配器 | 压缩文件未嵌入发布号；SHA-256 是版本锚点 | https://github.com/guansss/pixi-live2d-display |
 
-The upstream declarations in the bundled files and the shared MIT license text are
-recorded as evidence in each runtime passport. The Live2D Cubism Core is not
-included: it is proprietary software governed by Live2D Inc.'s SDK terms and must
-remain outside the public repository.
+随仓库文件中包含的上游声明和共享 MIT 许可证文本记录在各运行时护照中。仓库不包含
+Live2D Cubism Core：它是由 Live2D Inc. SDK 条款约束的专有软件，必须留在公开仓库外。

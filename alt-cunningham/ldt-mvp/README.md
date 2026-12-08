@@ -1,42 +1,38 @@
-# LDT MVP backend
+# LDT MVP 后端
 
-`ldt-mvp` is the digital-human backend imported into `alt-cunningham/`. It owns
-realtime capture, dialogue orchestration, ASR, TTS, avatar/lip-sync, singing,
-persona-domain state, memory-facing product behavior, and the local API used by
-`ldt-mvp-desktop`.
+`ldt-mvp` 是导入 `alt-cunningham/` 的数字人后端，负责实时采集、对话编排、ASR、
+TTS、形象/口型、唱歌、人格领域状态、面向记忆的产品行为和
+`ldt-mvp-desktop` 使用的本地 API。
 
-This backend includes the ERIS-8 fused NexusFlow adapter. The legacy model and
-memory adapters remain for explicit development mode and are never fused-runtime
-fallbacks. `libs/nexusflow.py` owns authentication, trace, retry, SSE,
-Embedding, knowledge retrieval and long-term-memory calls. The operating contract
-is defined in
-[Alt Cunningham and NexusFlow integration](../../docs/alt-cunningham-nexusflow-integration.md).
-The evidence-backed, human-approved evolution workflow is documented in
-[Versioned persona evolution](../docs/persona-evolution.md).
+此后端包含 ERIS-8 NexusFlow 融合适配器。旧模型和记忆适配器仅用于显式开发模式，
+绝不是融合运行时降级。`libs/nexusflow.py` 负责认证、Trace、重试、SSE、嵌入、
+知识检索和长期记忆调用。运行契约见
+[Alt Cunningham 与 NexusFlow 集成](../../docs/alt-cunningham-nexusflow-integration.md)。
+带证据、需人工批准的人格演化流程见
+[版本化人格演化](../docs/persona-evolution.md)。
 
-## Start
+## 启动
 
-Create an ignored local configuration from the public template:
+从公开模板创建被忽略的本地配置：
 
 ```powershell
 Copy-Item configs/default.example.yaml configs/default.yaml
 python -m pip install -r requirements.txt
 python -m services.supervisor --config configs/default.yaml --dry-run
-# If nexusflow.enabled is true, verify reachability + authentication first:
+# 若 nexusflow.enabled 为 true，先验证可达性和认证：
 python scripts/check_nexusflow.py --config configs/default.yaml
 python -m services.api.main --config configs/default.yaml --port 8766
 ```
 
-The API binds to loopback by default. Do not expose the local control plane directly
-to a network.
+API 默认绑定回环地址。不要把本地控制面直接暴露到网络。
 
-## Tests
+## 测试
 
 ```powershell
 python -m pytest tests -q
 ```
 
-Focused checks are preferable while changing a single subsystem:
+修改单一子系统时优先运行聚焦检查：
 
 ```powershell
 python -m pytest tests/test_backends.py tests/test_memory.py tests/test_persona.py -q
@@ -44,26 +40,25 @@ python -m pytest tests/test_persona_evolution.py tests/test_nexusflow.py -q
 python -m pytest tests/test_lipsync.py tests/test_api_drive.py -q
 ```
 
-## Layout
+## 布局
 
 ```text
-configs/             configuration examples; real local config is ignored
-contracts/           cross-language service and message contracts
-libs/                dialogue, memory, persona, autonomy, safety, and media helpers
-services/api/        local FastAPI application and domain routers
-services/audio/      ASR and TTS adapters
-services/avatar/     local lip-sync and avatar engines
-services/singing/    local singing conversion adapters
-services/dialogue/   realtime ASR -> model -> TTS worker
-tests/               backend and contract tests
+configs/             配置示例；真实本地配置被忽略
+contracts/           跨语言服务和消息契约
+libs/                对话、记忆、人格、自主性、安全和媒体辅助代码
+services/api/        本地 FastAPI 应用和领域路由
+services/audio/      ASR 和 TTS 适配器
+services/avatar/     本地口型和形象引擎
+services/singing/    本地唱歌转换适配器
+services/dialogue/   实时 ASR -> 模型 -> TTS Worker
+tests/               后端与契约测试
 ```
 
-## Local-only model and media data
+## 仅本地模型与媒体数据
 
-Model weights, person portraits, voice references, persona records, generated
-audio/video, databases, and caches are ignored and must not be committed. Keep only
-authorized material in local runtime directories. Missing assets should produce a
-visible unavailable state, not a substitute identity or silently degraded success.
+模型权重、人物肖像、声音参考、人格记录、生成音视频、数据库和缓存均被忽略，不得
+提交。本地运行目录只允许获授权材料。资产缺失应产生可见不可用状态，不能替换身份或
+静默降级成功。
 
-See the parent [README](../README.md) for the full local-media boundary and
-[user guide](../docs/user-guide.md) for operator-facing setup and troubleshooting.
+完整本地媒体边界见父级 [README](../README.md)，运维设置和故障排查见
+[用户指南](../docs/user-guide.md)。
