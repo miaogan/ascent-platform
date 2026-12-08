@@ -131,14 +131,33 @@ func TestPostgresVoiceStoreLifecycle(t *testing.T) {
 		ID: uuid.NewString(), TenantID: tenantID, ProfileID: profile.ID,
 		Engine: VoiceEngineVoxCPM2, Executor: "local_gpu", Status: TrainingQueued,
 		Config: map[string]any{"steps": 10}, CreatedBy: "owner-1",
-		CreatedAt: now, UpdatedAt: now,
+		CreatedAt: now.Add(time.Second), UpdatedAt: now.Add(time.Second),
 	})
 	if err != nil {
 		t.Fatalf("create training job: %v", err)
 	}
 	jobs, err := store.ListTrainingJobs(ctx, tenantID, profile.ID)
-	if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
+	if err != nil || len(jobs) != 2 {
 		t.Fatalf("training jobs = %+v, err=%v", jobs, err)
+	}
+	if jobs[0].ID != job.ID || jobs[1].ID != training.ID {
+		t.Fatalf("training job order = %+v", jobs)
+	}
+	if jobs[0].IdempotencyKey != "" ||
+		jobs[1].IdempotencyKey != "postgres-training-idem-1" {
+		t.Fatalf("training job idempotency keys = %+v", jobs)
+	}
+	otherTenantJobs, err := store.ListTrainingJobs(
+		ctx, "pg-other-"+uuid.NewString(), profile.ID,
+	)
+	if err != nil || len(otherTenantJobs) != 0 {
+		t.Fatalf("other tenant training jobs = %+v, err=%v", otherTenantJobs, err)
+	}
+	otherProfileJobs, err := store.ListTrainingJobs(
+		ctx, tenantID, "profile-other-"+uuid.NewString(),
+	)
+	if err != nil || len(otherProfileJobs) != 0 {
+		t.Fatalf("other profile training jobs = %+v, err=%v", otherProfileJobs, err)
 	}
 	archived, err := store.SetProfileState(
 		ctx, tenantID, profile.ID, VoiceProfileArchived, now.Add(time.Minute),
