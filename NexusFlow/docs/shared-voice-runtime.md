@@ -105,6 +105,16 @@ Rollback disables the product's `nexusflow` switch and restores the previous
 product release. It does not delete shared Profiles, versions, grants, audit
 events or output assets. Re-enabling uses the same stable IDs.
 
+## Management workbench
+
+The NexusFlow management console exposes the shared lifecycle at
+`/voice-workbench` with `voice:manage`. It uploads stable reference assets,
+renders framework/parameter forms from the server capability schema, recovers
+training jobs from the task center, lists artifacts by stable ID, publishes
+versions with confirmation, appends rollback versions, manages product grants
+and writes archive/restore audit records. See
+[voice-workbench.md](./voice-workbench.md) for the API and acceptance boundary.
+
 ## Verification
 
 The repository-level real E2E command is:

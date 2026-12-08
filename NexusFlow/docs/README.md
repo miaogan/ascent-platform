@@ -11,6 +11,7 @@
 | 集成开发 | [用户使用指南 · API 速查](./user-guide.md#4-api-速查) | 认证方式、接口清单、OpenAI 兼容端点、Webhook 签名 |
 | 运维/SRE | [部署指南](./deployment.md) | Kubernetes 部署、HPA、存储、沙箱后端、功能开关与回滚 |
 | 语音能力 | [离线 ASR/TTS](./speech-capabilities.md) | `asset_id`、应用接口、工作流节点、队列/超时、计费审计与失败语义 |
+| 语音工作台 | [共享语音训练与产物](./voice-workbench.md) | 素材/授权、能力 schema、训练任务、产物、版本、grant 与归档 |
 | 共享声线 | [共享语音底座](./shared-voice-foundation.md) | Profile、授权、模型版本、训练、产品 grant、审计、迁移与回滚 |
 | 安全/合规 | [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
 | 架构评审 | [系统架构](./architecture.md) | 服务边界、数据流、检索与 Agent 调度设计 |

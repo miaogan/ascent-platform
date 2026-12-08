@@ -437,6 +437,16 @@ export default function VoiceModelPage(props?: {
         </div>
       )}
 
+      <div style={{
+        margin: '12px 18px 0', padding: '10px 14px', borderRadius: 8,
+        background: 'rgba(90,167,255,.06)', border: '1px solid rgba(90,167,255,.25)',
+        fontSize: 12, color: 'var(--accent)', lineHeight: 1.6,
+      }}>
+        兼容入口：新音色应统一在 NexusFlow 管理端「语音工作台」创建，使用稳定 Profile、
+        版本、artifact、grant 和审计 ID。本页仅保留已有本地数据与回滚能力，不接收服务器本机路径；
+        计划在 Ascent 1.0 / 2027-01-31 前由 Voice platform owner 完成迁移并下线。
+      </div>
+
       <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '320px 1fr', gap: 0, minHeight: 0 }}>
         {/* 左栏：模型列表 */}
         <div style={{ borderRight: '1px solid var(--line)', overflowY: 'auto', padding: 14 }}>

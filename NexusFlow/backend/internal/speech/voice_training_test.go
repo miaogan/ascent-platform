@@ -47,8 +47,9 @@ func TestVoiceTrainingDispatchFailureIsPersistedAndExplicit(t *testing.T) {
 		"/v1/voices/profiles/"+profile.ID+"/training-jobs", "t1",
 		`{"engine":"rvc","executor":"local_gpu","config":{"epochs":2}}`,
 	)
-	if rec.Code != http.StatusServiceUnavailable ||
-		!bytes.Contains(rec.Body.Bytes(), []byte(CodeVoiceEngineUnavailable)) {
+	if rec.Code != http.StatusCreated ||
+		!bytes.Contains(rec.Body.Bytes(), []byte(CodeVoiceEngineUnavailable)) ||
+		!bytes.Contains(rec.Body.Bytes(), []byte(`"status":"failed"`)) {
 		t.Fatalf("training dispatch = %d %s", rec.Code, rec.Body.String())
 	}
 	if trainer.started != 1 {

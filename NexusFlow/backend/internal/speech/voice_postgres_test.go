@@ -102,4 +102,37 @@ func TestPostgresVoiceStoreLifecycle(t *testing.T) {
 		events[0].Metadata["reference_asset_id"] != "reference-1" {
 		t.Fatalf("audit event = %+v", events[0])
 	}
+
+	job, err := store.CreateTrainingJob(ctx, TrainingJob{
+		ID: uuid.NewString(), TenantID: tenantID, ProfileID: profile.ID,
+		Engine: VoiceEngineVoxCPM2, Executor: "local_gpu", Status: TrainingQueued,
+		Config: map[string]any{"steps": 10}, CreatedBy: "owner-1",
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create training job: %v", err)
+	}
+	jobs, err := store.ListTrainingJobs(ctx, tenantID, profile.ID)
+	if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
+		t.Fatalf("training jobs = %+v, err=%v", jobs, err)
+	}
+	archived, err := store.SetProfileState(
+		ctx, tenantID, profile.ID, VoiceProfileArchived, now.Add(time.Minute),
+	)
+	if err != nil || archived.State != VoiceProfileArchived {
+		t.Fatalf("archive profile = %+v, err=%v", archived, err)
+	}
+	restored, err := store.SetProfileState(
+		ctx, tenantID, profile.ID, VoiceProfileActive, now.Add(2*time.Minute),
+	)
+	if err != nil || restored.State != VoiceProfileActive {
+		t.Fatalf("restore profile = %+v, err=%v", restored, err)
+	}
+	if err := store.DeleteGrant(ctx, tenantID, profile.ID, grant.ID); err != nil {
+		t.Fatalf("delete grant: %v", err)
+	}
+	grants, err = store.ListGrants(ctx, tenantID, profile.ID)
+	if err != nil || len(grants) != 0 {
+		t.Fatalf("grants after delete = %+v, err=%v", grants, err)
+	}
 }

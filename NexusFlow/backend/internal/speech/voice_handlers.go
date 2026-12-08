@@ -546,7 +546,24 @@ func (s *Service) createVoiceTrainingJob(w http.ResponseWriter, r *http.Request)
 	}
 	saved, dispatchErr := s.dispatchVoiceTraining(meta, saved)
 	if dispatchErr != nil {
-		writeSpeechError(w, dispatchErr, meta.TraceID)
+		s.auditVoice(r.Context(), meta, VoiceAuditEvent{
+			ProfileID: profile.ID,
+			Action:    "voice.training.create",
+			Decision:  "deny",
+			ErrorCode: speechErrorCodeOrInvalid(dispatchErr),
+			Metadata: map[string]any{
+				"training_job_id": saved.ID,
+				"engine":          saved.Engine,
+				"status":          saved.Status,
+			},
+		})
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"training_job": saved,
+			"dispatch_error": map[string]any{
+				"code":    speechErrorCodeOrInvalid(dispatchErr),
+				"message": dispatchErr.Error(),
+			},
+		})
 		return
 	}
 	s.auditVoice(r.Context(), meta, VoiceAuditEvent{
