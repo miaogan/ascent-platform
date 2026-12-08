@@ -6,7 +6,10 @@ x-app-env: &app-env
   STATE_DRIVER: redis
   REDIS_ADDR: redis:6379
   QUEUE_DRIVER: rabbitmq
-  QUEUE_URL: amqp://guest:guest@rabbitmq:5672/
+  # RabbitMQ credentials must be injected; the image default guest/guest is
+  # public knowledge and lets any container on the compose network reach the
+  # broker. The rabbitmq service below provisions this user on first boot.
+  QUEUE_URL: amqp://nexusflow:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}@rabbitmq:5672/
   # Production verifies RS256 tokens from a public-only key set. Only
   # auth-service receives JWT_PRIVATE_KEY_FILE.
   JWT_PUBLIC_KEYS_FILE: /run/secrets/jwt_public_keys.json
@@ -66,6 +69,12 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management
+    environment:
+      # Provision the application user on first boot. These only take effect
+      # when the broker has no existing data directory; recreate the container
+      # (without a named volume) after changing them.
+      RABBITMQ_DEFAULT_USER: nexusflow
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
     volumes:
       # 启用 prometheus 插件后，指标暴露在 :15692/metrics。
       - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro

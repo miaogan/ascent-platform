@@ -191,6 +191,7 @@ def ensure_config(force: bool = False) -> None:
 
     postgres_password = pick("POSTGRES_PASSWORD", current, lambda: new_secret(30))
     admin_password = pick("SEED_ADMIN_PASSWORD", current, lambda: new_secret(24), prefix="Ascent-")
+    rabbitmq_password = pick("RABBITMQ_PASSWORD", current, lambda: new_secret(30))
     agent_token = pick("AGENT_HUB_ADMIN_TOKEN", current, lambda: new_secret(32))
     event_token = pick("WEBHOOK_EVENTS_TOKEN", current, lambda: new_secret(32))
     encryption_key = pick("WEBHOOK_ENCRYPTION_KEY", current, lambda: new_secret(32))
@@ -211,6 +212,7 @@ def ensure_config(force: bool = False) -> None:
         "SEED_ADMIN_USERNAME": "admin",
         "SEED_ADMIN_PASSWORD": admin_password,
         "POSTGRES_PASSWORD": postgres_password,
+        "RABBITMQ_PASSWORD": rabbitmq_password,
         "AGENT_HUB_ADMIN_TOKEN": agent_token,
         "AGENT_HUB_TOKEN": agent_token,
         "WEBHOOK_EVENTS_TOKEN": event_token,
