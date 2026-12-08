@@ -15,12 +15,13 @@ func TestVoiceWorkbenchArchiveRollbackAndTrainingLog(t *testing.T) {
 	service, _, _ := newSpeechTestService(t, &fakeProvider{
 		audio: []byte("RIFF\x00\x00\x00\x00WAVEshared"),
 	})
+	service.trainer = &fakeTrainer{}
 	profile, _, version, _ := createVoiceFixture(t, service)
 
 	rec := voiceCall(
 		t, service, http.MethodPost,
 		"/v1/voices/profiles/"+profile.ID+"/training-jobs", "t1",
-		`{"engine":"voxcpm2","executor":"local_gpu","config":{"steps":20}}`,
+		`{"engine":"rvc","executor":"local_gpu","config":{"epochs":2}}`,
 	)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create training = %d %s", rec.Code, rec.Body.String())
@@ -31,13 +32,11 @@ func TestVoiceWorkbenchArchiveRollbackAndTrainingLog(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode training job: %v", err)
 	}
-	rec = voiceCall(
-		t, service, http.MethodPatch,
-		"/v1/voices/training-jobs/"+created.Job.ID, "t1",
-		`{"status":"running","progress":42}`,
-	)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update training = %d %s", rec.Code, rec.Body.String())
+	created.Job.Status = TrainingRunning
+	created.Job.Progress = 42
+	created.Job.UpdatedAt = timeNowUTC()
+	if _, err := service.voices.UpdateTrainingJob(context.Background(), created.Job); err != nil {
+		t.Fatalf("update training fixture: %v", err)
 	}
 	rec = voiceCall(
 		t, service, http.MethodGet,
@@ -52,7 +51,7 @@ func TestVoiceWorkbenchArchiveRollbackAndTrainingLog(t *testing.T) {
 		"/v1/voices/training-jobs/"+created.Job.ID+"/log", "t1", "",
 	)
 	if rec.Code != http.StatusOK ||
-		!bytes.Contains(rec.Body.Bytes(), []byte("voxcpm2")) ||
+		!bytes.Contains(rec.Body.Bytes(), []byte("rvc")) ||
 		!bytes.Contains(rec.Body.Bytes(), []byte("running")) {
 		t.Fatalf("training log = %d %s", rec.Code, rec.Body.String())
 	}

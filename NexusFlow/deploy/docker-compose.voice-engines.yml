@@ -21,9 +21,19 @@ services:
       VOICE_DEVICE: ${VOICE_DEVICE:-cuda}
       VOICE_VOXCPM_MODEL_DIR: /models/voxcpm
       VOICE_VOXCPM_REPO: /opt/VoxCPM-main
+      VOICE_VOXCPM_PYTHON: ${VOICE_VOXCPM_PYTHON:-python}
+      VOICE_VOXCPM_DATASET_SCRIPT: /opt/voice-scripts/build_voxcpm_dataset.py
+      VOICE_VOXCPM_TRAIN_SCRIPT: /opt/voice-scripts/train_voxcpm_lora.py
+      VOICE_VOXCPM_EVAL_SCRIPT: /opt/voice-scripts/eval_voxcpm_lora.py
+      VOICE_TRAINING_DIR: /var/lib/voice-training
+      VOICE_TRAINING_IDLE_TIMEOUT_S: ${VOICE_TRAINING_IDLE_TIMEOUT_S:-1800}
+      VOICE_TRAINING_TOTAL_TIMEOUT_S: ${VOICE_TRAINING_TOTAL_TIMEOUT_S:-86400}
+      VOICE_TRAINING_QUEUE_TIMEOUT_S: ${VOICE_TRAINING_QUEUE_TIMEOUT_S:-21600}
     volumes:
       - ${VOICE_VOXCPM_MODEL_HOST_DIR:?set VOICE_VOXCPM_MODEL_HOST_DIR}:/models/voxcpm:ro
       - ${VOICE_VOXCPM_REPO_HOST_DIR:?set VOICE_VOXCPM_REPO_HOST_DIR}:/opt/VoxCPM-main:ro
+      - ${VOICE_VOXCPM_TRAINING_SCRIPTS_HOST_DIR:?set VOICE_VOXCPM_TRAINING_SCRIPTS_HOST_DIR}:/opt/voice-scripts:ro
+      - ${VOICE_TRAINING_HOST_DIR:?set VOICE_TRAINING_HOST_DIR}:/var/lib/voice-training
     gpus: all
     read_only: true
     tmpfs:

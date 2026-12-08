@@ -28,6 +28,15 @@ from typing import Any
 
 import numpy as np
 
+from voice_training import (
+    TrainingConfig,
+    TrainingExecutionError,
+    TrainingExecutor,
+    default_python_version,
+    parse_training_request,
+    validate_runtime,
+)
+
 MAX_REQUEST_BYTES = 2 * 1024 * 1024 * 1024 + 64 * 1024 * 1024
 CV3_PREFIX = "You are a helpful assistant.<|endofprompt|>"
 
@@ -52,10 +61,10 @@ class Config:
     cosyvoice_model_dir: str
     cosyvoice_root: str
     rvc_root: str
-    training_command: str
     training_dir: str
     voxcpm_inference_timesteps: int
     voxcpm_max_audio_tokens: int
+    training: TrainingConfig
 
     @classmethod
     def from_env(cls) -> Config:
@@ -70,7 +79,6 @@ class Config:
             cosyvoice_model_dir=os.getenv("VOICE_COSYVOICE_MODEL_DIR", "").strip(),
             cosyvoice_root=os.getenv("VOICE_COSYVOICE_ROOT", "").strip(),
             rvc_root=os.getenv("VOICE_RVC_ROOT", "").strip(),
-            training_command=os.getenv("VOICE_TRAINING_COMMAND", "").strip(),
             training_dir=os.getenv("VOICE_TRAINING_DIR", "").strip(),
             voxcpm_inference_timesteps=max(
                 1, int(os.getenv("VOICE_VOXCPM_INFERENCE_TIMESTEPS", "10"))
@@ -78,6 +86,7 @@ class Config:
             voxcpm_max_audio_tokens=max(
                 8, int(os.getenv("VOICE_VOXCPM_MAX_AUDIO_TOKENS", "2000"))
             ),
+            training=TrainingConfig.from_env(),
         )
 
 
@@ -171,13 +180,22 @@ class VoxCPM2Synthesizer(EngineSynthesizer):
         kwargs: dict[str, Any] = {}
         if artifact is not None:
             root = _extract_artifact(artifact, "voxcpm")
-            config_path = root / "lora_config.json"
-            if not config_path.is_file():
+            candidates = (
+                root,
+                root / "checkpoint" / "latest",
+                root / "checkpoint",
+            )
+            checkpoint = next(
+                (item for item in candidates if (item / "lora_config.json").is_file()),
+                None,
+            )
+            if checkpoint is None:
                 raise WorkerError(
                     502,
                     "VOICE_ENGINE_REJECTED",
                     "VoxCPM2 artifact must contain lora_config.json",
                 )
+            config_path = checkpoint / "lora_config.json"
             from voxcpm.model.voxcpm import LoRAConfig as LoRAConfigV1
             from voxcpm.model.voxcpm2 import LoRAConfig as LoRAConfigV2
 
@@ -188,7 +206,7 @@ class VoxCPM2Synthesizer(EngineSynthesizer):
             cfg_cls = LoRAConfigV2 if str(arch).lower() == "voxcpm2" else LoRAConfigV1
             kwargs = {
                 "lora_config": cfg_cls(**(info.get("lora_config") or {})),
-                "lora_weights_path": str(root),
+                "lora_weights_path": str(checkpoint),
             }
         self.model = VoxCPM.from_pretrained(
             hf_model_id=cfg.voxcpm_model_dir,
@@ -382,7 +400,27 @@ def _extract_artifact(artifact: Path, prefix: str) -> Path:
         )
     root = Path(tempfile.mkdtemp(prefix=f"ascent-{prefix}-artifact-"))
     with zipfile.ZipFile(artifact) as archive:
-        for member in archive.infolist():
+        members = archive.infolist()
+        if len(members) > 10_000:
+            raise WorkerError(
+                502, "VOICE_ENGINE_REJECTED", "artifact contains too many files"
+            )
+        total_size = 0
+        for member in members:
+            if member.flag_bits & 0x1:
+                raise WorkerError(
+                    502, "VOICE_ENGINE_REJECTED", "encrypted artifacts are not supported"
+                )
+            mode = (member.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise WorkerError(
+                    502, "VOICE_ENGINE_REJECTED", "artifact contains a symbolic link"
+                )
+            total_size += member.file_size
+            if total_size > 2 * 1024 * 1024 * 1024:
+                raise WorkerError(
+                    502, "VOICE_ENGINE_REJECTED", "artifact expands beyond 2 GiB"
+                )
             target = (root / member.filename).resolve()
             if root.resolve() not in target.parents and target != root.resolve():
                 raise WorkerError(
@@ -427,85 +465,162 @@ class TrainingState:
     error: str = ""
     metrics: dict[str, Any] = field(default_factory=dict)
     output_dir: str = ""
+    artifact_path: str = ""
+    log_tail: str = ""
     updated_at: float = field(default_factory=time.time)
 
 
 TRAINING: dict[str, TrainingState] = {}
 TRAINING_LOCK = threading.Lock()
+TRAINING_CANCEL: dict[str, threading.Event] = {}
+TRAINING_EXECUTOR: TrainingExecutor | None = None
 
 
-def _update_training(job_id: str, **changes: Any) -> None:
+def _training_state_path(cfg: Config, job_id: str) -> Path:
+    return Path(cfg.training_dir or tempfile.gettempdir()) / "jobs" / job_id / "state.json"
+
+
+def _persist_training(cfg: Config, job_id: str, state: TrainingState) -> None:
+    path = _training_state_path(cfg, job_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "status": state.status,
+        "progress": state.progress,
+        "error_code": state.error_code,
+        "error": state.error,
+        "metrics": state.metrics,
+        "output_dir": state.output_dir,
+        "artifact_path": state.artifact_path,
+        "log_tail": state.log_tail,
+        "updated_at": state.updated_at,
+    }
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    os.replace(temporary, path)
+
+
+def _load_training(cfg: Config, job_id: str) -> TrainingState | None:
+    with TRAINING_LOCK:
+        state = TRAINING.get(job_id)
+        if state is not None:
+            return state
+    path = _training_state_path(cfg, job_id)
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    return TrainingState(
+        status=str(payload.get("status") or "failed"),
+        progress=int(payload.get("progress") or 0),
+        error_code=str(payload.get("error_code") or ""),
+        error=str(payload.get("error") or ""),
+        metrics=payload.get("metrics") if isinstance(payload.get("metrics"), dict) else {},
+        output_dir=str(payload.get("output_dir") or ""),
+        artifact_path=str(payload.get("artifact_path") or ""),
+        log_tail=str(payload.get("log_tail") or ""),
+        updated_at=float(payload.get("updated_at") or time.time()),
+    )
+
+
+def _recover_training(cfg: Config) -> None:
+    root = Path(cfg.training_dir or tempfile.gettempdir()) / "jobs"
+    if not root.is_dir():
+        return
+    for path in root.glob("*/state.json"):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001, S112
+            continue
+        if payload.get("status") not in ("queued", "running"):
+            continue
+        job_id = path.parent.name
+        state = TrainingState(
+            status="failed",
+            progress=int(payload.get("progress") or 0),
+            error_code="VOICE_TRAINING_WORKER_RESTARTED",
+            error="the worker restarted while this training job was active; retry creates a new job",
+            metrics=payload.get("metrics") if isinstance(payload.get("metrics"), dict) else {},
+            output_dir=str(payload.get("output_dir") or ""),
+        )
+        with TRAINING_LOCK:
+            TRAINING[job_id] = state
+        _persist_training(cfg, job_id, state)
+
+
+def _update_training(cfg: Config, job_id: str, **changes: Any) -> None:
     with TRAINING_LOCK:
         state = TRAINING.get(job_id) or TrainingState(status="queued")
         for key, value in changes.items():
             setattr(state, key, value)
         state.updated_at = time.time()
         TRAINING[job_id] = state
+    _persist_training(cfg, job_id, state)
 
 
-def _training_worker(cfg: Config, job_id: str, request: dict[str, Any]) -> None:
-    if not cfg.training_command:
-        _update_training(
-            job_id,
-            status="failed",
-            error_code="VOICE_TRAINING_EXECUTOR_UNAVAILABLE",
-            error="VOICE_TRAINING_COMMAND is not configured on this engine worker",
-        )
-        return
-    output = Path(cfg.training_dir or tempfile.gettempdir()) / job_id
-    output.mkdir(parents=True, exist_ok=True)
-    variables = {
-        "JOB_ID": job_id,
-        "ENGINE": str(request.get("engine") or ""),
-        "CONFIG_JSON": json.dumps(request.get("config") or {}, ensure_ascii=False),
-        "OUTPUT_DIR": str(output),
-    }
-    command = cfg.training_command
-    for key, value in variables.items():
-        command = command.replace("{" + key + "}", value)
-    _update_training(job_id, status="running", progress=1, output_dir=str(output))
-    env = dict(os.environ)
-    env.update(variables)
+def _training_worker(
+    cfg: Config,
+    job_id: str,
+    request: dict[str, Any],
+    files: dict[str, tuple[str, bytes]],
+) -> None:
+    cancel_event = TRAINING_CANCEL[job_id]
+    log_path = Path(cfg.training_dir or tempfile.gettempdir()) / "jobs" / job_id / "training.log"
+
+    def log_tail() -> str:
+        try:
+            if log_path.is_file():
+                return log_path.read_text(encoding="utf-8", errors="replace")[-12000:]
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return ""
+
     try:
-        proc = subprocess.run(
-            command,
-            shell=True,
-            cwd=str(output),
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=24 * 60 * 60,
-            check=False,
+        request["python_version"] = default_python_version(cfg.training.voxcpm_python)
+        parsed = parse_training_request(request, files)
+        executor = TrainingExecutor(
+            cfg.training,
+            lambda **changes: _update_training(cfg, job_id, **changes),
+            cancel_event,
+        )
+        result = executor.run(parsed, files)
+        _update_training(
+            cfg,
+            job_id,
+            status="succeeded",
+            progress=100,
+            metrics=result.metrics,
+            artifact_path=str(result.artifact),
+            output_dir=str(result.artifact.parent),
+            log_tail=log_tail(),
+        )
+    except TrainingExecutionError as exc:
+        cancelled = exc.code == "VOICE_TRAINING_CANCELLED" or cancel_event.is_set()
+        current = _load_training(cfg, job_id)
+        _update_training(
+            cfg,
+            job_id,
+            status="cancelled" if cancelled else "failed",
+            progress=current.progress if current is not None else 0,
+            error_code="" if cancelled else exc.code,
+            error=exc.message,
+            log_tail=log_tail(),
         )
     except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
         _update_training(
+            cfg,
             job_id,
             status="failed",
             error_code="VOICE_TRAINING_EXECUTOR_FAILED",
             error=str(exc),
+            log_tail=log_tail(),
         )
-        return
-    if proc.returncode != 0:
-        _update_training(
-            job_id,
-            status="failed",
-            error_code="VOICE_TRAINING_EXECUTOR_FAILED",
-            error=(proc.stderr or proc.stdout or f"exit {proc.returncode}")[-2000:],
-        )
-        return
-    archive = output / "artifact.zip"
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-        for item in output.rglob("*"):
-            if item.is_file() and item != archive:
-                bundle.write(item, item.relative_to(output))
-    _update_training(
-        job_id,
-        status="succeeded",
-        progress=100,
-        metrics={"artifact_bytes": archive.stat().st_size},
-    )
+    finally:
+        TRAINING_CANCEL.pop(job_id, None)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -553,6 +668,9 @@ class Handler(BaseHTTPRequestHandler):
                     "engine": self.cfg.engine,
                     "device": _device(self.cfg),
                     "model_dir": self._model_dir(),
+                "training_dir": self.cfg.training.training_dir,
+                "training_ready": validate_runtime(self.cfg.training)[0],
+                "training_reason": validate_runtime(self.cfg.training)[1],
                 },
             )
             return
@@ -560,13 +678,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith(prefix):
             suffix = self.path[len(prefix) :]
             job_id, _, tail = suffix.partition("/")
-            with TRAINING_LOCK:
-                state = TRAINING.get(job_id)
+            state = _load_training(self.cfg, job_id)
             if state is None:
                 self._error(WorkerError(404, "VOICE_MODEL_NOT_FOUND", "training job not found"))
                 return
             if tail == "artifact":
-                archive = Path(state.output_dir or "") / "artifact.zip"
+                archive = Path(state.artifact_path or "")
                 if state.status != "succeeded" or not archive.is_file():
                     self._error(WorkerError(404, "VOICE_ARTIFACT_NOT_FOUND", "training artifact not found"))
                     return
@@ -586,6 +703,7 @@ class Handler(BaseHTTPRequestHandler):
                         "error_code": state.error_code,
                         "error": state.error,
                         "metrics": state.metrics,
+                        "log_tail": state.log_tail[-12000:],
                     }
                 },
             )
@@ -599,6 +717,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/v1/synthesize":
                 self._synthesize()
+                return
+            if self.path.startswith("/v1/training-jobs/") and self.path.endswith("/cancel"):
+                self._cancel_training()
                 return
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0 or length > MAX_REQUEST_BYTES:
@@ -631,6 +752,13 @@ class Handler(BaseHTTPRequestHandler):
             return False, "RVC runtime root is missing"
         if engine not in ("voxcpm2", "cosyvoice", "rvc"):
             return False, f"unsupported engine: {engine or '(not configured)'}"
+        if engine == "voxcpm2":
+            training_ready, training_reason = validate_runtime(self.cfg.training)
+            if self.cfg.training.training_dir and not training_ready:
+                # Inference remains available, but expose the exact training
+                # blocker so a configured worker cannot silently downgrade to
+                # VOICE_TRAINING_EXECUTOR_UNAVAILABLE after accepting a job.
+                return True, f"inference ready; training unavailable: {training_reason}"
         return True, "model runtime preflight passed"
 
     def _model_dir(self) -> str:
@@ -687,22 +815,80 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
 
     def _start_training(self) -> None:
+        training_ready, training_reason = validate_runtime(self.cfg.training)
+        if not training_ready:
+            raise WorkerError(
+                503, "VOICE_TRAINING_RUNTIME_UNAVAILABLE", training_reason
+            )
         raw = self.rfile.read(int(self.headers["Content-Length"]))
-        request = json.loads(raw)
+        content_type = self.headers.get("Content-Type", "")
+        if not content_type.lower().startswith("multipart/form-data"):
+            raise WorkerError(
+                400,
+                "VOICE_TRAINING_DATASET_REQUIRED",
+                "VoxCPM2 LoRA training requires multipart reference and sample "
+                "audio with transcripts; a reference clip alone is zero-shot only",
+            )
+        fields, files = _parse_multipart(raw, content_type)
+        metadata_raw = fields.get("metadata")
+        if not metadata_raw:
+            raise WorkerError(
+                400, "VOICE_TRAINING_INVALID_REQUEST", "training metadata is required"
+            )
+        try:
+            request = json.loads(metadata_raw)
+        except json.JSONDecodeError as exc:
+            raise WorkerError(
+                400, "VOICE_TRAINING_INVALID_REQUEST", f"training metadata is invalid: {exc}"
+            ) from exc
+        if not isinstance(request, dict):
+            raise WorkerError(
+                400, "VOICE_TRAINING_INVALID_REQUEST", "training metadata must be an object"
+            )
         job_id = str(request.get("job_id") or "").strip()
         if not job_id:
             raise WorkerError(400, "INVALID_SPEECH_REQUEST", "job_id is required")
         with TRAINING_LOCK:
-            if job_id in TRAINING:
+            if job_id in TRAINING or _training_state_path(self.cfg, job_id).is_file():
                 raise WorkerError(409, "VOICE_ENGINE_REJECTED", "training job already submitted")
             TRAINING[job_id] = TrainingState(status="queued")
+            TRAINING_CANCEL[job_id] = threading.Event()
+        _persist_training(self.cfg, job_id, TRAINING[job_id])
         threading.Thread(
             target=_training_worker,
-            args=(self.cfg, job_id, request),
+            args=(self.cfg, job_id, request, files),
             daemon=True,
             name=f"voice-train-{job_id}",
         ).start()
         self._json(202, {"training_job": {"status": "queued", "progress": 0}})
+
+    def _cancel_training(self) -> None:
+        prefix = "/v1/training-jobs/"
+        suffix = self.path[len(prefix) :]
+        job_id, _, tail = suffix.partition("/")
+        if tail != "cancel":
+            raise WorkerError(404, "NOT_FOUND", "route not found")
+        state = _load_training(self.cfg, job_id)
+        if state is None:
+            raise WorkerError(404, "VOICE_MODEL_NOT_FOUND", "training job not found")
+        if state.status not in ("queued", "running"):
+            raise WorkerError(
+                409, "VOICE_INVALID_TRAINING_STATE", "training job is already terminal"
+            )
+        with TRAINING_LOCK:
+            event = TRAINING_CANCEL.get(job_id)
+            if event is not None:
+                event.set()
+        self._json(
+            202,
+            {
+                "training_job": {
+                    "status": state.status,
+                    "progress": state.progress,
+                    "cancellation_requested": True,
+                }
+            },
+        )
 
 
 def _parse_multipart(
@@ -742,6 +928,7 @@ def main() -> int:
         parser.error("VOICE_ENGINE is required")
     Handler.cfg = cfg
     Handler.cache = SynthesizerCache(cfg)
+    _recover_training(cfg)
     server = ThreadingHTTPServer((cfg.host, cfg.port), Handler)
     print(
         json.dumps(

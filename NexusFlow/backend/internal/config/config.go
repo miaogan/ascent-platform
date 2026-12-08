@@ -368,7 +368,7 @@ func Load() Config {
 		),
 		SpeechVoiceTrainingURL: env("SPEECH_VOICE_TRAINING_URL", ""),
 		SpeechVoiceTrainingTimeout: envDuration(
-			"SPEECH_VOICE_TRAINING_TIMEOUT", 30*time.Second,
+			"SPEECH_VOICE_TRAINING_TIMEOUT", 10*time.Minute,
 		),
 		SpeechProviderBaseURL: legacySpeechBaseURL,
 		SpeechProviderAPIKey:  legacySpeechAPIKey,

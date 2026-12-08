@@ -379,7 +379,6 @@ func (g *Gateway) getVoiceTrainingLog(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"training_log": log})
 }
-
 func (g *Gateway) cancelVoiceTrainingJob(c *gin.Context) {
 	if g.speechVoiceUnavailable(c) {
 		return

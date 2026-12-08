@@ -31,7 +31,7 @@ import soundfile as sf
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from measure_echo import metrics as echo_metrics  # noqa: E402
+from measure_echo import metrics as echo_metrics
 
 TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
 REPO = TTS_ROOT / "VoxCPM-main"
@@ -55,12 +55,12 @@ def band_share(y: np.ndarray, sr: int) -> dict:
     }
 
 
-def load_model(ckpt: Path, model_dir: Path):
-    sys.path.insert(0, str(REPO / 'src'))
+def load_model(ckpt: Path, model_dir: Path, repo: Path):
+    sys.path.insert(0, str(repo / 'src'))
     from voxcpm.core import VoxCPM
+    from voxcpm.model.utils import next_and_close
     from voxcpm.model.voxcpm import LoRAConfig as LoRAConfigV1
     from voxcpm.model.voxcpm2 import LoRAConfig as LoRAConfigV2
-    from voxcpm.model.utils import next_and_close
 
     info = json.loads((ckpt / 'lora_config.json').read_text(encoding='utf-8'))
     arch = json.loads((model_dir / 'config.json').read_text(encoding='utf-8'))
@@ -86,6 +86,7 @@ def main() -> int:
     ap.add_argument('--ckpt', required=True, help='含 lora_weights.safetensors 与 lora_config.json 的目录')
     ap.add_argument('--out', required=True)
     ap.add_argument('--model-dir', default=str(MODEL_DIR))
+    ap.add_argument('--repo', default=str(REPO), help='VoxCPM 源码目录')
     ap.add_argument('--ref', default=str(REF_WAV))
     ap.add_argument('--texts-from', default=str(DS_TRAIN), help='JSONL，取其中 text 字段')
     ap.add_argument('--n-texts', type=int, default=4)
@@ -105,7 +106,7 @@ def main() -> int:
     if not texts:
         raise SystemExit('没有可评测的文本')
 
-    model, next_and_close = load_model(ckpt, Path(args.model_dir))
+    model, next_and_close = load_model(ckpt, Path(args.model_dir), Path(args.repo).resolve())
     tts = model.tts_model
     sr = int(tts.sample_rate)
     cache = tts.build_prompt_cache(reference_wav_path=str(args.ref))

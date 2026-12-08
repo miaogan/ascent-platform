@@ -56,11 +56,75 @@ for uploaded or otherwise untrusted artifacts.
 ## Training dispatch
 
 `SPEECH_VOICE_TRAINING_URL` points at a worker's `/v1/training-jobs` API.
-`speech-service` submits the stable job ID and config, polls worker state, stores
-terminal state, downloads the resulting model ZIP and records the new artifact
-asset ID in job metrics. A missing worker or command is persisted as a failed
-job with an explicit error code. Once a trainer is configured, callers may not
-patch job state manually.
+For VoxCPM2, `speech-service` resolves the Profile reference and uploaded sample
+asset IDs within the caller's tenant, requires a transcript for every sample,
+and streams multipart audio to the worker. A reference clip without a training
+set fails with `VOICE_TRAINING_DATASET_REQUIRED`; it is zero-shot input, not
+LoRA training. Host paths never cross this boundary.
+
+The worker builds the 16 kHz dataset, runs the existing controlled VoxCPM2 LoRA
+entrypoint, records step/loss output, enforces total and silent-output timeouts,
+and terminates the full child process tree on cancellation. A successful exit
+is only the first check: the worker must find a real
+`lora_weights.safetensors`, load that checkpoint to generate non-silent WAV, and
+then create an allowlisted ZIP with an artifact manifest and provenance.
+`speech-service` verifies the ZIP SHA-256 and required checkpoint members before
+storing the asset. Failed or cancelled jobs cannot produce a publishable model
+version.
+
+Training runtime paths are explicit worker configuration:
+
+- `VOICE_VOXCPM_PYTHON`
+- `VOICE_VOXCPM_REPO`
+- `VOICE_VOXCPM_MODEL_DIR`
+- `VOICE_VOXCPM_DATASET_SCRIPT`
+- `VOICE_VOXCPM_TRAIN_SCRIPT`
+- `VOICE_VOXCPM_EVAL_SCRIPT`
+- `VOICE_TRAINING_DIR`
+
+They are not request fields and are never inferred from a tenant payload. A
+missing training runtime fails closed with an actionable error. Worker state is
+persisted per job; queued/running jobs found after a worker restart become
+`failed` with `VOICE_TRAINING_WORKER_RESTARTED`.
+
+The VoxCPM2 request shape is:
+
+```json
+{
+  "engine": "voxcpm2",
+  "executor": "voxcpm2_lora",
+  "idempotency_key": "client-generated-stable-key",
+  "config": {
+    "reference_asset_id": "tenant-audio-asset-id",
+    "language": "zh",
+    "framework": "voxcpm2",
+    "framework_version": "operator-selected-version",
+    "samples": [
+      {
+        "asset_id": "tenant-training-audio-id",
+        "transcript": "exact authorized transcript",
+        "language": "zh"
+      }
+    ],
+    "hyperparameters": {
+      "steps": 500,
+      "batch_size": 1,
+      "grad_accum": 16,
+      "learning_rate": 0.0001,
+      "lora_r": 32,
+      "lora_alpha": 32
+    }
+  }
+}
+```
+
+`VOICE_TRAINING_DATASET_REQUIRED` means only a reference clip was supplied.
+`VOICE_INVALID_TRAINING_SAMPLE` covers missing, cross-tenant or unsupported
+sample assets. `VOICE_TRAINING_DUPLICATE_SUBMISSION` is returned when the same
+tenant/Profile/idempotency key already exists. `POST /v1/voices/training-jobs/:id/cancel`
+requests process-tree cancellation.
+For ERIS-27 compatibility, `dataset_asset_ids` plus one shared `transcript`
+is also accepted and normalized into per-sample records.
 
 Deployment uses
 [`deploy/docker-compose.voice-engines.yml`](../deploy/docker-compose.voice-engines.yml)
@@ -131,9 +195,11 @@ one version, runs the `code_learning` oral-plan batch entry and the digital-huma
 TTS adapter against that same version, then checks for two allowed inference
 audit events.
 
-The current local run used VoxCPM2 on CUDA with real weights and produced two
-non-silent WAV outputs. PostgreSQL integration tests run against PostgreSQL 16;
-fake-provider tests remain separate and are not counted as real model evidence.
+The ERIS-25 baseline run used VoxCPM2 on CUDA with real weights and produced two
+non-silent WAV outputs. Its training dispatch intentionally stopped at
+`VOICE_TRAINING_EXECUTOR_UNAVAILABLE`. PostgreSQL integration tests run against
+PostgreSQL 16; fake-provider and fake-executor tests remain separate and are not
+counted as real model-training evidence.
 
 Local evidence from the final run:
 
@@ -141,7 +207,7 @@ Local evidence from the final run:
 - Model version: `cda67aee-cda8-4ed6-904d-845e125513f9`
 - Reference asset: `f193c616-5cd7-45ba-987d-b0c3b9843259`
 - Training dispatch job: `be9d4a4d-019d-4c8e-a621-d5d1caa3f314`, persisted as
-  `failed` with `VOICE_TRAINING_EXECUTOR_UNAVAILABLE`
+  the ERIS-25 baseline blocker with `VOICE_TRAINING_EXECUTOR_UNAVAILABLE`
 - `code_learning` output: 24 kHz, 4.16 seconds, non-silent
 - Digital-human output: 48 kHz, 4.16 seconds, non-silent
 - Audit: two `voice.tts.inference` allow events for the two product IDs

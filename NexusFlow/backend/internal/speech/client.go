@@ -328,7 +328,6 @@ func (c *Client) GetVoiceTrainingLog(
 	)
 	return out.Log, err
 }
-
 func (c *Client) CancelVoiceTrainingJob(
 	ctx context.Context, meta Meta, jobID string,
 ) (TrainingJob, error) {
@@ -354,7 +353,6 @@ func (c *Client) ListVoiceArtifacts(
 	err := c.callMethod(ctx, http.MethodGet, meta, path, nil, &out)
 	return out.Artifacts, err
 }
-
 func (c *Client) ListVoiceAudit(
 	ctx context.Context, meta Meta, profileID string, limit int,
 ) ([]VoiceAuditEvent, error) {
