@@ -1,0 +1,63 @@
+name: 发布预构建镜像到 ghcr.io
+
+# 用 GITHUB_TOKEN 推送是让包「自动关联仓库 + 自动公开」的唯一方式：
+# 从命令行推送的包默认 private 且不关联仓库，而包可见性没有 REST/GraphQL 接口，
+# 只能手工在网页改（且改公开不可逆）。因此由本 workflow 建立包，
+# 之后 scripts/push-images.py 即可把真实镜像推到同一路径。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 镜像标签
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - nexusflow-gateway
+          - nexusflow-llm-gateway
+          - nexusflow-auth-service
+          - nexusflow-user-service
+          - nexusflow-ingestion
+          - nexusflow-processing-worker
+          - nexusflow-sandbox-execution
+          - nexusflow-query-service
+          - nexusflow-workflow-engine
+          - nexusflow-speech-service
+          - nexusflow-llamaindex
+          - nexusflow-web
+          - nexusflow-agent-hub
+          - ascent-single-backend
+          - ascent-single-frontend
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 建立包并确认可见性
+        env:
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # 用占位镜像创建包；真实镜像随后由 scripts/push-images.py 覆盖同标签。
+          printf 'FROM alpine:3.20\nLABEL org.opencontainers.image.source=https://github.com/${{ github.repository }}\n' > Dockerfile
+          docker build -t "ghcr.io/${{ github.repository }}/${IMAGE}:${TAG}" .
+          docker push "ghcr.io/${{ github.repository }}/${IMAGE}:${TAG}"
+
+      - name: 校验包已公开且关联仓库
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          gh api "users/${{ github.actor }}/packages/container/${{ github.repository }}%2F${IMAGE}" \
+            --jq '"visibility=\(.visibility) repo=\(.repository.full_name // "none")"'
