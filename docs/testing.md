@@ -126,6 +126,7 @@ ERIS-8 套件、本地媒体套件、NexusFlow Go 测试、Agent Hub 测试和�
 ```powershell
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
+python ./scripts/check-naming-migration.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
 cd code_learning/backend

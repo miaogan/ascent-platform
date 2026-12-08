@@ -223,6 +223,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./code_learning/scripts/ha/l
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
 python ./scripts/check-naming.py
+python ./scripts/check-naming-migration.py
 ```
 
 Compose 渲染检查：

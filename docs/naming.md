@@ -83,8 +83,8 @@ Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规�
    临时名称。
 3. 在同一提交中更新导入、路由、构建配置、脚本、测试、文档和生成输出路径。
 4. 全仓搜索旧路径，并运行相关构建、测试和文档链接检查。
-5. 运行 `python ./scripts/check-naming.py` 和
-   `python ./scripts/check-docs.py`。
+5. 运行 `python ./scripts/check-naming.py`、`python ./scripts/check-naming-migration.py`
+   和 `python ./scripts/check-docs.py`。
 6. 永不为了统一路径而改写 Git 历史。
 
 ## 当前审计与安全清理
@@ -112,8 +112,10 @@ Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规�
 服务名、环境变量和容器资源均未改变。精确的旧、新路径、原因和验证记录见
 [命名迁移清单](naming-migration.md)。
 
-`alt-cunningham` 导入又增加了第二批安全迁移：`SCRIPTS.md`、`USER-GUIDE.md`、
-`RVC_PIPELINE.md` 和 `lipsync_check.csv` 四个文档或夹具路径通过 `git mv` 改名。
+`alt-cunningham` 的 `scripts.md`、`user-guide.md`、`rvc-pipeline.md` 和
+`docs/evidence/lipsync-check.csv` 在导入提交中直接以最终名称新增，不是 Git
+检测到的 rename。公开历史没有这些路径的旧拼写，不能倒推或虚构一次 `git mv`。
+精确的新旧路径、提交依据和当前状态见[导入历史核验](naming-migration.md)。
 产品根、模块根、Python 包、React 组件、TypeScript 模块、锁文件、数据库标识、
 环境变量和对外契约继续保留生态名称。
 
@@ -129,12 +131,14 @@ Go 测试、迁移文件和受工具控制的文件继续遵循各自生态规�
 
 ```powershell
 python ./scripts/check-naming.py
+python ./scripts/check-naming-migration.py
 ```
 
 检查器会拒绝受 Git 跟踪路径中的非 ASCII 字符、空格、不安全字符、
 大小写不敏感的路径冲突、未登记例外中的大写或非 kebab-case 目录段，以及文档、
 资产和音频树中不符合命名规则的内容文件名。语言源文件按各自扩展名与生态规则
-检查，不会套用内容文件规则。根仓库 CI 运行同一检查。
+检查，不会套用内容文件规则。迁移记录检查器再以 Git 状态核对 rename 与导入新增
+事实。根仓库 CI 运行上述检查。
 
 ## 不支持或已移除的运行名称
 

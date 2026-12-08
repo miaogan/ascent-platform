@@ -27,7 +27,7 @@
 2. 使用 `git archive` 导出受跟踪树。
 3. 解压到新产品根 `alt-cunningham/`。
 4. 移除未许可或私有内容以及机器相关历史材料。
-5. 使用 `git mv` 规范化可安全调整的文档和夹具路径。
+5. 按命名规范核对过滤后路径并更新引用；只有确实发生文件移动时才使用 `git mv`。
 6. 把过滤快照提交到独立 Ascent 任务分支。
 
 源 `.git`、提交历史、reflog、stash、远端凭据或工作区缓存都不会进入公开仓库。
@@ -54,15 +54,19 @@
 
 ## 命名变更
 
-导入路径遵循根[命名规范](../../docs/naming.md)。安全快照批次使用 `git mv` 并更新
-引用：
+导入路径遵循根[命名规范](../../docs/naming.md)。公开导入提交直接新增了最终路径，
+没有记录这些文件的 `git mv` 改名：
 
-- `docs/SCRIPTS.md` 改为 `docs/scripts.md`；
-- `docs/USER-GUIDE.md` 改为 `docs/user-guide.md`；
-- `ldt-mvp/docs/evidence/lipsync_check.csv` 改为
-  `ldt-mvp/docs/evidence/lipsync-check.csv`；
-- `ldt-mvp/services/singing/RVC_PIPELINE.md` 改为
-  `ldt-mvp/services/singing/rvc-pipeline.md`。
+- `docs/scripts.md`；
+- `docs/user-guide.md`；
+- `ldt-mvp/docs/evidence/lipsync-check.csv`；
+- `ldt-mvp/services/singing/rvc-pipeline.md`。
+
+`git log --follow --name-status` 和 `git show --name-status d013a576` 只能证明
+上述路径以 `A` 新增。PR 分支的导入提交是 `d013a576`；任务审计时还在本地
+备份引用中核对了同类的 `1a0dd8a`。旧记录中的 `tests` CSV 路径不存在，CSV
+实际位于 `ldt-mvp/docs/evidence/`。因此本页把这些路径记作“导入时已采用最终
+名称”，不虚构导入前的改名。
 
 `alt-cunningham`、`ldt-mvp` 和 `ldt-mvp-desktop` 是兼容契约。Python 包、React
 组件文件名、TypeScript 模块、锁文件、生成文件、环境变量、API 路由、数据库标识

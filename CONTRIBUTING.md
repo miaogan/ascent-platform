@@ -16,7 +16,8 @@
 语言与框架约定。产品根、API 路由、数据库名、环境变量、Compose 资源、生成文件和
 已公开命令属于兼容契约，不得以清理外观为由改名。
 
-修改受 Git 跟踪的路径后运行 `python ./scripts/check-naming.py`。
+修改受 Git 跟踪的路径后运行 `python ./scripts/check-naming.py` 和
+`python ./scripts/check-naming-migration.py`。
 
 ## 开发
 
@@ -28,6 +29,7 @@
 python ./scripts/check-public.py
 python ./scripts/check-docs.py
 python ./scripts/check-naming.py
+python ./scripts/check-naming-migration.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action config
 
 cd code_learning/backend
@@ -72,8 +74,9 @@ npm run build
 1. 运行 `scripts/check-public.py`。
 2. 运行 `scripts/check-docs.py`。
 3. 运行 `scripts/check-naming.py`。
-4. 渲染所有文档中给出的 Compose 命令。
-5. 验证全新检出目录能够按 README 完成操作。
-6. 记录组件提交和镜像摘要。
-7. 核验第三方声明和数据来源。
-8. 确认发布说明不会把本地基准结果描述为生产保证。
+4. 运行 `scripts/check-naming-migration.py`。
+5. 渲染所有文档中给出的 Compose 命令。
+6. 验证全新检出目录能够按 README 完成操作。
+7. 记录组件提交和镜像摘要。
+8. 核验第三方声明和数据来源。
+9. 确认发布说明不会把本地基准结果描述为生产保证。
