@@ -161,6 +161,7 @@ jobs:
           JWT_ACTIVE_KID: ci
           SEED_ADMIN_PASSWORD: ci-not-a-secret
           POSTGRES_PASSWORD: ci-not-a-secret
+          RABBITMQ_PASSWORD: ci-not-a-secret
           AGENT_HUB_ADMIN_TOKEN: ci-not-a-secret
           SPEECH_SERVICE_TOKEN: ci-not-a-secret
           GRAFANA_PG_PASSWORD: ci-not-a-secret
