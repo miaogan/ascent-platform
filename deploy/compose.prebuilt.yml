@@ -11,7 +11,8 @@
 # 只有显式清空 build 才会真正走拉取路径。
 #
 # 镜像来源用环境变量指定，换注册表不需要改本文件：
-#   ASCENT_IMAGE_PREFIX  默认 ghcr.io/miaogan（注册表 + 命名空间，**不要带结尾斜杠**）
+#   ASCENT_IMAGE_PREFIX  默认 ghcr.io/miaogan/ascent-platform
+#                        （注册表 + 命名空间 + 仓库名，**不要带结尾斜杠**）
 #   ASCENT_IMAGE_TAG     默认 latest
 #
 # 换来源只需覆盖前缀，例如：
@@ -22,45 +23,49 @@
 # ${VAR:-default} 对空串也会用默认值，无法表达「无注册表前缀」的 Docker Hub 路径；
 # 拆成两个变量则会在拼接处产生斜杠歧义（漏斜杠或出现前导斜杠）。
 #
+# 默认值带仓库名（ascent-platform）而不是只到命名空间，是因为只有仓库级路径的包
+# 才是 public：命令行推送到用户级路径的包默认 private，外部用户拉不到。
+# 这些包由 .github/workflows/publish-images.yml 用 GITHUB_TOKEN 建立。
+#
 # 本文件只覆盖镜像来源，不改变服务定义、依赖顺序、网络与卷。
 
 services:
   gateway:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-gateway:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-gateway:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   llm-gateway:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-llm-gateway:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-llm-gateway:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   auth-service:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-auth-service:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-auth-service:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   user-service:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-user-service:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-user-service:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   ingestion:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-ingestion:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-ingestion:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   processing-worker:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-processing-worker:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-processing-worker:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   sandbox-execution:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-sandbox-execution:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-sandbox-execution:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   query-service:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-query-service:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-query-service:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   workflow-engine:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-workflow-engine:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-workflow-engine:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   speech-service:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-speech-service:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-speech-service:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   llamaindex:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-llamaindex:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-llamaindex:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   agent-hub:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-agent-hub:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-agent-hub:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   web:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/nexusflow-web:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/nexusflow-web:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null

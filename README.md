@@ -199,18 +199,25 @@ python scripts/quickstart.py               # 从源码构建，首次约 20–30
 已有配置、不打印密钥值。其他动作：`--status`、`--down`、`--clean`、`--no-wait`。
 
 `--prebuilt` 拉取 15 个预构建镜像，跳过本地构建。镜像默认来自 GitHub Container
-Registry（`ghcr.io/miaogan/*`，公开仓库存储与流量免费、无匿名限流），可用
-`--registry` / `--namespace` / `--tag` 切换来源：
+Registry 的仓库级路径 `ghcr.io/miaogan/ascent-platform/*`（公开可匿名拉取，存储与
+流量免费、无匿名限流），可用 `--registry` / `--namespace` / `--tag` 切换来源：
 
 ```bash
-python scripts/quickstart.py --prebuilt                              # ghcr.io/miaogan/*:latest
+python scripts/quickstart.py --prebuilt                              # ghcr.io/miaogan/ascent-platform/*:latest
 python scripts/quickstart.py --prebuilt --registry dockerhub         # miaogan/*:latest（Docker Hub）
 python scripts/quickstart.py --prebuilt --registry registry.example.com:5000 --namespace team
 ```
 
-不经过脚本、直接用 compose 时，用 `ASCENT_IMAGE_PREFIX`（注册表 + 命名空间，不要带
-结尾斜杠）指定来源，例如 `ASCENT_IMAGE_PREFIX=miaogan` 走 Docker Hub。镜像由
-`python scripts/push-images.py --namespace <名字空间> [--registry ghcr]` 发布。
+不经过脚本、直接用 compose 时，用 `ASCENT_IMAGE_PREFIX`（注册表 + 命名空间 [+ 仓库名]，
+不要带结尾斜杠）指定来源，例如 `ASCENT_IMAGE_PREFIX=miaogan` 走 Docker Hub。
+
+发布镜像分两步，顺序不能颠倒：
+
+1. 先跑一次 `.github/workflows/publish-images.yml`（Actions 手动触发），用
+   `GITHUB_TOKEN` 建立包——只有这样包才会**自动关联仓库并默认公开**。命令行推送的包
+   默认 private 且不关联仓库，而包可见性没有 API 可改（只能网页手工改，且改公开不可逆）。
+2. 再用 `python scripts/push-images.py --namespace miaogan --registry ghcr
+   --repo-path ascent-platform` 把真实镜像推到同一路径，覆盖占位镜像。
 
 ### 分步执行（Windows PowerShell）
 

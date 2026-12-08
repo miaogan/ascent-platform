@@ -12,16 +12,21 @@
     - Docker Hub：默认（留空或 --registry dockerhub），路径为 <namespace>/<image>
 
 关于 ghcr.io：公开仓库的存储与流量免费且无限制，比 Docker Hub 的匿名限流更适合
-公开分发，所以预构建部署默认从 ghcr.io 拉取。注意仓库级路径
-（ghcr.io/<owner>/<repo>/<image>）要求包先关联到仓库，首次关联通常由 GitHub Actions
-建立；本脚本推送的是用户级路径（ghcr.io/<owner>/<image>），手动推送即可成功。
+公开分发，所以预构建部署默认从 ghcr.io 拉取。
+
+关于路径与可见性（重要）：
+    - 命令行推送的包默认 private 且不关联仓库，即使标签里的命名空间与仓库同名。
+    - 包可见性没有 REST/GraphQL 接口，只能在网页手工改，且改公开不可逆。
+    - 因此首次发布必须由 .github/workflows/publish-images.yml 用 GITHUB_TOKEN
+      建立包（自动关联仓库且默认公开），本脚本再用 --repo-path 推真实镜像覆盖。
+    - 用户级路径（不带 --repo-path）推上去的包是 private，外部用户无法拉取。
 
 用法：
-    python scripts/push-images.py --namespace miaogan --registry ghcr
+    python scripts/push-images.py --namespace miaogan --registry ghcr --repo-path ascent-platform
     python scripts/push-images.py --namespace miaogan
-    python scripts/push-images.py --namespace miaogan --registry ghcr --tag v0.2.0
-    python scripts/push-images.py --namespace miaogan --registry ghcr --dry-run
-    python scripts/push-images.py --namespace miaogan --registry ghcr --only gateway,web
+    python scripts/push-images.py --namespace miaogan --registry ghcr --repo-path ascent-platform --tag v0.2.0
+    python scripts/push-images.py --namespace miaogan --registry ghcr --repo-path ascent-platform --dry-run
+    python scripts/push-images.py --namespace miaogan --registry ghcr --repo-path ascent-platform --only gateway,web
 """
 
 from __future__ import annotations
@@ -95,9 +100,17 @@ def local_image(service: str) -> str:
     return f"{base}:latest"
 
 
-def remote_image(namespace: str, service: str, tag: str, registry: str = "") -> str:
+def remote_image(namespace: str, service: str, tag: str, registry: str = "", repo_path: str = "") -> str:
+    """拼出发布后的镜像引用。
+
+    repo_path 非空时生成仓库级路径（ghcr.io/<owner>/<repo>/<image>），这是
+    GitHub Actions 用 GITHUB_TOKEN 推送时自动关联仓库所用的形式；为空则是
+    用户级路径（<registry>/<namespace>/<image>）。
+    """
     base = REMOTE_OVERRIDES.get(service) or NEXUS_IMAGES.get(service) or CODE_IMAGES[service]
     prefix = f"{registry}/" if registry else ""
+    if repo_path:
+        return f"{prefix}{namespace}/{repo_path}/{base}:{tag}"
     return f"{prefix}{namespace}/{base}:{tag}"
 
 
@@ -115,10 +128,19 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="注册表前缀，例如 ghcr（等价 ghcr.io）；留空或 dockerhub 表示 Docker Hub",
     )
+    parser.add_argument(
+        "--repo-path",
+        default="",
+        help=(
+            "仓库级路径段，例如 ascent-platform，生成 ghcr.io/<namespace>/<repo-path>/<image>；"
+            "需与 .github/workflows/publish-images.yml 建立的包路径一致"
+        ),
+    )
     parser.add_argument("--only", default="", help="只推送指定服务，逗号分隔")
     parser.add_argument("--dry-run", action="store_true", help="只打印将要执行的操作")
     args = parser.parse_args(argv)
     registry = normalize_registry(args.registry)
+    repo_path = args.repo_path.strip().strip("/")
 
     services = list(NEXUS_IMAGES) + list(CODE_IMAGES) + list(LOCAL_OVERRIDES)
     if args.only:
@@ -131,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         services = [s for s in services if s in wanted]
 
     prefix = f"{registry}/" if registry else ""
-    print(f"目标：{prefix}{args.namespace}/*:{args.tag}")
+    scope = f"{args.namespace}/{repo_path}" if repo_path else args.namespace
+    print(f"目标：{prefix}{scope}/*:{args.tag}")
     print(f"排除（可选 GPU 语音能力）：{sorted(EXCLUDED)}\n")
 
     missing: list[str] = []
@@ -140,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for service in services:
         src = local_image(service)
-        dst = remote_image(args.namespace, service, args.tag, registry)
+        dst = remote_image(args.namespace, service, args.tag, registry, repo_path)
         if not image_exists(src):
             missing.append(f"{service}（本地缺少 {src}）")
             continue

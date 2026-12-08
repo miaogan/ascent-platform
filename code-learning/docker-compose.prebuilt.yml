@@ -9,8 +9,8 @@
 
 services:
   backend:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/ascent-single-backend:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/ascent-single-backend:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
   frontend:
-    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan}/ascent-single-frontend:${ASCENT_IMAGE_TAG:-latest}
+    image: ${ASCENT_IMAGE_PREFIX-ghcr.io/miaogan/ascent-platform}/ascent-single-frontend:${ASCENT_IMAGE_TAG:-latest}
     build: !reset null
