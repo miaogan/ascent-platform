@@ -14,7 +14,7 @@
 ## 2. 音频路由（最容易出错的一步）
 
 ```text
-麦克风 → [LDT 音频进程] → CABLE Input (播放设备)
+麦克风 → [数字人音频进程] → CABLE Input (播放设备)
                               ↓(虚拟线缆)
                         CABLE Output (录音设备) → OBS 的"音频输入采集"
 ```
@@ -33,7 +33,7 @@
 | 来源类型 | 名称 | 设置 |
 |---|---|---|
 | 视频采集设备 | VirtualCam | 设备 = `OBS Virtual Camera`；分辨率 1280×720；FPS 30；**视频格式 = 任意（BV12 优先）；色彩空间 = NV12** |
-| 音频输入采集 | LDT Audio | 设备 = `CABLE Output (VB-Audio Virtual Cable)`；**仅监听模式关闭** |
+| 音频输入采集 | Digital Human Audio | 设备 = `CABLE Output (VB-Audio Virtual Cable)`；**仅监听模式关闭** |
 | 音频输入采集 | Real Mic（对照） | 设备 = 真实麦克风，**静音**，只用于 A/B 对比 |
 
 ### 输出 → 直播
@@ -75,7 +75,7 @@
 - **OBS 未启动**：`pyvirtualcam` 抛出 `device not found`，先开 OBS。
 - **双 GPU 笔记本**：OBS 与 Python 进程要跑在同一块 GPU 上，否则跨卡拷贝会吃掉 10+ ms。
 - **采样率不一致**：Windows 默认 44.1kHz，程序用 48kHz 会出现重采样与额外延迟。把 `CABLE Input` 的格式在"声音控制面板 → 高级"里设为 **48000Hz, 24bit**。
-- **平台标注**：开播前确认平台是否要求"AI 生成内容"标签；本项目的输出必须标注为数字分身演示。
+- **平台标注**：开播前确认平台是否要求"AI 生成内容"标签；本项目的输出必须标注为数字人演示。
 
 ## 6. AI 生成标识（合规硬要求，开播前必做）
 

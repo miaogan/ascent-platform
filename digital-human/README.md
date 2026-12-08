@@ -44,7 +44,8 @@ digital-human/
   start-dev.* / stop-dev.* 本地启动脚本
 ```
 
-内部模块名 `ldt-mvp` 和 `ldt-mvp-desktop` 是兼容名称，有意保留。
+兼容目录和包标识 `ldt-mvp`、`ldt-mvp-desktop` 继续保留；当前产品/模块显示名统一为
+“数字人 / Digital Human”。
 
 ## 仅本地资产
 

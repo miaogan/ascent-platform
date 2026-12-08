@@ -51,6 +51,8 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 - NexusFlow 语音请求中的 `product_id=alt_cunningham` 及其授权、审计记录；
 - `nexusflow_voice.py` 写入的 `reference_source` 和版本 metadata，供 NexusFlow
   识别既有参考音来源；
+- `LDT-MVP`：旧技术代号，仅在架构说明、兼容目录、包名、应用 ID 和环境变量中
+  保留，不作为当前第一方产品显示名；
 - “Alt Cunningham”仅可在导入历史、旧验收记录或迁移审计中作为历史名称出现，
   且必须能从上下文区分它不是当前产品名。
 

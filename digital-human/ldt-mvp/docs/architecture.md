@@ -1,4 +1,4 @@
-# Digital Human 本地实时数字分身 · 架构文档
+# Digital Human 本地实时数字人 · 架构文档
 
 > 当前产品名：**Digital Human / 数字人**；历史代号 `LDT-MVP`
 > （Local Digital Twin MVP）继续用于兼容目录和代码标识符。

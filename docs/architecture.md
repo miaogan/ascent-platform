@@ -24,7 +24,7 @@ Ascent 将学习者产品与可复用平台能力分离。两者一起部署，�
   训练任务、离线推理、配额和只追加审计。参见
   [共享语音底座](../nexus-flow/docs/shared-voice-foundation.md)。
 
-### digital-human
+### 数字人 / Digital Human（`digital-human/`）
 
 - 数字人后端、桌面客户端、实时形象驱动、采集和媒体同步；
 - 本地口型、形象驱动、唱歌和实时交互流水线。声音克隆与 TTS 授权/推理调用

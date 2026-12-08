@@ -164,3 +164,19 @@ ERIS-40 在上述验证基础上重新运行了改名直接影响的门禁：
 
 本轮没有重新跑完 Digital Human 的全部 1,700+ Python 用例，因此沿用上一节列出的
 外部配置限制，不把历史部分通过或本次聚焦测试写成完整套件通过。
+
+### 文档展示名审计
+
+| 文档 | 旧展示方式 | 当前展示方式 |
+| --- | --- | --- |
+| 根 `README.md` | `alt-cunningham/` 模块、目录树和集成链接 | `digital-human/` 与数字人应用说明 |
+| `docs/architecture.md`、`docs/deployment.md` | `digital-human` 仅作为目录段标题 | “数字人 / Digital Human（`digital-human/`）” |
+| `CONTRIBUTING.md` | “仅有的两个顶层项目目录” | 三个顶层目录，并列出当前产品显示名 |
+| `digital-human/README.md` | “Alt Cunningham”标题 | “Digital Human”标题；兼容目录标识单独说明 |
+| `digital-human/ldt-mvp/README.md` | “LDT MVP 后端”标题 | “Digital Human 后端”标题 |
+| `docs/digital-human-nexusflow-integration.md` | “Alt Cunningham 与 NexusFlow 集成” | “Digital Human 与 NexusFlow 集成” |
+| `digital-human/docs/user-guide.md` | “LDT 数字分身”标题和“数字分身”任务名 | “数字人 / Digital Human”标题与“数字人”任务名 |
+| `digital-human/ldt-mvp/docs/architecture.md` | “LDT-MVP 本地实时数字分身”标题 | “Digital Human 本地实时数字人”，并单独标注历史代号 |
+| `digital-human/ldt-mvp/docs/rbac-matrix.md` | “LDT 数字分身”标题 | “数字人 / Digital Human”标题 |
+| `digital-human/ldt-mvp/docs/obs-checklist.md` | `LDT` 音频源和数字分身演示 | `Digital Human Audio` 与数字人演示 |
+| Web/Electron/API/Control/CLI | `LDT-MVP 数字人` 或 `LDT 数字人` | “数字人”或 `Digital Human`；兼容标识不变 |

@@ -118,7 +118,7 @@ docker compose -f code-learning/docker-compose.yml -f code-learning/docker-compo
 NexusFlow 以 `MEMORY_STRICT=true` 运行记忆 Agent，因此长期记忆使用已配置的 LLM、
 嵌入端点、PostgreSQL 和 Qdrant，不回退到词法或 pgvector。
 
-### digital-human
+### 数字人 / Digital Human（`digital-human/`）
 
 - `NEXUSFLOW_JWT` or `NEXUSFLOW_API_KEY`
 - `NEXUSFLOW_TENANT_ID`
