@@ -1093,21 +1093,38 @@ func (g *Gateway) search(c *gin.Context) {
 		}
 	}
 
-	resp, err := g.query.Search(ctx, &pb.SearchRequest{
+	searchReq := &pb.SearchRequest{
 		Query:       body.Query,
 		Routes:      routes,
 		RerankModel: body.Rerank,
 		FinalTopN:   body.FinalTopN,
 		KbId:        indexID,
 		Filters:     filters,
-	})
+	}
+	var resp *pb.SearchResponse
+	var err error
+	// Query is read-only. Retry a transient replica disconnect so replacing one
+	// Query Service instance does not leak a short burst of 503s to callers while
+	// gRPC refreshes its subchannel.
+	for attempt := 0; attempt < 3; attempt++ {
+		resp, err = g.query.Search(ctx, searchReq)
+		if err == nil || ctx.Err() != nil || attempt == 2 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if err != nil {
 		g.recordCapability(c, capability.Call{
 			Capability: capability.CapabilitySearch, Route: "query",
-			Status: "error", HTTPStatus: http.StatusBadGateway, ErrorCode: "upstream_error",
+			Status: "error", HTTPStatus: http.StatusServiceUnavailable,
+			ErrorCode: "CAPABILITY_UNAVAILABLE",
 			LatencyMS: time.Since(started).Milliseconds(),
 		})
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
+			"code":      "CAPABILITY_UNAVAILABLE",
+			"message":   "检索依赖不可用，请稍后重试",
+			"retryable": true,
+		}})
 		return
 	}
 	g.recordQuery(c)

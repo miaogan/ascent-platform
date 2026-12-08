@@ -126,7 +126,7 @@ def _ensure_sparse_collection(client, collection: str) -> str:
 
 
 def _write_sparse(client, collection: str, task_id: str, nodes) -> bool:
-    """Writes the sparse companion; strict mode rejects a partial index."""
+    """Writes the sparse companion and rejects a partial index."""
     try:
         sparse_collection = _ensure_sparse_collection(client, collection)
         points = _sparse_points(task_id, nodes)
@@ -137,11 +137,8 @@ def _write_sparse(client, collection: str, task_id: str, nodes) -> bool:
                 wait=True,
             )
         return True
-    except Exception as exc:  # strict mode reports the outage
-        if settings.strict_retrieval:
-            raise RuntimeError(f"sparse indexing is unavailable: {exc}") from exc
-        logger.warning("sparse indexing failed for %s: %s", collection, exc)
-        return False
+    except Exception as exc:
+        raise RuntimeError(f"sparse indexing is unavailable: {exc}") from exc
 
 
 def _delete_sparse_points(client, collection: str, ids: list[str]) -> None:
@@ -158,10 +155,8 @@ def _delete_sparse_points(client, collection: str, ids: list[str]) -> None:
             points_selector=qmodels.PointIdsList(points=ids),
             wait=True,
         )
-    except Exception as exc:  # strict mode reports the outage
-        if settings.strict_retrieval:
-            raise RuntimeError(f"stale sparse-point cleanup is unavailable: {exc}") from exc
-        logger.warning("delete stale sparse points failed for %s: %s", sparse_collection, exc)
+    except Exception as exc:
+        raise RuntimeError(f"stale sparse-point cleanup is unavailable: {exc}") from exc
 
 
 def index_markdown(request: IndexRequest) -> IndexResponse:
@@ -184,11 +179,8 @@ def index_markdown(request: IndexRequest) -> IndexResponse:
         # Snapshot the previous points before the upsert so the cleanup below
         # only removes what the rebuild actually replaced.
         old_models = _task_point_models(qdrant, collection, request.task_id)
-    except Exception as exc:  # strict mode rejects unsafe cleanup
-        if settings.strict_retrieval:
-            raise RuntimeError(f"cannot snapshot the existing index safely: {exc}") from exc
-        logger.warning("snapshot old points failed for %s: %s", collection, exc)
-        qdrant = None
+    except Exception as exc:
+        raise RuntimeError(f"cannot snapshot the existing index safely: {exc}") from exc
 
     vector_store = get_vector_store(collection)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
@@ -234,10 +226,8 @@ def index_markdown(request: IndexRequest) -> IndexResponse:
                     wait=True,
                 )
                 deleted = len(stale)
-            except Exception as exc:  # strict mode reports the outage
-                if settings.strict_retrieval:
-                    raise RuntimeError(f"stale-point cleanup is unavailable: {exc}") from exc
-                logger.warning("delete stale points failed for %s: %s", collection, exc)
+            except Exception as exc:
+                raise RuntimeError(f"stale-point cleanup is unavailable: {exc}") from exc
             if sparse_written:
                 _delete_sparse_points(qdrant, collection, stale)
 

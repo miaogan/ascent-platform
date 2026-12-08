@@ -133,11 +133,28 @@ func TestFailedSearchDoesNotConsumeQuota(t *testing.T) {
 	h := gw.Router()
 	admin := loginToken(t, h, "admin", "admin123")
 
-	if w := call(t, h, http.MethodPost, "/v1/search", admin, map[string]any{"query": "x"}); w.Code != http.StatusBadGateway {
-		t.Fatalf("failed search = %d, want 502", w.Code)
+	if w := call(t, h, http.MethodPost, "/v1/search", admin, map[string]any{"query": "x"}); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("failed search = %d, want 503", w.Code)
 	}
 	if body := readUsage(t, h, admin); body.Usage.QueryCount != 0 {
 		t.Fatalf("failed search consumed quota: %+v", body.Usage)
+	}
+}
+
+func TestSearchRetriesTransientQueryDisconnect(t *testing.T) {
+	gw := newIdentityGateway(t)
+	query := &flakyQueryClient{remainingFailures: 1}
+	gw.query = query
+	gw.metering = metering.NewMemoryStore()
+	gw.quota = metering.Quota{MaxQueries: 10}
+	h := gw.Router()
+	admin := loginToken(t, h, "admin", "admin123")
+
+	if w := call(t, h, http.MethodPost, "/v1/search", admin, map[string]any{"query": "x"}); w.Code != http.StatusOK {
+		t.Fatalf("retried search = %d %s, want 200", w.Code, w.Body.String())
+	}
+	if query.calls != 2 {
+		t.Fatalf("query calls = %d, want 2", query.calls)
 	}
 }
 
@@ -145,6 +162,24 @@ type failingQueryClient struct{}
 
 func (*failingQueryClient) Search(context.Context, *pb.SearchRequest, ...grpc.CallOption) (*pb.SearchResponse, error) {
 	return nil, status.Error(codes.Unavailable, "query service down")
+}
+
+type flakyQueryClient struct {
+	remainingFailures int
+	calls             int
+}
+
+func (c *flakyQueryClient) Search(context.Context, *pb.SearchRequest, ...grpc.CallOption) (*pb.SearchResponse, error) {
+	c.calls++
+	if c.remainingFailures > 0 {
+		c.remainingFailures--
+		return nil, status.Error(codes.Unavailable, "query replica reconnecting")
+	}
+	return &pb.SearchResponse{}, nil
+}
+
+func (*flakyQueryClient) Answer(context.Context, *pb.AnswerRequest, ...grpc.CallOption) (grpc.ServerStreamingClient[pb.AnswerChunk], error) {
+	return nil, status.Error(codes.Unimplemented, "unused")
 }
 
 func (*failingQueryClient) Answer(context.Context, *pb.AnswerRequest, ...grpc.CallOption) (grpc.ServerStreamingClient[pb.AnswerChunk], error) {

@@ -27,6 +27,8 @@ jobs:
         run: python scripts/check-naming.py
       - name: Check managed asset passports
         run: python scripts/check-assets.py
+      - name: Check E2E scenario evidence
+        run: python scripts/check-e2e-scenarios.py
       - name: Test asset gate negative cases
         run: python -m pytest tests/test_asset_gate.py -q
 

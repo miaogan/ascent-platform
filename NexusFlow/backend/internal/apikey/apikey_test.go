@@ -91,6 +91,10 @@ func TestValidateScopes(t *testing.T) {
 	if err != nil || len(scopes) != 1 || scopes[0] != ScopeSearchUse {
 		t.Fatalf("scopes = %v, %v", scopes, err)
 	}
+	ingest, err := ValidateScopes([]string{ScopeFileWrite, ScopeTaskRead, ScopeSearchUse})
+	if err != nil || len(ingest) != 3 || ingest[0] != ScopeFileWrite {
+		t.Fatalf("ingest scopes = %v, %v", ingest, err)
+	}
 	if _, err := ValidateScopes([]string{"admin:all"}); err != ErrInvalidScope {
 		t.Fatalf("invalid scope error = %v", err)
 	}
@@ -105,6 +109,9 @@ func TestKeyHelpers(t *testing.T) {
 	key.AllowedKBIDs = nil
 	if !key.AllowsKB("kb-b") {
 		t.Fatal("empty allow-list should grant all kbs")
+	}
+	if !key.HasScope(ScopeChatCompletions) || key.HasScope(ScopeFileWrite) {
+		t.Fatalf("unexpected scopes: %v", key.Scopes)
 	}
 	key.ExpiresAt = &expiry
 	if !key.Expired(time.Now()) {

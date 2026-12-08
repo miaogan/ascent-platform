@@ -83,11 +83,11 @@ def test_query_maps_structured_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
     assert chunks[0].meta["file_path"] == "a.md"
 
 
-def test_query_fails_when_disabled_in_strict_mode(
+def test_query_fails_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(lightrag_engine.settings, "lightrag_enabled", False)
-    monkeypatch.setattr(lightrag_engine.settings, "strict_retrieval", True)
+    monkeypatch.setenv("LLAMAINDEX_STRICT_RETRIEVAL", "false")
 
     def boom(*_args, **_kwargs):
         raise AssertionError("LightRAG must not run while disabled")
@@ -104,11 +104,6 @@ def test_recall_prefers_lightrag_when_available(monkeypatch: pytest.MonkeyPatch)
         "query",
         lambda tenant, kb, query, top_k: [Chunk("lr-1", "lightrag chunk")],
     )
-    monkeypatch.setattr(
-        recall,
-        "build_graph",
-        lambda *_args, **_kwargs: pytest.fail("in-house graph must not build"),
-    )
 
     chunks = recall._graph_recall("q", 3, {"tenant_id": "t1", "kb_id": "kb1"})
     assert [chunk.chunk_id for chunk in chunks] == ["lr-1"]
@@ -117,17 +112,8 @@ def test_recall_prefers_lightrag_when_available(monkeypatch: pytest.MonkeyPatch)
 def test_recall_does_not_fall_back_when_lightrag_is_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(recall.settings, "strict_retrieval", True)
     monkeypatch.setattr(recall.lightrag_engine, "enabled", lambda: True)
     monkeypatch.setattr(recall.lightrag_engine, "query", lambda tenant, kb, query, top_k: [])
-    monkeypatch.setattr(recall, "_scroll_documents", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(recall, "build_graph", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(
-        recall,
-        "query_graph",
-        lambda *_args, **_kwargs: pytest.fail("in-house graph must not run"),
-    )
-    monkeypatch.setattr(recall, "cached_graph", lambda _scope, build: build())
 
     chunks = recall._graph_recall("q", 3, {"tenant_id": "t1", "kb_id": "kb1"})
     assert chunks == []
@@ -136,7 +122,6 @@ def test_recall_does_not_fall_back_when_lightrag_is_empty(
 def test_recall_fails_when_graph_backend_is_not_configured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(recall.settings, "strict_retrieval", True)
     monkeypatch.setattr(recall.lightrag_engine, "enabled", lambda: False)
     with pytest.raises(recall.RecallUnavailable):
         recall._graph_recall("q", 3, {"tenant_id": "t1", "kb_id": "kb1"})

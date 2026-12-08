@@ -132,6 +132,12 @@ def read_json(path: Path) -> Any:
 def is_managed_path(relative: str) -> bool:
     path = PurePosixPath(relative)
     lower = relative.lower()
+    # Screenshots in the ERIS-21 acceptance report are generated runtime
+    # observations, not redistributable creative assets. Their existence,
+    # non-empty PNG signature, and Markdown references are enforced by
+    # scripts/check-e2e-scenarios.py instead.
+    if relative.startswith("docs/e2e-scenarios/") and path.suffix == ".png":
+        return False
     if relative.startswith("alt-cunningham/ldt-mvp-desktop/public/vendor/") and path.suffix == ".js":
         return True
     if any(lower.endswith(suffix) for suffix in MANAGED_SUFFIXES):

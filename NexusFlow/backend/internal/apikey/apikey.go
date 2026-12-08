@@ -28,10 +28,24 @@ const (
 	ScopeSearchUse = "search:use"
 	// ScopeSpeechUse allows offline ASR/TTS and their tenant-scoped assets.
 	ScopeSpeechUse = "speech:use"
+	// ScopeFileWrite allows a tenant-scoped integration to ingest source files.
+	// It is opt-in and is not part of the default scope set.
+	ScopeFileWrite = "file:write"
+	// ScopeTaskRead allows an ingestion integration to poll its task state.
+	// It is opt-in and is not part of the default scope set.
+	ScopeTaskRead = "task:read"
 )
 
+// DefaultScopes is the backward-compatible scope set used when a caller omits
+// an explicit list.
+var DefaultScopes = []string{ScopeChatCompletions, ScopeSearchUse, ScopeSpeechUse}
+
 // AllowedScopes is the fixed catalogue accepted at issuance time.
-var AllowedScopes = []string{ScopeChatCompletions, ScopeSearchUse, ScopeSpeechUse}
+var AllowedScopes = append(
+	append([]string(nil), DefaultScopes...),
+	ScopeFileWrite,
+	ScopeTaskRead,
+)
 
 var (
 	// ErrNotFound is returned when a key does not exist for the tenant.
@@ -76,6 +90,11 @@ func (k Key) AllowsKB(kbID string) bool {
 		}
 	}
 	return false
+}
+
+// HasScope reports whether the key carries an explicit permission.
+func (k Key) HasScope(scope string) bool {
+	return hasScope(k.Scopes, strings.TrimSpace(scope))
 }
 
 // Principal converts the key into the caller identity propagated to services.
@@ -132,7 +151,7 @@ func Hash(plain string) string {
 // An empty request falls back to both default scopes.
 func ValidateScopes(scopes []string) ([]string, error) {
 	if len(scopes) == 0 {
-		return append([]string(nil), AllowedScopes...), nil
+		return append([]string(nil), DefaultScopes...), nil
 	}
 	seen := make(map[string]struct{}, len(scopes))
 	out := make([]string, 0, len(scopes))
@@ -151,7 +170,7 @@ func ValidateScopes(scopes []string) ([]string, error) {
 		out = append(out, scope)
 	}
 	if len(out) == 0 {
-		return append([]string(nil), AllowedScopes...), nil
+		return append([]string(nil), DefaultScopes...), nil
 	}
 	return out, nil
 }

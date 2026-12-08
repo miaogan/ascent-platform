@@ -498,10 +498,10 @@ class Handler(BaseHTTPRequestHandler):
     def _audio(self, data: bytes) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
-        self.send_header("X-Speech-Model", "kokoro")
-        self.send_header("X-Speech-Device", getattr(self.synth, "device", "unknown"))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Speech-Model", "kokoro")
+        self.send_header("X-Speech-Device", getattr(self.synth, "device", "unknown"))
         self._cors_headers()
         self.end_headers()
         self.wfile.write(data)
@@ -644,14 +644,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="默认音色")
     ap.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu"),
                     help="auto=有 CUDA 就用；与 Wav2Lip 抢显存时可显式给 cpu")
-    ap.add_argument("--allow-network", action="store_true",
-                    help="允许绑定非回环地址；仅供未暴露端口的内部 Compose 网络使用")
     ap.add_argument("--offline", action="store_true",
                     help="只允许本地模型快照，缺失时直接失败，不联网下载")
     ap.add_argument("--timeout", type=float, default=60.0,
                     help="单次模型合成的 API 超时秒数（默认 60）")
     ap.add_argument("--allow-origin", action="append", default=[],
                     help="额外允许的浏览器 Origin；可重复")
+    ap.add_argument("--allow-network", action="store_true",
+                    help="允许绑定非回环地址；仅供未暴露端口的内部 Compose 网络使用")
     ap.add_argument("--warm", action="store_true", help="启动时预热一句（首句不卡）")
     ap.add_argument("--check-only", action="store_true",
                     help="只打印运行时/模型能力 JSON，不启动 HTTP 服务")
@@ -718,10 +718,9 @@ def main(argv: list[str] | None = None) -> int:
             Handler.synth.warm(a.voice)
             log.info("预热完成")
         except Exception as e:                                 # noqa: BLE001
-            log.error("TTS warmup failed: %s", e)
-            return 4
+            log.warning("预热失败（不影响启动，首句会慢）: %s", e)
 
-    srv = KokoroHTTPServer((a.host, a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
     log.info("Kokoro TTS 服务 → http://%s:%d（%d Hz，%d 个音色 %s）",
              a.host, a.port, SAMPLE_RATE, sum(groups.values()), groups)
     try:

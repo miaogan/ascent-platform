@@ -139,11 +139,12 @@ this mode the application health endpoint reports configured, reachable,
 authenticated and ready as separate states. A platform outage returns HTTP `503`
 with `CAPABILITY_UNAVAILABLE`; ASR/TTS/avatar/singing remain local and independent.
 
-LlamaIndex runs with `LLAMAINDEX_STRICT_RETRIEVAL=true`: a missing sparse companion,
-failed embedding/rerank call, or failed graph model returns `503` instead of an
-application-side BM25/co-occurrence/RRF-only result. The optional graph route stays
-unregistered unless `QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM
-backend are configured together.
+LlamaIndex enforces strict retrieval as a code-level invariant. There is no runtime
+environment flag that can restore application-side BM25, co-occurrence graph, or
+RRF-only behavior. A missing sparse companion, failed embedding/rerank call, or failed
+graph model returns `503`. The optional graph route stays unregistered unless
+`QUERY_GRAPH_ROUTE_ENABLED=true` and a working LightRAG/LLM backend are configured
+together.
 
 ## Single-node versus multi-replica
 

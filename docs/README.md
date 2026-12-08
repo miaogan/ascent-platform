@@ -17,6 +17,7 @@ around the questions needed to run, review, and release Ascent:
 | Multi-replica verification | [HA verification](ha.md) |
 | Local performance evidence | [Capacity](capacity.md) |
 | Test matrix and evidence | [Testing](testing.md) |
+| Per-scenario full-stack evidence | [ERIS-21 E2E scenarios](e2e-scenarios/README.md) |
 | Public-tree audit and security posture | [Security audit](security.md) |
 | Paired release manifest and rollback | [Release](release.md) |
 | Third-party and content licensing | [Licensing](licensing.md) |

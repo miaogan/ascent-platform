@@ -6,8 +6,8 @@ graph storage and local/global/hybrid retrieval; this module only adapts it to
 NexusFlow's ``Chunk`` contract and scopes every instance by tenant + KB.
 
 Enabled only when ``LLAMAINDEX_LIGHTRAG_ENABLED=true`` and an
-OpenAI-compatible LLM is configured. Any failure degrades to the in-house graph
-so the retrieval route keeps serving.
+OpenAI-compatible LLM is configured. Any failure is reported so the retrieval
+route fails closed; the in-house graph is not a supported fallback.
 """
 
 from __future__ import annotations
@@ -198,20 +198,15 @@ def query(
     top_k: int,
     mode: str = "",
 ) -> list[Chunk]:
-    """Returns LightRAG chunk evidence; strict mode reports backend failures."""
+    """Returns LightRAG chunk evidence and reports every backend failure."""
     if not query.strip():
         return []
     if not enabled():
-        if settings.strict_retrieval:
-            raise LightRAGUnavailable("LightRAG is not configured")
-        return []
+        raise LightRAGUnavailable("LightRAG is not configured")
     workspace = workspace_for(tenant_id, kb_id)
     timeout = settings.lightrag_query_timeout_seconds
     if not _lightrag_lock.acquire(timeout=timeout):
-        if settings.strict_retrieval:
-            raise LightRAGUnavailable("LightRAG is busy indexing")
-        logger.warning("lightrag busy indexing, skipping graph query for %s", workspace)
-        return []
+        raise LightRAGUnavailable("LightRAG is busy indexing")
     try:
         return asyncio.run(
             asyncio.wait_for(
@@ -219,11 +214,8 @@ def query(
                 timeout=timeout,
             )
         )
-    except Exception as exc:  # strict mode reports the outage
-        if settings.strict_retrieval:
-            raise LightRAGUnavailable(f"LightRAG query failed: {exc}") from exc
-        logger.warning("lightrag query failed for %s: %s", workspace, exc)
-        return []
+    except Exception as exc:
+        raise LightRAGUnavailable(f"LightRAG query failed: {exc}") from exc
     finally:
         _lightrag_lock.release()
 
@@ -240,9 +232,7 @@ async def _insert_async(workspace: str, doc_id: str, file_name: str, markdown: s
         await rag.finalize_storages()
 
 
-def _insert_worker(
-    workspace: str, doc_id: str, file_name: str, markdown: str, *, strict: bool = False
-) -> None:
+def _insert_worker(workspace: str, doc_id: str, file_name: str, markdown: str) -> None:
     with _lightrag_lock:
         try:
             asyncio.run(
@@ -252,10 +242,8 @@ def _insert_worker(
                 )
             )
             logger.info("lightrag indexed doc %s in %s", doc_id, workspace)
-        except Exception as exc:  # strict mode reports the outage
-            if strict:
-                raise LightRAGUnavailable(f"LightRAG indexing failed: {exc}") from exc
-            logger.warning("lightrag index failed for %s/%s: %s", workspace, doc_id, exc)
+        except Exception as exc:
+            raise LightRAGUnavailable(f"LightRAG indexing failed: {exc}") from exc
 
 
 def insert_document(
@@ -265,20 +253,11 @@ def insert_document(
     file_name: str,
     markdown: str,
 ) -> None:
-    """Indexes a document in the background; failures never block indexing."""
+    """Indexes a document and reports failures to the caller."""
     if not enabled() or not markdown.strip():
         return
     workspace = workspace_for(tenant_id, kb_id)
-    if settings.strict_retrieval:
-        _insert_worker(workspace, doc_id, file_name, markdown, strict=True)
-        return
-    thread = threading.Thread(
-        target=_insert_worker,
-        args=(workspace, doc_id, file_name, markdown),
-        daemon=True,
-        name="lightrag-index",
-    )
-    thread.start()
+    _insert_worker(workspace, doc_id, file_name, markdown)
 
 
 async def _delete_async(workspace: str, doc_id: str) -> None:
@@ -297,7 +276,5 @@ def delete_document(tenant_id: str, kb_id: str, doc_id: str) -> None:
     with _lightrag_lock:
         try:
             asyncio.run(_delete_async(workspace, doc_id))
-        except Exception as exc:  # strict mode reports the outage
-            if settings.strict_retrieval:
-                raise LightRAGUnavailable(f"LightRAG deletion failed: {exc}") from exc
-            logger.warning("lightrag delete failed for %s/%s: %s", workspace, doc_id, exc)
+        except Exception as exc:
+            raise LightRAGUnavailable(f"LightRAG deletion failed: {exc}") from exc

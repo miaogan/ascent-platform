@@ -79,6 +79,7 @@ outputs/
 .agent_context/
 .multica/
 .screenshots/
+tests/e2e/.runtime/
 .ascent-backups/
 AGENTS.md
 **/AGENTS.md

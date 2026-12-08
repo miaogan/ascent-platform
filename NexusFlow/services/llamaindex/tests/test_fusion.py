@@ -66,8 +66,6 @@ def test_search_fails_closed_when_any_route_fails(monkeypatch):
 
     import pytest
 
-    monkeypatch.setattr(pipeline.settings, "strict_retrieval", True)
-
     def retrieve(route, query, filters):
         if route.type == "bm25":
             raise RuntimeError("sparse index down")
@@ -93,7 +91,6 @@ def test_search_fails_closed_when_rerank_fails(monkeypatch):
 
     import pytest
 
-    monkeypatch.setattr(pipeline.settings, "strict_retrieval", True)
     monkeypatch.setattr(pipeline.settings, "rerank_url", "http://rerank")
     monkeypatch.setattr(
         pipeline,

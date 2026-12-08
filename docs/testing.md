@@ -86,6 +86,12 @@ The closing verification run included:
 
 ## Combined E2E
 
+The release-candidate per-scenario record, screenshots, pass/fail/blocked
+summary, and rerun commands are indexed in
+[ERIS-21 full-stack evidence](e2e-scenarios/README.md). That suite starts from
+the unified product entry, captures browser and API evidence, and includes the
+single-node, local HA, real local speech, and digital-human public-case paths.
+
 The final local stack verified:
 
 1. Administrator login with RS256 and `kid=jwt-2026-12`.

@@ -310,10 +310,16 @@ def _fake_repo(tmp_path):
     return snap
 
 
-def test_explicit_cuda_fails_when_runtime_is_unavailable(serve_kokoro_mod):
-    with pytest.raises(serve_kokoro_mod.ServiceError) as exc_info:
+def test_explicit_cuda_fails_when_runtime_is_unavailable(serve_kokoro_mod, monkeypatch):
+    def unavailable(_device):
+        raise serve_kokoro_mod.ServiceError(
+            "CAPABILITY_UNAVAILABLE", "CUDA runtime is unavailable"
+        )
+
+    monkeypatch.setattr(serve_kokoro_mod, "runtime_capabilities", unavailable)
+    with pytest.raises(serve_kokoro_mod.ServiceError) as exc:
         serve_kokoro_mod.KokoroSynth(device="cuda")
-    assert exc_info.value.code == "CAPABILITY_UNAVAILABLE"
+    assert exc.value.code == "CAPABILITY_UNAVAILABLE"
 
 
 class TestVoiceRef:
