@@ -1,0 +1,35 @@
+name: 探测 ghcr 路径与侧栏显示关系
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 三种路径写法，验证哪种能出现在仓库侧栏 Packages
+        spec:
+          - name: pathA-namespace-only
+            ref: ghcr.io/${{ github.repository_owner }}/pathprobe-a
+          - name: pathB-repo-name
+            ref: ghcr.io/${{ github.repository_owner }}/ascent-platform/pathprobe-b
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push probe
+        env:
+          REF: ${{ matrix.spec.ref }}
+        run: |
+          printf 'FROM alpine:3.20\nLABEL org.opencontainers.image.source=https://github.com/${{ github.repository }}\n' > Dockerfile
+          docker build -t "${REF}:probe" .
+          docker push "${REF}:probe"
+          echo "pushed ${REF}:probe"
