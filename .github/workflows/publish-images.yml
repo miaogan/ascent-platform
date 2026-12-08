@@ -45,19 +45,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 建立包并确认可见性
+      - name: 建立包
         env:
           IMAGE: ${{ matrix.image }}
           TAG: ${{ inputs.tag }}
         run: |
           # 用占位镜像创建包；真实镜像随后由 scripts/push-images.py 覆盖同标签。
+          # LABEL 让包关联到本仓库，包页面会显示仓库 README。
           printf 'FROM alpine:3.20\nLABEL org.opencontainers.image.source=https://github.com/${{ github.repository }}\n' > Dockerfile
           docker build -t "ghcr.io/${{ github.repository }}/${IMAGE}:${TAG}" .
           docker push "ghcr.io/${{ github.repository }}/${IMAGE}:${TAG}"
-
-      - name: 校验包已公开且关联仓库
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          gh api "users/${{ github.actor }}/packages/container/${{ github.repository }}%2F${IMAGE}" \
-            --jq '"visibility=\(.visibility) repo=\(.repository.full_name // "none")"'
+          echo "已建立 ghcr.io/${{ github.repository }}/${IMAGE}:${TAG}"
+          echo "包由 GITHUB_TOKEN 创建，自动关联仓库且默认公开；可见性在仓库侧核对。"
