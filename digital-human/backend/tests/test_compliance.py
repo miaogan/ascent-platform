@@ -311,7 +311,7 @@ def client(monkeypatch):
     from fastapi.testclient import TestClient
 
     import services.api.main as api_main
-    # TestClient 的来源不是 127.0.0.1，显式当本机 admin（与桌面端一致），
+    # TestClient 的来源不是 127.0.0.1，显式当本机 admin（与本地浏览器开发一致），
     # 否则 /compliance/stamp 的 user+ 门槛会 403。
     monkeypatch.setattr(api_main, "_is_local", lambda request: True)
     api_main._state.clear()

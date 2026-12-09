@@ -48,7 +48,7 @@ if ($DryRun) {
 
 try {
     if ($Control) {
-        Write-Host "[run] control plane -> http://127.0.0.1:8765" -ForegroundColor Green
+        Write-Host "[run] Python diagnostic control -> http://127.0.0.1:8765" -ForegroundColor Green
         Start-Process -NoNewWindow python -ArgumentList "-m", "uvicorn", "services.control.app:app", "--host", "127.0.0.1", "--port", "8765"
     }
     Write-Host "[run] services ..." -ForegroundColor Green

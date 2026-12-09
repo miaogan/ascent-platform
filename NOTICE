@@ -35,7 +35,7 @@ third-party datasets that are not committed here.
 Bundled browser runtimes
 ------------------------
 
-The digital-human desktop client vendors eight MIT-licensed browser runtimes under
+The digital-human browser client vendors eight MIT-licensed browser runtimes under
 `digital-human/frontend/public/vendor/`. Their upstream notices remain in the
 bundled files.
 

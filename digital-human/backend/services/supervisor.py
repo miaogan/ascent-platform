@@ -310,7 +310,7 @@ class Supervisor:
         supervisor 与 singing 是两个进程，拿不到对方实例；用一条 LatestQueue
         传递 ControlCommand 式的 dict，singing 在 step() 里自取并落到
         ``submit_song`` / ``cancel_current``。与 libs/packets.ControlCommand
-        是同一条语义（见 contracts/services.json 的 commands）。
+        是同一条语义。
         """
         q = self.svc_cmds.get("singing")
         if q is None:

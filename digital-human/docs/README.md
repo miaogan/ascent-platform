@@ -36,7 +36,7 @@
 
 - [本地实时数字人架构设计](research/architecture.md)
 - [架构现状核对](research/architecture-review.md)
-- [Go 编排迁移决策记录](research/go-orchestration-decision.md)
+- [Go 编排迁移决策（已终止）](research/go-orchestration-decision.md)
 - [架构评估 v2](research/architecture-v2.md)
 - [数字人路线图](research/digital-twin-roadmap.md)
 - [工作量估算](research/effort-estimate.md)

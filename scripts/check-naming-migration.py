@@ -83,6 +83,11 @@ ERIS44_RENAMES = {
     ("digital-human/ldt-mvp/docs/wheel-audit.md", "digital-human/docs/research/wheel-audit.md"),
     ("digital-human/ldt-mvp/docs/evidence/", "digital-human/docs/evidence/backend-runtime/"),
 }
+# ERIS-45 removed this experimental target after ERIS-44. Keep the historical
+# rename in the migration record, but do not require the deleted target to exist.
+ERIS44_REMOVED_TARGETS = {
+    "digital-human/control-plane/",
+}
 LEGACY_TOP_LEVEL_ROOTS = {old.rstrip("/") for old, _ in TOP_LEVEL_RENAMES}
 REFERENCE_ROOTS = (
     "README.md",
@@ -336,7 +341,10 @@ def main() -> int:
                     failures.append(
                         f"legacy Digital Human directory is still tracked: {old_path}"
                     )
-                if not any(relative.startswith(new_path) for relative in tracked):
+                if (
+                    new_path not in ERIS44_REMOVED_TARGETS
+                    and not any(relative.startswith(new_path) for relative in tracked)
+                ):
                     failures.append(
                         f"semantic Digital Human directory is missing: {new_path}"
                     )

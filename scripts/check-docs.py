@@ -23,7 +23,6 @@ FILES = [
     *sorted((ROOT / "digital-human" / "docs").glob("**/*.md")),
     ROOT / "digital-human" / "backend" / "README.md",
     ROOT / "digital-human" / "frontend" / "README.md",
-    ROOT / "digital-human" / "control-plane" / "README.md",
     ROOT / "digital-human" / "scripts" / "README.md",
 ]
 LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")

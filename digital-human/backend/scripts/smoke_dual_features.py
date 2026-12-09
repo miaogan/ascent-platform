@@ -8,12 +8,11 @@
   4. 歌词对齐 heuristic 降级
   5. build_singing_engine 工厂 + passthrough streaming
   6. Fan-out: converted_audio == converted_audio_mouth（seq 完全一致）
-  7. Contracts v1.1.0 + 9 topic + 12 service + 3 新命令
-  8. Supervisor MODE_PROCS + QUEUE_SIZES
-  9. SingingService 独立构造 + submit_song → DONE
-  10. DialogueService fan-out getattr 兜底
-  11. Supervisor --dry-run 四模式
-  12. 全量 pytest 零回归
+  7. Supervisor MODE_PROCS + QUEUE_SIZES
+  8. SingingService 独立构造 + submit_song → DONE
+  9. DialogueService fan-out getattr 兜底
+  10. Supervisor --dry-run 四模式
+  11. 全量 pytest 零回归
 
 用法：
     python scripts/smoke_dual_features.py
@@ -132,18 +131,8 @@ def main() -> None:
     chk("audio+mouth seq 相同", seqs_a == seqs_m, f"a={seqs_a} m={seqs_m}")
     chk("包含 seq 0–4", {0,1,2,3,4} <= set(seqs_a))
 
-    # -------- 7 Contracts --------
-    print("\n[7] Contracts registry")
-    from libs.contracts import load_contracts
-    ctr = load_contracts()
-    chk("version=1.1.0", ctr.version == "1.1.0")
-    chk("services=12 topics=9", len(ctr.services)==12 and len(ctr.topics)==9)
-    chk("svc.singing + 新 topics",
-        "svc.singing" in ctr.services and "singing_audio" in ctr.topics and "converted_audio_mouth" in ctr.topics)
-    chk("3 新命令", all(c in ctr.commands for c in ("submit_song","stop_song","set_singing_engine")))
-
-    # -------- 8 Supervisor --------
-    print("\n[8] Supervisor 拓扑")
+    # -------- 7 Supervisor --------
+    print("\n[7] Supervisor 拓扑")
     from services import supervisor as sup
     chk("singing/duet 分组", Mode.SINGING in sup.MODE_PROCS and Mode.DUET in sup.MODE_PROCS)
     chk("MODE_PROCS[singing]={avatar,singing}", set(sup.MODE_PROCS[Mode.SINGING]) == {"avatar","singing"})
@@ -157,8 +146,8 @@ def main() -> None:
         and "capture" not in sup.MODE_PROCS[Mode.SINGING])
     chk("QUEUE_SIZES 含新队列", all(k in sup.QUEUE_SIZES for k in ("converted_audio_mouth","singing_audio")))
 
-    # -------- 9 SingingService --------
-    print("\n[9] SingingService 独立构造 + submit_song → DONE")
+    # -------- 8 SingingService --------
+    print("\n[8] SingingService 独立构造 + submit_song → DONE")
     from libs.mode import SharedState
     from libs.queues import LatestQueue as LQ
     from services.singing.main import SingingService
@@ -191,22 +180,22 @@ def main() -> None:
     finally:
         svc.teardown()
 
-    # -------- 10 DialogueService fan-out --------
-    print("\n[10] DialogueService fan-out getattr 兜底")
+    # -------- 9 DialogueService fan-out --------
+    print("\n[9] DialogueService fan-out getattr 兜底")
     from services.dialogue.main import DialogueService
     svc2 = DialogueService(cfg, {"converted_audio": LQ(8, ctx=ctx)}, mp.Event())
     svc2.out_q_mouth = None
     chk("getattr 兜底", getattr(svc2, "out_q_mouth", None) is None)
 
-    # -------- 11 Supervisor --dry-run 四模式 --------
-    print("\n[11] Supervisor --dry-run 四模式")
+    # -------- 10 Supervisor --dry-run 四模式 --------
+    print("\n[10] Supervisor --dry-run 四模式")
     for m in ("mirror","avatar","singing","duet"):
         r = subprocess.run(["python","-m","services.supervisor","--config","configs/default.yaml",
                             "--mode",m,"--dry-run"], capture_output=True, text=True)
         chk(f"--mode {m} OK (exit={r.returncode})", r.returncode == 0, r.stderr[:80])
 
-    # -------- 12 全量 pytest --------
-    print("\n[12] 全量 pytest 零回归")
+    # -------- 11 全量 pytest --------
+    print("\n[11] 全量 pytest 零回归")
     r = subprocess.run(["python","-m","pytest","tests/","-q","--tb=line"],
                        capture_output=True, text=True)
     last = r.stdout.strip().split("\n")[-1]

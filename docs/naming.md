@@ -62,7 +62,7 @@ Ascent 由 Go 服务平台、Python 服务、TypeScript 前端、部署资源、
 
 - API 路由、JSON 键、数据库 schema、数据库对象和持久化路径；
 - 已发布环境变量、Compose 服务名、容器名、端口、卷名和外部 URL；
-- 已发布脚本命令、发布包名、桌面打包标识和安装路径；
+- 已发布脚本命令和非桌面 Web 契约；历史桌面打包标识自 ERIS-45 起不再有效；
 - 框架强制名称及生成文件名；
 - `third_party/`、`vendor/`、`third-party-licenses/`、外部许可证和明确生成的
   文件；

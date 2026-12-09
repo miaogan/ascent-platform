@@ -7,8 +7,7 @@
 * **当前实现直接 put ndarray**（``data`` 字段），跨进程经 ``mp.Queue``
   pickle 拷贝。720p BGR 帧约 2.7MB，pickle 开销实测可接受，故暂未上
   共享内存。``shm_name`` 是**预留字段**：日后帧率/分辨率上来、pickle
-  成为瓶颈时，再引入 shm 模块并切换到"描述符 + 引用"模式（契约里
-  ``transport: shm`` 同样是预留，见 contracts/services.json）。
+  成为瓶颈时，再引入 shm 模块并切换到"描述符 + 引用"模式。
 
 本模块仅依赖 numpy，不依赖 cv2 / torch，方便在任意进程里导入。
 """
@@ -39,8 +38,7 @@ class VideoPacket:
 
     ``data`` 可以是 ndarray（同进程调试用），也可以是共享内存名（跨进程）。
     当前生产路径由 ``libs.queues.LatestQueue`` 经 ``mp.Queue`` 投递，帧内容走 pickle；
-    零拷贝共享内存由 ``libs.shm_ring`` 提供（P1.0 原型，尚未接入生产链路），见
-    ``docs/research/go-orchestration-decision.md``。
+    零拷贝共享内存由 ``libs.shm_ring`` 提供，但仍属于未接入生产链路的原型。
     """
 
     pts_ns: int
@@ -99,8 +97,7 @@ class AudioPacket:
 # 控制面
 # ---------------------------------------------------------------------------
 
-# set_mode 原先漏在这里，但 Supervisor.send 一直在处理它（契约注册表也要它，
-# 见 contracts/services.json 的 commands）——补上以消除两处不一致。
+# set_mode 原先漏在这里，但 Supervisor.send 一直在处理它——补上以消除两处不一致。
 # set_profile 同理：Profile 与 Mode 正交，切换面具不改记忆、不改模型。
 VALID_CMDS = frozenset(
     {"start", "stop", "set_mode", "set_model", "set_pitch", "set_buffer", "mute",

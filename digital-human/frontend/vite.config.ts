@@ -12,7 +12,19 @@ const ttsProxy = {
     rewrite: (p: string) => p.replace(/^\/tts/, ''),
   },
 }
-
+const apiProxy = {
+  '/api': {
+    target: apiTarget,
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/api/, ''),
+  },
+}
+const wsProxy = {
+  '/ws': {
+    target: apiTarget.replace(/^http/, 'ws'),
+    ws: true,
+  },
+}
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -39,20 +51,17 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       ...ttsProxy,
-      '/api': {
-        target: apiTarget,
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, ''),
-      },
-      '/ws': {
-        target: apiTarget.replace(/^http/, 'ws'),
-        ws: true,
-      },
+      ...apiProxy,
+      ...wsProxy,
     },
   },
   preview: {
     port: 4173,
     strictPort: true,
-    proxy: ttsProxy,
+    proxy: {
+      ...ttsProxy,
+      ...apiProxy,
+      ...wsProxy,
+    },
   },
 })

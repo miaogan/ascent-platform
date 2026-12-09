@@ -270,3 +270,28 @@ ERIS-40 在上述验证基础上重新运行了改名直接影响的门禁：
 | `digital-human/ldt-mvp/docs/rbac-matrix.md` | “LDT 数字分身”标题 | “数字人 / Digital Human”标题 |
 | `digital-human/ldt-mvp/docs/obs-checklist.md` | `LDT` 音频源和数字分身演示 | `Digital Human Audio` 与数字人演示 |
 | Web/Electron/API/Control/CLI | `LDT-MVP 数字人` 或 `LDT 数字人` | “数字人”或 `Digital Human`；兼容标识不变 |
+
+## 2026-12-09 Digital Human Web-only 收敛
+
+ERIS-45 按产品决策删除数字人桌面形态和 Go 控制面实验链。`digital-human/` 从
+“浏览器 Web + Electron 桌面壳 + Go control-plane”收敛为浏览器 Web 产品：
+
+| 已移除路径或能力 | 替代或保留项 |
+| --- | --- |
+| `digital-human/control-plane/` | 浏览器和 FastAPI 主链路；历史决策保留在 `digital-human/docs/research/go-orchestration-decision.md` |
+| `digital-human/frontend/electron/main.cjs` | 标准 Vite Web 开发、`dist/` 静态构建和同源反向代理 |
+| `digital-human/frontend/electron/preload.cjs` | 浏览器直接使用既有 HTTP/WebSocket/SSE API，无 IPC bridge |
+| `electron`、`electron-builder` 依赖、脚本、`appId` 和 `dist-electron` 构建配置 | `package.json` 仅保留浏览器依赖；lockfile 同步删除桌面包 |
+| `backend/services/runtime.py`、`tests/test_runtime_host.py` | Python `services/supervisor.py` 和既有本地媒体链路 |
+| `backend/libs/contracts.py`、`backend/contracts/services.json`、`tests/test_contracts.py` | 当前 Web/FastAPI 服务边界文档；无跨语言注册表 |
+| `tests/test_shm_cross_language.py`、Go `shmprobe` | 纯 Python `libs/shm_ring.py` 原型与历史基准；未接入生产链路 |
+| `backend/.ldt-python.example` | Python 启动由现有脚本和环境选择逻辑负责 |
+| `digital-human-control-plane` CI job | `digital-human-web` 中的 lint、typecheck、测试和生产 Web 构建检查 |
+
+保留的浏览器能力包括文件上传/下载、录音、WebSocket、SSE、Live2D/WebGL、本地会话
+存储和无障碍行为。`8765` 仅保留给可选的 Python 本地诊断入口；Go 服务不再占用该
+端口，`start-dev` 主链路仍使用 FastAPI 和 Vite。
+
+回滚方式是恢复本表左侧路径和同一提交中的引用修改，重新安装 lockfile 依赖并运行
+前端、后端和 CI 检查；不得强推或覆盖后续提交。历史实现通过 Git 追溯，不再作为
+当前运行入口。

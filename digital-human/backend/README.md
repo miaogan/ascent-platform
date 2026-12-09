@@ -2,8 +2,7 @@
 
 `backend/` 是数字人的 FastAPI 主后端，负责实时采集、对话编排、ASR、TTS、
 形象/口型、唱歌、人格领域状态、面向记忆的产品行为和 `frontend/` 使用的本地 API。
-它由 `../scripts/start-dev.*` 直接启动，独立于 `../control-plane/` 的 Go
-编排实验链。
+它由 `../scripts/start-dev.*` 直接启动，是浏览器 Web 客户端的业务 API。
 
 此后端包含 ERIS-8 NexusFlow 融合适配器。旧模型和记忆适配器仅用于显式开发模式，
 绝不是融合运行时降级。`libs/nexusflow.py` 负责认证、Trace、重试、SSE、嵌入、
@@ -45,7 +44,6 @@ python -m pytest tests/test_lipsync.py tests/test_api_drive.py -q
 
 ```text
 configs/             配置示例；真实本地配置被忽略
-contracts/           跨语言服务和消息契约
 data/                忽略的本地运行状态、人格记录和授权素材
 libs/                对话、记忆、人格、自主性、安全和媒体辅助代码
 models/              忽略的本地模型权重
@@ -56,7 +54,7 @@ services/avatar/     本地口型和形象引擎
 services/singing/    本地唱歌转换适配器
 services/dialogue/   实时 ASR -> 模型 -> TTS Worker
 scripts/             检查、探测、迁移和本地媒体脚本
-tests/               后端与契约测试
+tests/               后端、API 与媒体链路测试
 ```
 
 ## 仅本地模型与媒体数据

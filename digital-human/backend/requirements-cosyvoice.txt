@@ -77,7 +77,7 @@ onnx==1.16.0
 onnxruntime==1.18.0
 
 # ---- 项目自己的运行时（这个环境要直接跑 services/api，不能只装 CosyVoice） ----
-# 不然桌面端把 LDT_PYTHON 指过来，后端一启动就 ModuleNotFoundError。
+# 不然本地 Web 开发环境把 LDT_PYTHON 指过来，后端一启动就 ModuleNotFoundError。
 fastapi>=0.110
 uvicorn[standard]>=0.29      # [standard] 必须：裸 uvicorn 没有 WebSocket 实现
 pydantic>=2.6

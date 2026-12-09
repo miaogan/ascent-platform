@@ -1,8 +1,8 @@
 # Digital Human
 
-`digital-human/` 是导入 Ascent 单仓的数字人项目。当前结构把 React/Electron
-前端、FastAPI 主后端、独立 Go 控制面、当前文档、历史调研和运行证据分开，
-避免再通过旧产品代号判断模块用途。
+`digital-human/` 是导入 Ascent 单仓的 Web-only 数字人项目。当前结构把 React/Vite
+浏览器前端、FastAPI 主后端、当前文档、历史调研和运行证据分开，避免再通过旧产品
+代号判断模块用途。项目不再提供 Electron 桌面壳或 Go 控制面。
 
 本快照包含 NexusFlow 融合适配器。`nexusflow.enabled: true` 时，文本生成、流式
 输出、嵌入、知识检索和长期记忆使用 NexusFlow；平台不可用时返回结构化
@@ -37,9 +37,8 @@
 
 ```text
 digital-human/
-  frontend/              React + Electron 桌面前端
+  frontend/              React + Vite 浏览器前端
   backend/               FastAPI、领域逻辑和本地媒体服务
-  control-plane/         独立 Go 编排/控制面实验模块
   docs/
     README.md            文档分类与导航
     current/             当前开发、运行、接口、RBAC 和用户说明
@@ -50,10 +49,10 @@ digital-human/
   docker-compose.yml     本地 PostgreSQL
 ```
 
-`backend/` 是 `start-dev` 启动的 FastAPI 主后端。`control-plane/` 拥有独立的
-`go.mod`，是用于验证 Go 控制面与 Python 运行时宿主边界的实验链，不由
-`start-dev` 启动。产品显示名统一为“数字人 / Digital Human”；历史路径和
-Go 模块标识的保留范围记录在[命名迁移清单](../docs/naming-migration.md)。
+浏览器客户端通过 HTTP/WebSocket 访问 `backend/`。`start-dev` 只启动 PostgreSQL、
+FastAPI 和一个 Vite 浏览器开发服务器；生产构建输出 `frontend/dist/` 静态资源，
+由同源 Web 服务器或反向代理托管。产品显示名统一为“数字人 / Digital Human”；
+已删除的桌面和 Go 实验路径只在[命名迁移清单](../docs/naming-migration.md)中保留历史。
 
 ## 仅本地资产
 
@@ -86,8 +85,8 @@ outputs/
 
 ## 本地开发
 
-前置条件为 Python 3.11 或 3.13、Node.js 18 或更新版本；可选 Docker Desktop 用于
-PostgreSQL 和媒体依赖。
+前置条件为 Python 3.11 或 3.13、Node.js 18 或更新版本，以及 Docker Engine 或
+Docker Desktop（用于 PostgreSQL 和媒体依赖）。浏览器需支持项目使用的 WebGL。
 
 一键启动前后端：
 
@@ -190,7 +189,6 @@ python scripts/check-assets.py
 - [脚本索引](docs/current/scripts.md)
 - [Live2D 浏览器场景](docs/current/live2d-scenarios.md)
 - [后端指南](backend/README.md)
-- [控制面边界](control-plane/README.md)
 
 历史资料位于 `docs/research/`，运行证据位于 `docs/evidence/`。两者都不会被当作
 当前启动入口；需要判断今天能运行什么时，从 `docs/current/` 开始。

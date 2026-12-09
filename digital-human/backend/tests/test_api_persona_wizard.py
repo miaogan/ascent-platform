@@ -69,7 +69,7 @@ def client(tmp_path, monkeypatch):
     api_main._state["cortex"] = None
     api_main._state["memory_store"] = None
     api_main._state["startup_ts"] = 0
-    # TestClient 的来源不是 127.0.0.1，显式当本机 admin（与桌面端一致）
+    # TestClient 的来源不是 127.0.0.1，显式当本机 admin（与本地浏览器开发一致）
     monkeypatch.setattr(api_main, "_is_local", lambda request: True)
 
     with TestClient(api_main.app) as c:

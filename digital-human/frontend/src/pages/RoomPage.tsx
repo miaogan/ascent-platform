@@ -60,7 +60,7 @@ export default function RoomPage() {
   const [tab, setTab] = useState<'fans' | 'stage' | 'admin'>('fans')
 
   // ---- 直播间控制台（主播操控：谁在播 / 什么表情 / 说什么 / 唱什么）----
-  // 这些能力原先散在「情绪」「语音」「点歌」三个独立页签里。Electron 单窗口
+  // 这些能力原先散在「情绪」「语音」「点歌」三个独立页签里。单窗口页面
   // 一次只显示一页，切过去聊天室就没了（WS 断开），等于"直播中没法操控"。
   // 收进聊天室侧栏后才真正是"在聊天室生效"。
   // 直播间主播固定为大肥鱼（鲸鱼娘），跟随全局激活人格，不允许在这里换人
@@ -735,7 +735,7 @@ export default function RoomPage() {
   // 踩过的坑：toggleWelcome / ruleDel 原来是裸 fetch，403/500 照样显示"✓ 已成功"，
   // 刷新后回退——比"点了没反应"更伤信任，它给的是错误的正反馈。
   // 这里用 rt.current.API_BASE 而不是 api.ts 的 http()：后端地址是运行时可配的
-  // （Electron 壳里可能改端口），http() 用的是编译期 config.baseURL。
+  // （开发或部署时可能改端口），http() 用的是编译期 config.baseURL。
   const postApi = async (path: string, payload: any) => {
     const res = await fetch((rt.current.API_BASE || '/api') + path, {
       method: 'POST',

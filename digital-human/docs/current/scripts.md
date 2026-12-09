@@ -15,7 +15,7 @@
 
 | 我想干什么 | 跑哪个 | 期望看到什么 |
 |---|---|---|
-| 把整个项目跑起来 | 根目录 `start-dev.bat` / `bash start-dev.sh` | 打印后端/前端真实地址 |
+| 把整个 Web 项目跑起来 | `digital-human\scripts\start-dev.bat` / `bash digital-human/scripts/start-dev.sh` | 打印后端和浏览器 Web 地址 |
 | 查缺什么素材（按当前配置判定） | `python scripts/check_assets.py` | 每项标 ready / 缺什么 / 怎么补 |
 | 查最小启动素材齐不齐 | `python scripts/bootstrap_min_assets.py --check` | 零素材路线下底图应报就绪 |
 | 确认零素材真的生效 | `python scripts/zero_material.py` | 看 portrait / tts 两条判定 |

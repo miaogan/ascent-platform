@@ -6,7 +6,7 @@
  *      观众点一下就能藏起来的角标等于没有；
  *   2. **文案由后端下发**（/compliance/ai-label）——标识是合规事实，
  *      改措辞应该改配置，不该让每个页面各写一份（写死必然漏标）；
- *   3. **取不到配置也照常显示**——后端没起、Electron 换了端口，都退回内置
+ *   3. **取不到配置也照常显示**——后端没起、开发端口变化，都退回内置
  *      文案。宁可措辞与配置不一致，也不能出现"画面里没有任何标识"。
  *      只有后端**明确**返回 enabled=false 才隐藏（那是显式关掉的配置选择）。
  */
@@ -33,7 +33,7 @@ const FALLBACK: LabelData = {
   notice: '本画面由人工智能生成合成，人物形象与声音均为虚拟，非真人。',
 }
 
-/** 与 RoomPage.pickApi 同一组候选：开发走 Vite proxy，Electron 直连本地端口。 */
+/** 与 RoomPage.pickApi 同一组候选：开发走 Vite proxy，本地调试可直连后端端口。 */
 function candidates(): string[] {
   const list: string[] = []
   try {

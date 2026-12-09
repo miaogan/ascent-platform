@@ -111,7 +111,7 @@ export function isCapabilityUnavailable(e: unknown): boolean {
 
 // ============ 训练取消（纯契约层：URL + 响应映射 + 中文文案，零 fetch） ============
 // 本段只产出「端点语义 + 文案」，不发起请求：该页的数据走「多基址探测 + X-Session-Token」
-// 通道，而 http() 固定走 config.baseURL(/api)，把取消也封进 http() 会造成桌面壳下
+// 通道，而 http() 固定走 config.baseURL(/api)，把取消也封进 http() 会造成运行时端口下
 // 「列表能连、取消必失败」的通道错配。传输单点留在 VoiceModelPage。
 // 文案只在这里产出（唯一产地），页面不得另写 if 链，避免两处宿主文案漂移。
 

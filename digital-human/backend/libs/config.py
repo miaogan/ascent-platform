@@ -194,7 +194,7 @@ class DialogueConfig:
     tts_nexusflow_project: str = ""
     tts_nexusflow_persona_models: dict = field(default_factory=dict)
     tts_nexusflow_timeout_s: float = 300.0
-    # Reference/voice-model control plane. "local" is the explicit rollback
+    # Reference/voice-model service surface. "local" is the explicit rollback
     # path; the default uploads references and creates shared Profile/version IDs.
     voice_ref_backend: str = "nexusflow"
     voice_nexusflow_authorization_source: str = ""

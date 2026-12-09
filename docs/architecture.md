@@ -26,7 +26,7 @@ Ascent 将学习者产品与可复用平台能力分离。两者一起部署，�
 
 ### 数字人 / Digital Human（`digital-human/`）
 
-- 数字人后端、桌面客户端、实时形象驱动、采集和媒体同步；
+- 数字人 FastAPI 后端、React/Vite 浏览器客户端、实时形象驱动、采集和媒体同步；
 - 本地口型、形象驱动、唱歌和实时交互流水线。声音克隆与 TTS 授权/推理调用
   NexusFlow 共享语音边界；旧本地 TTS 引擎仅作为有期限的兼容路径保留；
 - 使用 `dialogue.voice_ref_backend: nexusflow` 时，人格引用和语音模型操作使用

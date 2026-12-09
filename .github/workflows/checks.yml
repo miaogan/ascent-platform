@@ -168,7 +168,7 @@ jobs:
           GRAFANA_ADMIN_PASSWORD: ci-not-a-secret
         run: docker compose -f deploy/docker-compose.yml config --quiet
 
-  public-tts:
+  digital-human-web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -187,25 +187,15 @@ jobs:
       - name: Install frontend dependencies
         working-directory: digital-human/frontend
         run: npm ci --ignore-scripts
-      - name: Test frontend TTS client
+      - name: Lint Web frontend
+        working-directory: digital-human/frontend
+        run: npm run lint
+      - name: Typecheck Web frontend
+        working-directory: digital-human/frontend
+        run: npm run typecheck
+      - name: Test Web frontend
         working-directory: digital-human/frontend
         run: npm test
-      - name: Build public quick case
+      - name: Build production Web assets
         working-directory: digital-human/frontend
         run: npm run build
-
-  digital-human-control-plane:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: digital-human/control-plane
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: digital-human/control-plane/go.mod
-          cache: false
-      - name: Test control plane
-        run: go test ./...
-      - name: Vet control plane
-        run: go vet ./...

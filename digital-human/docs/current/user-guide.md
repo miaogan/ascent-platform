@@ -8,7 +8,7 @@
 
 ## 0. 这是什么
 
-一台跑在**你自己电脑上**的数字人平台。它把四件事拼成一个能长期"活着"的分身：
+一个通过浏览器访问、并由 FastAPI 后端承载本地能力的数字人 Web 平台。它把四件事拼成一个能长期"活着"的分身：
 
 - **人格档案**：六段结构化人设（身份、语气、价值观、禁语、私密/公开两套边界、AI 披露），是可 diff、可回滚的文件，不是一段 prompt。
 - **三层记忆**：聊过的每句话先入库再召回——事件（发生过什么）、事实（知道什么）、关系（她怎么看你）。所以她会记得上次聊过的事。
@@ -25,14 +25,14 @@
 
 | 依赖 | 用途 | 没有会怎样 |
 |---|---|---|
-| Docker Desktop | 本机 PostgreSQL | 记忆自动退回 SQLite，能用但行为有差异，正式使用请装 |
+| Docker Engine 或 Docker Desktop | 本机 PostgreSQL | 记忆自动退回 SQLite，能用但行为有差异，正式使用请装 |
 | Python 3.13 + 项目依赖 | 后端 API | 起不来 |
 | Node 18+ | 前端页面 | 起不来 |
 | torch（可选） | 真实音色 TTS | 退回 EdgeTTS：能出声，但不是你的音色、也没有情感韵律 |
 
 ### 1.2 启动
 
-Windows 双击 **`start-dev.bat`**；macOS/Linux 跑 **`bash start-dev.sh`**。
+Windows 运行 **`digital-human\scripts\start-dev.bat`**；macOS/Linux 运行 **`bash digital-human/scripts/start-dev.sh`**。启动后用浏览器打开脚本打印的 Web 地址。
 
 脚本会依次：生成 `configs/default.yaml`（首次）→ 启动 PG 容器 → 探测端口（后端从 8766、前端从 5173 自动顺延）→ 起后端和前端 → 打印真实地址。
 
@@ -50,7 +50,7 @@ Windows 双击 **`start-dev.bat`**；macOS/Linux 跑 **`bash start-dev.sh`**。
 
 ### 1.4 停止
 
-跑 `stop-dev.bat` / `stop-dev.sh`。PG 容器会保活，数据不丢。
+运行 `digital-human\scripts\stop-dev.bat` 或 `bash digital-human/scripts/stop-dev.sh`。PG 容器会保活，数据不丢。
 
 ---
 

@@ -7,7 +7,7 @@ supervisor 编排的全链路服务（麦克风/摄像头/口型），这层只�
 文本对话（最稳，先跑通）+ 实时语音对话（WebSocket，mock ASR/TTS 占位）。
 
 解耦设计：
-  桌面端 ──HTTP/WS──▶ 本 API Server ──内部函数调用──▶ Cortex / Memory / Persona
+  浏览器 ──HTTP/WS──▶ 本 API Server ──内部函数调用──▶ Cortex / Memory / Persona
                       │
                       └──不碰──▶ services/dialogue/main.py（保留给本地全链路）
 
@@ -1554,7 +1554,7 @@ def require_role(request: Request, min_role: str) -> tuple[str, str]:
 
 
 # ---- CORS ----
-# 桌面端 Electron 壳的 file:// 协议 + 本地 http://localhost:5173 都允许
+# 浏览器 Web 开发服务器、同源静态预览和本地 API 调试都允许
 # 注意 allow_origins=["*"] 与 allow_credentials=True 同时开是浏览器规范明令
 # 禁止的组合（ credentialed 请求不接受通配来源 ），这里按"本地开发"显式列白名单，
 # 不靠通配符。接口本身也只听回环（见 CLI 的 host 校验）。
@@ -1567,7 +1567,6 @@ def require_role(request: Request, min_role: str) -> tuple[str, str]:
 _LOCAL_ORIGINS = [
     "http://127.0.0.1", "http://localhost",
     "http://[::1]",
-    "file://",
 ]
 _LOCAL_PORTS = (5173, 5174, 8000, 8080, 8081, 8766, 8888, 8899, 9000, 3000)
 app.add_middleware(

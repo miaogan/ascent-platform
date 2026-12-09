@@ -45,7 +45,7 @@ python .\scripts\check-speech-e2e.py
 `tts` 工作流节点，确认工作流输出只包含 `asset_id` 元数据，检查 ASR 资产边界，并
 检查结构化无效请求响应。脚本会删除自己创建的资产。
 
-验证 `/demo` 时，构建并预览桌面客户端：
+验证 `/demo` 时，构建并预览浏览器 Web 客户端：
 
 ```powershell
 cd digital-human\frontend

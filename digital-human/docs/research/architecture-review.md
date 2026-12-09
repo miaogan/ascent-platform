@@ -49,7 +49,7 @@
 > **2026-10-20 变更**：`capture` 已从常驻进程移入 `MODE_PROCS`，只服务 MIRROR / DUET。
 > AVATAR / SINGING 的画面由 `avatar` 从底图（`avatar.portrait`）渲染，**不读 `raw_frames`**，
 > 所以不为这两个模式拉摄像头；`capture` 打不开设备即 `fatal`，放进常驻进程会让没摄像头的
-> 机器连 AVATAR 都起不来。上面这行"常驻"注解已按此更新，现状以 `contracts/services.json`
+> 机器连 AVATAR 都起不来。上面这行"常驻"注解已按此更新，现状以 `已删除的历史服务注册表`
 > 与 `services/supervisor.py` 为准。
 
 ### 队列清单（`supervisor.QUEUE_SIZES`）

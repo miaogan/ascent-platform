@@ -15,8 +15,9 @@
   人格领域状态和本地语音工作流。融合模式下，其文本生成、嵌入、知识检索和长期
   记忆通过[集成契约](docs/digital-human-nexusflow-integration.md)调用 NexusFlow。
 
-数字人内部按职责使用 `frontend/`、`backend/`、`control-plane/` 和
-`docs/current|research|evidence/`；顶层产品目录统一使用小写 `kebab-case`。
+数字人内部按职责使用 `frontend/`、`backend/` 和 `docs/current|research|evidence/`；
+顶层产品目录统一使用小写 `kebab-case`。数字人以浏览器 Web 产品形式提供，不包含
+Electron 桌面发布链路或 Go 控制面。
 入口与运行时目录见[数字人仓库导航](digital-human/README.md)。
 
 Ascent 只支持融合运行时。学习者应用不会启动或降级到独立 Code Learning 栈、
@@ -154,7 +155,7 @@ flowchart LR
   Worker --> Object[(Object storage)]
   Speech --> Object
   Speech --> Model[ASR / TTS provider]
-  Human[digital-human desktop] --> HumanAPI[Local digital-human API]
+  Human[digital-human Web browser] --> HumanAPI[Digital Human FastAPI]
   HumanAPI --> Gateway
   HumanAPI --> Media[Local ASR / TTS / avatar / singing]
 ```
@@ -167,7 +168,7 @@ flowchart LR
 .
 ├── code-learning/          学习者产品、API、Web UI、测试和 Compose 覆盖层
 ├── nexus-flow/              AI 平台、Go 服务、Python AI 服务和控制台
-├── digital-human/         数字人前端、主后端、控制面、分层文档和媒体服务
+├── digital-human/         数字人 Web 前端、FastAPI 后端、分层文档和媒体服务
 ├── deploy/                 Ascent 级本地 Compose 覆盖层和发布资产
 ├── docs/                   权威公开架构、部署、高可用和证据
 └── scripts/                初始化、生命周期、文档和公开树检查
@@ -181,8 +182,7 @@ flowchart LR
 - `nexus-flow/services/` — LlamaIndex 和 Agent Hub 服务
 - `nexus-flow/web/` — React 平台控制台
 - `digital-human/backend/` — Python 对话、形象、媒体和 API 服务
-- `digital-human/frontend/` — React 与 Electron 数字人客户端
-- `digital-human/control-plane/` — 独立 Go 编排/控制面实验链
+- `digital-human/frontend/` — React + Vite 浏览器数字人客户端
 - `digital-human/docs/current/` — 当前接口、运行、权限和用户说明
 
 ## 快速开始：本地单节点栈

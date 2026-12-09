@@ -2,8 +2,7 @@
   "name": "digital-human-frontend",
   "private": true,
   "version": "0.1.0",
-  "description": "Digital Human 桌面端：带头像的数字人 + 对话气泡，HTTP/WebSocket 对接后端 API Server",
-  "main": "electron/main.cjs",
+  "description": "Digital Human 浏览器客户端：带头像的数字人 + 对话气泡，HTTP/WebSocket 对接后端 API Server",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,11 +15,7 @@
     "fetch:whale-girl": "node scripts/fetch-whale-girl.mjs",
     "fetch:whale-girl:check": "node scripts/fetch-whale-girl.mjs --check",
     "test:watch": "vitest",
-    "preview": "vite preview",
-    "electron:dev": "electron . --dev",
-    "electron:start": "electron .",
-    "app": "npm run build && electron .",
-    "electron:build": "electron-builder"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@types/react": "^19.3.0",
@@ -34,23 +29,9 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.1.2",
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.1.2"
-  },
-  "build": {
-    "appId": "com.ldtmvp.desktop",
-    "productName": "Digital Human",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json"
-    ]
   }
 }
