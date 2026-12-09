@@ -207,6 +207,10 @@ python scripts/quickstart.py --mode eval    # 再跑 120 条、四组检索评�
 
 完整 Web 演示路径、数据 manifest、模型许可、重置命令和已知限制见
 [RAG 一键演示与验收](nexus-flow/docs/rag-demo-acceptance.md)。
+当前自研检索指标与 RAGAS 目标闭环的边界见
+[RAGAS 完整闭环](nexus-flow/docs/rag-evaluation-closed-loop.md)；提示词版本、
+发布、trace 与回滚设计见
+[全链路提示词治理](nexus-flow/docs/prompt-governance.md)。
 
 该脚本是 `setup-local.ps1` 与 `local.ps1` 的跨平台等价物：生成强随机密钥、不覆盖
 已有配置、不打印密钥值。其他动作：`--status`、`--down`、`--clean`、`--no-wait`。

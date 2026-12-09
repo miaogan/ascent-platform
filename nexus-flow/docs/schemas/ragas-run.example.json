@@ -1,0 +1,106 @@
+{
+  "schema_version": "ragas-run/v1",
+  "run_id": "rag-20261209-eris47-example",
+  "retry_of_run_id": null,
+  "status": "not_run",
+  "started_at": null,
+  "finished_at": null,
+  "code": {
+    "commit": "bb187c26fcf46f2bae9d35cac325565f6f53b56a",
+    "dirty": false,
+    "image_digest": null
+  },
+  "dataset": {
+    "id": "ascent-rag-acceptance",
+    "version": "2026.12.1",
+    "sha256": "66abb42cb57318979514ecf8da1be5e15a5fdc5c051d98437d5be43cd70f0766",
+    "manifest_path": "nexus-flow/examples/demo/manifest.json",
+    "manifest_sha256": "17e9d72663cf0aa8270672e459f8f49db0189e0ecf90b84971c59a8e97aa99ae",
+    "review_status": "pending"
+  },
+  "rag": {
+    "mode": "hybrid-rerank",
+    "routes": [
+      "vector",
+      "bm25"
+    ],
+    "top_k": 5,
+    "score_threshold": 0.02,
+    "kb_ids": [
+      "${demo_main}"
+    ],
+    "filters": {}
+  },
+  "models": {
+    "embedding": {
+      "name": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dimension": 1024
+    },
+    "reranker": {
+      "name": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "dimension": null
+    },
+    "generator": {
+      "name": "RAG_LLM_MODEL",
+      "revision": "Provider-owned"
+    }
+  },
+  "prompts": [
+    {
+      "prompt_id": "rag.answer.grounding",
+      "version": "candidate-1",
+      "content_sha256": "db6c06ba5dc8b54c252be2f5ef46a262028140d74e03e2251259169263b3fa54",
+      "requested_alias": "candidate",
+      "resolved_alias": "candidate",
+      "variant": null
+    }
+  ],
+  "index": {
+    "collection": "demo_main",
+    "schema_version": "qdrant-rag-v1",
+    "built_at": null
+  },
+  "evaluator": {
+    "name": "ragas",
+    "version": "unpinned",
+    "model": null,
+    "model_revision": null,
+    "prompt_sha256": null,
+    "temperature": 0,
+    "seed": 20261209,
+    "timeout_seconds": 60,
+    "retry": {
+      "max_attempts": 1,
+      "backoff_seconds": 0
+    },
+    "cache": {
+      "enabled": false,
+      "ttl_seconds": null
+    }
+  },
+  "execution": {
+    "command": null,
+    "timeout_seconds": 3600,
+    "max_concurrency": 2,
+    "cost_budget": {
+      "currency": "CNY",
+      "maximum": 0
+    }
+  },
+  "sample_count": 120,
+  "passed": null,
+  "failed": null,
+  "errors": null,
+  "skipped": null,
+  "exit_code": null,
+  "report": null,
+  "trace": {
+    "query_ids": [],
+    "trace_ids": []
+  },
+  "notes": [
+    "Contract example only. The repository does not yet have a RAGAS runner, and this record is not a completed evaluation."
+  ]
+}

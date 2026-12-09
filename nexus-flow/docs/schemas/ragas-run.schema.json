@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ascent.local/schemas/ragas-run/v1",
+  "title": "RAGAS run manifest",
+  "description": "Immutable description of one attempted RAG evaluation run.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "status",
+    "started_at",
+    "finished_at",
+    "code",
+    "dataset",
+    "rag",
+    "models",
+    "prompts",
+    "index",
+    "evaluator",
+    "execution",
+    "sample_count",
+    "passed",
+    "failed",
+    "errors",
+    "skipped",
+    "exit_code",
+    "report",
+    "trace"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "ragas-run/v1"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "retry_of_run_id": {
+      "type": ["string", "null"]
+    },
+    "status": {
+      "enum": [
+        "running",
+        "passed",
+        "threshold_failed",
+        "execution_failed",
+        "not_run",
+        "waived"
+      ]
+    },
+    "started_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "finished_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "code": {
+      "type": "object",
+      "required": ["commit", "dirty", "image_digest"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "image_digest": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["id", "version", "sha256", "manifest_path", "manifest_sha256"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "manifest_path": {
+          "type": ["string", "null"]
+        },
+        "manifest_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review_status": {
+          "enum": ["pending", "approved", "rejected"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "rag": {
+      "type": "object",
+      "required": [
+        "mode",
+        "routes",
+        "top_k",
+        "score_threshold",
+        "kb_ids",
+        "filters"
+      ],
+      "properties": {
+        "mode": {
+          "enum": ["keyword", "semantic", "hybrid", "hybrid-rerank"]
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "score_threshold": {
+          "type": "number"
+        },
+        "kb_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filters": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "models": {
+      "type": "object",
+      "required": ["embedding", "reranker", "generator"],
+      "properties": {
+        "embedding": {
+          "$ref": "#/$defs/model"
+        },
+        "reranker": {
+          "$ref": "#/$defs/model"
+        },
+        "generator": {
+          "$ref": "#/$defs/model"
+        }
+      },
+      "additionalProperties": true
+    },
+    "prompts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "prompt_id",
+          "version",
+          "content_sha256",
+          "requested_alias",
+          "resolved_alias"
+        ],
+        "properties": {
+          "prompt_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "content_sha256": {
+            "$ref": "#/$defs/digest"
+          },
+          "requested_alias": {
+            "type": ["string", "null"]
+          },
+          "resolved_alias": {
+            "type": ["string", "null"]
+          },
+          "variant": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "index": {
+      "type": "object",
+      "required": ["collection", "schema_version", "built_at"],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "built_at": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "evaluator": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "model",
+        "model_revision",
+        "prompt_sha256",
+        "temperature",
+        "seed",
+        "timeout_seconds",
+        "retry",
+        "cache"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": ["string", "null"]
+        },
+        "model_revision": {
+          "type": ["string", "null"]
+        },
+        "prompt_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0
+        },
+        "seed": {
+          "type": ["integer", "null"]
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "retry": {
+          "type": "object",
+          "required": ["max_attempts", "backoff_seconds"],
+          "properties": {
+            "max_attempts": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "backoff_seconds": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": true
+        },
+        "cache": {
+          "type": "object",
+          "required": ["enabled", "ttl_seconds"],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "ttl_seconds": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": {
+      "type": "object",
+      "required": [
+        "command",
+        "timeout_seconds",
+        "max_concurrency",
+        "cost_budget"
+      ],
+      "properties": {
+        "command": {
+          "type": ["string", "null"]
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cost_budget": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "sample_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "passed": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "failed": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "errors": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "skipped": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "exit_code": {
+      "type": ["integer", "null"]
+    },
+    "report": {
+      "type": ["object", "null"],
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "additionalProperties": true
+    },
+    "trace": {
+      "type": "object",
+      "required": ["query_ids", "trace_ids"],
+      "properties": {
+        "query_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trace_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "model": {
+      "type": "object",
+      "required": ["name", "revision"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": ["string", "null"]
+        },
+        "dimension": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

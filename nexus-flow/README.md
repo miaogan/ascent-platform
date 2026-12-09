@@ -651,6 +651,12 @@ MEMORY_EMBEDDING_MODEL=text-embedding-3-small
 
 `eval/rag_eval.py` 仅依赖 Python 标准库，用 golden 集调用网关 `/v1/search`（可选 `/v1/chat`）并输出指标；低于 `eval/thresholds.json` 时进程退出码为 1，可直接接入 CI。
 
+本节描述当前已实现的自研检索指标和 LLM-as-judge。RAGAS 标准指标、固定
+evaluator、版本化报告与发布门禁的现状和迁移路径见
+[RAGAS 完整闭环](docs/rag-evaluation-closed-loop.md)；提示词版本、alias、
+审批、trace 和回滚见
+[全链路提示词治理](docs/prompt-governance.md)。
+
 | 指标 | 含义 |
 | --- | --- |
 | `recall_at_k` | top-k 命中的相关条目数 / 标注相关数 |

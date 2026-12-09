@@ -10,6 +10,10 @@
 | 调试/排障 | [用户使用指南 · 智能问答](./user-guide.md#33-智能问答) | 运行轨迹坞、调试画布、步骤回放、子 Agent 内部循环、上下文统计、重新问答与回退 |
 | 集成开发 | [用户使用指南 · API 速查](./user-guide.md#4-api-速查) | 认证方式、接口清单、OpenAI 兼容端点、Webhook 签名 |
 | 运维/SRE | [部署指南](./deployment.md) | Kubernetes 部署、HPA、存储、沙箱后端、功能开关与回滚 |
+| RAG 演示与检索评测 | [一键演示与验收](./rag-demo-acceptance.md) | manifest、真实模型、120 条金标、自检、指标和已知边界 |
+| RAGAS 闭环设计 | [RAGAS 完整闭环](./rag-evaluation-closed-loop.md) | 数据集/运行快照/指标/报告/门禁/迁移和验收 |
+| 提示词治理 | [全链路提示词治理](./prompt-governance.md) | 实际入口盘点、不可变版本、alias、审批、渲染、trace 和回滚 |
+| 评测与提示词关联 | [全链路关联](./rag-eval-prompt-traceability.md) | 端到端架构、能力矩阵、P0 范围和分阶段实施 |
 | 语音能力 | [离线 ASR/TTS](./speech-capabilities.md) | `asset_id`、应用接口、工作流节点、队列/超时、计费审计与失败语义 |
 | 语音工作台 | [共享语音训练与产物](./voice-workbench.md) | 素材/授权、能力 schema、训练任务、产物、版本、grant 与归档 |
 | 共享声线 | [共享语音底座](./shared-voice-foundation.md) | Profile、授权、模型版本、训练、产品 grant、审计、迁移与回滚 |

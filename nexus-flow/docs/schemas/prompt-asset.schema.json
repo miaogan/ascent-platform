@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ascent.local/schemas/prompt-asset/v1",
+  "title": "Prompt asset version",
+  "description": "Immutable governed prompt asset version.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "prompt_id",
+    "version",
+    "content",
+    "content_sha256",
+    "owner",
+    "purpose",
+    "variables",
+    "supported_models",
+    "scopes",
+    "lifecycle",
+    "created_at",
+    "published_at",
+    "change_summary",
+    "review"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "prompt-asset/v1"
+    },
+    "prompt_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "supersedes": {
+      "type": ["string", "null"]
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    },
+    "content_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "required",
+          "sensitive",
+          "max_chars"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "type": {
+            "enum": ["string", "number", "boolean", "object", "array"]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "max_chars": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "allowed_values": {
+            "type": "array"
+          },
+          "pattern": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "supported_models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["provider", "model", "revision"],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "model_constraints": {
+      "type": "object",
+      "properties": {
+        "temperature": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 2
+        },
+        "top_p": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "max_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "seed": {
+          "type": ["integer", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "scopes": {
+      "type": "object",
+      "required": ["tenants", "environments", "products"],
+      "properties": {
+        "tenants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "lifecycle": {
+      "enum": [
+        "draft",
+        "candidate",
+        "approved",
+        "published",
+        "deprecated",
+        "disabled"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "published_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "change_summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "render_limits": {
+      "type": "object",
+      "properties": {
+        "max_rendered_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "unknown_variables": {
+          "const": "error"
+        }
+      },
+      "additionalProperties": true
+    },
+    "review": {
+      "type": "object",
+      "required": ["status", "risk", "reviewers", "reviewed_at", "evidence"],
+      "properties": {
+        "status": {
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "risk": {
+          "enum": ["low", "medium", "high"]
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reviewed_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "tags": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": true
+}

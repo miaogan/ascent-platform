@@ -22,6 +22,9 @@
 | 本地性能证据 | [容量](capacity.md) |
 | 测试矩阵与证据 | [测试](testing.md) |
 | 分场景全栈证据 | [ERIS-21 E2E 场景](e2e-scenarios/README.md) |
+| RAGAS 评测闭环与实施验收 | [RAGAS 完整闭环](../nexus-flow/docs/rag-evaluation-closed-loop.md) |
+| 提示词资产、发布与回滚治理 | [全链路提示词治理](../nexus-flow/docs/prompt-governance.md) |
+| 评测、提示词与 trace 端到端关联 | [RAG 评测与提示词全链路关联](../nexus-flow/docs/rag-eval-prompt-traceability.md) |
 | 公开树审计与安全态势 | [安全审计](security.md) |
 | 成对发布清单与回滚 | [发布](release.md) |
 | 第三方与内容许可 | [许可](licensing.md) |

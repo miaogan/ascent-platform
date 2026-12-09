@@ -2,6 +2,12 @@
 
 本页是 NexusFlow Web-only RAG 演示的权威运行说明。入口始终从仓库根目录执行：
 
+本页验证的是当前已落地的演示和检索评测。RAGAS 标准指标、evaluator、报告门禁
+和提示词治理的现状与目标分别见
+[RAGAS 完整闭环](./rag-evaluation-closed-loop.md)、
+[全链路提示词治理](./prompt-governance.md) 和
+[评测与提示词全链路关联](./rag-eval-prompt-traceability.md)。
+
 ```bash
 python scripts/quickstart.py                 # 默认 demo；启动后导入数据并自检
 python scripts/quickstart.py --mode smoke    # 只启动基础设施和服务

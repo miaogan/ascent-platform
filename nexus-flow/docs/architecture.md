@@ -672,9 +672,14 @@ message SearchResponse {
 | 引用点击 | 隐式 | 哪段上下文被采信 | 调整 chunk 权重/排序 |
 | 答案纠错 | 显式 | 人工给出正确表述 | 微调/构建评测集 |
 | 无结果/低分查询 | 隐式 | 召回不足或索引缺口 | 补数据、调切块 |
-| RAGAS 自动评估 | 系统 | 忠实度/相关性打分 | 回归评测、上线门禁 |
+| RAGAS 自动评估（目标） | 系统 | 标准指标与固定 evaluator；当前由自研 judge 提供近似评分 | 回归评测、上线门禁 |
 
-> 落地状态：点赞/点踩（检索页与问答页）、引用点击已实现并落库；问答页「没帮助」后可提交纠正答案（`corrected_answer`）并随评分落库；无结果查询由 `eval/rag_eval.py` 与低分查询 API 覆盖；RAGAS / LLM-as-judge 语义评分由 `eval/judge.py` 提供（需配置 LLM Key）。
+> 落地状态：点赞/点踩（检索页与问答页）、引用点击已实现并落库；问答页「没帮助」后可提交纠正答案（`corrected_answer`）并随评分落库；无结果查询由 `eval/rag_eval.py` 与低分查询 API 覆盖；LLM-as-judge 语义评分由 `eval/judge.py` 提供（需配置 LLM Key）。
+
+> 准确边界：当前 `eval/judge.py` 是自研 LLM-as-judge，输出
+> faithfulness / relevancy / completeness，不能等同于已接入 RAGAS 标准指标。
+> 完整设计、报告 schema 和迁移路径见
+> [RAGAS 完整闭环](./rag-evaluation-closed-loop.md)。
 
 ### 14.2 反馈数据模型
 
@@ -755,7 +760,8 @@ message FeedbackEvent {
 | 引用规则校验 | 已实现 | `--with-chat`：citation_validity / hit_rate / inline_marker_rate |
 | 阈值门禁 | 已实现 | `eval/thresholds.json` + `make eval-rag`，低于阈值退出码 1 |
 | 低分归因 / 回归集导出 | 已实现 | `eval/analyze_feedback.py`：五类归因 + `eval/regressions.jsonl` |
-| RAGAS / LLM-as-judge | 已接入（需 LLM Key） | `eval/judge.py`：faithfulness / relevancy / completeness |
+| 自研 LLM-as-judge | 已实现（需 LLM Key） | `eval/judge.py`：faithfulness / relevancy / completeness |
+| RAGAS 标准指标与闭环 | 未实现 | 目标见 [RAGAS 完整闭环](./rag-evaluation-closed-loop.md) |
 | 在线降权 / 灰度回灌 | 已实现 | 检索 `FeedbackPenalty`（累计负反馈降权）；`GET /v1/corrected-answers` 供 agent-hub 检索前置回灌 |
 
 ## 15. 多租户与权限治理
@@ -851,7 +857,12 @@ LightRAG 支持两种检索模式：Local 模式聚焦实体邻域的局部细�
 
 ### 19.1 Prompt 版本管理
 
-所有提示词托管于 Langfuse，支持按租户/场景打标、动态热拉取与无感热更新；新版本以 A/B 实验灰度，指标劣化一键回滚。
+目标是由持久化提示词资产控制面统一托管，支持不可变版本、内容哈希、按租户/
+场景解析 alias、审批、灰度和回滚。当前只落地 Go 进程内最小 registry：
+`answer.grounding` 的名称和版本会写入 Answer span，
+`rerank.instruction` 已登记但没有消费点；Agent Hub、judge、NL2SQL 等仍以
+硬编码常量为主。实际盘点、目标 schema 和迁移顺序见
+[全链路提示词治理](./prompt-governance.md)。
 
 ### 19.2 全链路 Tracing
 
