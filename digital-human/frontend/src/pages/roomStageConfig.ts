@@ -58,12 +58,44 @@ const DEFAULT_POSES: Record<string, StageParamPose> = {
  *
  * 公开构建默认没有模型——这是有意的：受限角色素材不能进公开树，仓库也不分发任何
  * Live2D 模型。要在本地看舞台，需要显式配置模型 URL 并以 local profile 构建。
+ *
+ * 情绪表有两个来源，合并后 exp3 优先：
+ *   - `VITE_ROOM_EMOTION_MAP`：标签 → 模型自带表情名（JSON）。模型作者画好的表情
+ *     比参数合成更完整，所以自带表情的模型应当走这条路径。
+ *   - `DEFAULT_POSES`：没有配置映射、或映射里缺某个标签时的参数回落。
  */
 export function stageModelConfig(): StageModelConfig {
   const url = (import.meta.env.VITE_ROOM_MODEL_URL || '').trim()
+  const configured = parseEmotionMap(import.meta.env.VITE_ROOM_EMOTION_MAP)
   const emotions: Record<string, StageEmotion> = {}
   for (const [tag, pose] of Object.entries(DEFAULT_POSES)) {
-    emotions[tag] = { pose }
+    const exp3 = configured[tag]
+    emotions[tag] = exp3 ? { exp3, pose } : { pose }
+  }
+  // 配置里出现但不在默认表里的标签也照样生效，避免模型标签集变更时被静默丢掉。
+  for (const [tag, exp3] of Object.entries(configured)) {
+    if (!(tag in emotions) && exp3) emotions[tag] = { exp3 }
   }
   return { url, emotions }
+}
+
+/**
+ * 解析 `VITE_ROOM_EMOTION_MAP`。
+ *
+ * 这个变量由 scripts/fetch-whale-girl.mjs 写入 .env.local，值是 JSON。解析失败时
+ * 退回空表（全部走参数回落）而不是抛错：配置写坏了不该让整个页面白屏。
+ */
+function parseEmotionMap(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'string' || !raw.trim()) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, string> = {}
+    for (const [tag, name] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof name === 'string' && name.trim()) out[tag] = name.trim()
+    }
+    return out
+  } catch {
+    return {}
+  }
 }

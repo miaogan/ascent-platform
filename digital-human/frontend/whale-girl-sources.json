@@ -1,0 +1,390 @@
+{
+  "schema_version": 1,
+  "description": "鲸鱼娘（DS 鲸鱼娘 / c_0120）不在本仓库分发；本清单记录上游固定 revision、文件哈希与舞台情绪映射，供 scripts/fetch-whale-girl.mjs 在用户确认许可后拉取。",
+  "model": {
+    "key": "whale-girl",
+    "title": "DS 鲸鱼娘（c_0120）",
+    "license": "CC-BY-NC-SA-4.0",
+    "attribution": "上善无形、ZipZipPipe、氵六青；CC BY-NC-SA 4.0；未经商业授权。",
+    "creator": "上善无形 (Uesugi), ZipZipPipe, 氵六青",
+    "terms": [
+      "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh",
+      "https://github.com/A8Chann/dsh-pet-live2d/blob/b313f4a200331101df4aaadcd6f14f5e63d693d9/dsh-live2d-pet/pets/ds-whale-girl/LICENSE"
+    ],
+    "notice": "素材为 CC BY-NC-SA 4.0：署名、非商业性使用、相同方式共享。商业使用（付费内容、带货变现、周边售卖）需分别取得三位版权所有人授权；二创发布须署名且同样以 CC BY-NC-SA 4.0 发布。",
+    "source": {
+      "repository": "https://github.com/A8Chann/dsh-pet-live2d",
+      "revision": "b313f4a200331101df4aaadcd6f14f5e63d693d9",
+      "path": "dsh-live2d-pet/pets/ds-whale-girl"
+    },
+    "base_url": "https://raw.githubusercontent.com/A8Chann/dsh-pet-live2d/b313f4a200331101df4aaadcd6f14f5e63d693d9/dsh-live2d-pet/pets/ds-whale-girl",
+    "dest": "public/models/whale-girl",
+    "entry": "c_0120.model3.json",
+    "files": [
+      {
+        "path": "c_0120.model3.json",
+        "sha256": "4e8b932f37c29ad74faacb59a5820f2fccd4531219c18e51abf4387d9cbeb625",
+        "bytes": 5601
+      },
+      {
+        "path": "model/c_0120.moc3",
+        "sha256": "37d62cc7ebe2fe93350c934a2c023aac44e306833f63d83a130c005e2945ce1c",
+        "bytes": 2119552
+      },
+      {
+        "path": "textures/texture_00.png",
+        "sha256": "d74a8b7ed11f17f086afd22935d27d869b7d6fc19e94486b21445de19483fc0a",
+        "bytes": 1768051
+      },
+      {
+        "path": "textures/texture_01.png",
+        "sha256": "39a6da7736cbae495494be1dde515874a2e4fe72c21f399c47da33924b3d43b9",
+        "bytes": 90177
+      },
+      {
+        "path": "model/c_0120.physics3.json",
+        "sha256": "36b71d419c8692e8831641d16e7c16699792531309658b4d71a3f49fc6a00a9c",
+        "bytes": 38775
+      },
+      {
+        "path": "model/c_0120.cdi3.json",
+        "sha256": "a04133a70c8676a9e8e6e3773d1bd047333791b1d3b84896e73dc57eb489f1c5",
+        "bytes": 28364
+      },
+      {
+        "path": "motions/idle.motion3.json",
+        "sha256": "00364b3e9f4502b04a2794b5d2bd455cc50ac0d6876dc3886d04194e37033a38",
+        "bytes": 45228
+      },
+      {
+        "path": "motions/hammer.motion3.json",
+        "sha256": "73800fe5d76a6378aec56e249bb5ef57a538e763da1566ae5ababe3e6e8db998",
+        "bytes": 10871
+      },
+      {
+        "path": "motions/bubble-gum.motion3.json",
+        "sha256": "c9672aab4e398f7ca096b47511a6b9ad5af65fd3fb62d7388cc6ae5bd67fb820",
+        "bytes": 3470
+      },
+      {
+        "path": "motions/spray-water.motion3.json",
+        "sha256": "98e36262742639074b73faeffcd4da95c5eca4901fd483f93c7a448b1a1f0ee6",
+        "bytes": 404
+      },
+      {
+        "path": "motions/open-case.motion3.json",
+        "sha256": "ef5b088705eb20d7f5a55c3ebed52bd2d7ed64e9faf8cf502e7d4f8e20c57512",
+        "bytes": 1181
+      },
+      {
+        "path": "motions/selfie.motion3.json",
+        "sha256": "5848a992e0ebc4f3447166eb7e38ac678f32d17198b16c0d56048f13b8c2e110",
+        "bytes": 6580
+      },
+      {
+        "path": "motions/selfie-quick.motion3.json",
+        "sha256": "9a93e9ac0aa77c45c2c9dbf33558bc265d3a58c9a73033446483861ec768fcd6",
+        "bytes": 550
+      },
+      {
+        "path": "motions/ketchup.motion3.json",
+        "sha256": "a63332b5a9ad5ad9a9980d9ed32c6c09cabb9cf87a35bc2b3dfceaf3419e342d",
+        "bytes": 7282
+      },
+      {
+        "path": "expressions/facial-red.exp3.json",
+        "sha256": "f9c4b846582dfaa5b2ea6f9b502379bbc2594f8d5de0ddf377ef37ecf2fae429",
+        "bytes": 165
+      },
+      {
+        "path": "expressions/love-eyes.exp3.json",
+        "sha256": "5be7abfa7be644592c4dd6c5a8ebaea0462f9ceb96177764d871a47273bea7af",
+        "bytes": 1319
+      },
+      {
+        "path": "expressions/star-eyes.exp3.json",
+        "sha256": "d4767e003c156c6d7549354dc8caf3ed29925e516b360ab7b9d07da5381ec7f4",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/sparkle.exp3.json",
+        "sha256": "ffda77f41d5a0c9df8c53d10ba459022893d2fb237dacb7f5eb41e07cd3e9ed3",
+        "bytes": 171
+      },
+      {
+        "path": "expressions/heartbeat.exp3.json",
+        "sha256": "21e51341dd14899f67585774b91f59e1928930f29c2f6a95892dd655fced9512",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/excited.exp3.json",
+        "sha256": "25fb0e4d803187eeef9566512c6f96a99e386a5ce1ac1b0ee6bf6773b178d269",
+        "bytes": 1433
+      },
+      {
+        "path": "expressions/sad.exp3.json",
+        "sha256": "c4214cb079d1e6b392e1f48327b51e902a64bef3eb6d807b80ad4e8bef4d641e",
+        "bytes": 754
+      },
+      {
+        "path": "expressions/cry.exp3.json",
+        "sha256": "edf4ff77c26e0cf5d8112bf0d5021738b44d829419314a1a2a97827713120013",
+        "bytes": 1293
+      },
+      {
+        "path": "expressions/angry.exp3.json",
+        "sha256": "ec41aada5b001e9de5cb41cbfd108c7dbed3962fc287e90d6a6ce219d49388ec",
+        "bytes": 1200
+      },
+      {
+        "path": "expressions/dizzy.exp3.json",
+        "sha256": "bc0b82f39cb90864e9cdcb8ac33391fe679c097bb049adad42766877da9c1045",
+        "bytes": 823
+      },
+      {
+        "path": "expressions/sweat.exp3.json",
+        "sha256": "517e5a0b1cd887c869eda083020526c4c240ff6913f49f9021eeac05655f4961",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/question.exp3.json",
+        "sha256": "eb50ace022b7544ae09bfef7a0eb7ccc9f58371ddc665ea4319d7b0a438a9c56",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/exclaim.exp3.json",
+        "sha256": "0bcfa612595200dcd8ab7894ea31b656adbb48bc54527e34e21703eac3548504",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/gloomy.exp3.json",
+        "sha256": "8f71ff1b91c03ec2b7dc3773494d94f30c599ee62767fb4e53c98a49cae617cb",
+        "bytes": 165
+      },
+      {
+        "path": "expressions/naughty.exp3.json",
+        "sha256": "390e63e1f7ecdbb04d8a10611f06bc14829b98b34fefe35ed543fc69fb35b737",
+        "bytes": 389
+      },
+      {
+        "path": "expressions/drool.exp3.json",
+        "sha256": "1f493067c7951029c7f2abd77c8888831837d4c55828966e8f386f76804799da",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/soul-out.exp3.json",
+        "sha256": "3968bdbc5ef6701cfc13235fa877e0a4cd378f0f7a7e1e3c271abb19831b0e70",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/tongue-out.exp3.json",
+        "sha256": "2edce2e6973ece82a77e114f60d57d283d30527f9b68a7f082134c0a6bc2b1a0",
+        "bytes": 576
+      },
+      {
+        "path": "expressions/blank-eyes.exp3.json",
+        "sha256": "fda8633386aa2592baefdc00ff45ddffc84ea4a64e536cea78c4e47916b3f253",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/heart-pop.exp3.json",
+        "sha256": "caa9a2474cf99ea9419d846978e52fff1173c05b36adc555ca3879be06b53694",
+        "bytes": 161
+      },
+      {
+        "path": "expressions/glasses-round.exp3.json",
+        "sha256": "2efbb7759f14448a76eaf383469960fb76fe47b37014d18ac847eebda083e6f9",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/glasses-square.exp3.json",
+        "sha256": "111fdc92c2bf916dd982ee2d16d9b005f1acfbf063aa39e28c5ba365701ad493",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/glasses-oval.exp3.json",
+        "sha256": "ffe2b516b9d844d40655ae102dff22829e99af4347cb7e48a1b242f9cb18143d",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/sunglasses.exp3.json",
+        "sha256": "bb6d0e30aeaec829b32fcc41bd9960e6582d5f9029a3a2bda0908bcd72c07623",
+        "bytes": 389
+      },
+      {
+        "path": "expressions/headband.exp3.json",
+        "sha256": "cd51d9a1771de3b32f6174f691a691204ae16d7b26b93b45c94040e83889447a",
+        "bytes": 214
+      },
+      {
+        "path": "expressions/ponytail.exp3.json",
+        "sha256": "bfcf09bb982092d16191887f7f165c14b467c84dff7eed75fea35c6e5fbe1603",
+        "bytes": 205
+      },
+      {
+        "path": "expressions/sticker-bow.exp3.json",
+        "sha256": "0d6f795fe4ef71af10796cb037515a06fd1df7730415df29fbc9b6156ff1fc6f",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/sticker-cat.exp3.json",
+        "sha256": "0f51de511dff88afb09c7b2e80ad262dedc44014578ce9f4a9a4118f6ec08cc1",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/sticker-rabbit.exp3.json",
+        "sha256": "da65f75a8a64b99af29d81bba1d31806b10ccdeb87e746de1b7ead37eb3e2105",
+        "bytes": 169
+      },
+      {
+        "path": "expressions/whale.exp3.json",
+        "sha256": "3627cf66669ebd75ded276188593f5e645cb4e49216f5f4aaeb5912effa29202",
+        "bytes": 208
+      },
+      {
+        "path": "expressions/whale-on-desk.exp3.json",
+        "sha256": "4c41dd719d607e564dcc0e0fff7416f597fa5ef9fdd13b3543907b140164e2b8",
+        "bytes": 215
+      },
+      {
+        "path": "expressions/parfait.exp3.json",
+        "sha256": "c392fb0481aaa8262494e19c0c372b25800ee2aad653593e66e1db0ee132c51c",
+        "bytes": 164
+      },
+      {
+        "path": "expressions/omurice.exp3.json",
+        "sha256": "342385b553d35e172f535167b505be28afa868a1ea41f263d5058341fd55a75e",
+        "bytes": 313
+      },
+      {
+        "path": "expressions/claw.exp3.json",
+        "sha256": "39eed17880a986d38f6ba13f44f721705ccf8ad914aa45a0000a832a19974633",
+        "bytes": 163
+      },
+      {
+        "path": "expressions/claw-recolor.exp3.json",
+        "sha256": "056acaef502cc6e20f6dccbc869ce481eac2f7f50337b8d252120d380aa5dbc2",
+        "bytes": 164
+      },
+      {
+        "path": "expressions/hands-peace.exp3.json",
+        "sha256": "f85650e953d2f8acc9be501270ce7bc512f4d98dfca877b933c4cff009067070",
+        "bytes": 163
+      },
+      {
+        "path": "expressions/cat-paws.exp3.json",
+        "sha256": "e0feb354e9fda5df1a4ea973ecbfc8c50569b780011bd442a599a0934dc1c30b",
+        "bytes": 380
+      },
+      {
+        "path": "expressions/phone-recolor.exp3.json",
+        "sha256": "ffe6d4381d62a6350f0df0227e27be7d8bbd1abcf57da2362db24ee548f20454",
+        "bytes": 163
+      },
+      {
+        "path": "expressions/dark-tablecloth.exp3.json",
+        "sha256": "1255f9837c220d70036c189d272daff5dfb164a40e0241188ba7ca356c1acffb",
+        "bytes": 205
+      },
+      {
+        "path": "expressions/draw-brush.exp3.json",
+        "sha256": "24b77f1d343332ec1958d2c33fe0c1e04829e7bc5b1ff925c99d6fbc3155ea14",
+        "bytes": 159
+      },
+      {
+        "path": "expressions/draw-eraser.exp3.json",
+        "sha256": "a044bf8cb109c866888fe83fa351a9100ab7d85d9eccf3378a7db654197c5e0e",
+        "bytes": 159
+      },
+      {
+        "path": "expressions/draw-undo.exp3.json",
+        "sha256": "2ac796fc510041d7a05867758e7c1a6107500f6f5b6cfd4cd13ea1b04f392ad0",
+        "bytes": 163
+      },
+      {
+        "path": "expressions/menu-press.exp3.json",
+        "sha256": "c4c97a0f12d2d41e186586c1655933d06fdfb7e9b77ea154abd9ac472365eab0",
+        "bytes": 163
+      },
+      {
+        "path": "expressions/ketchup-squeeze.exp3.json",
+        "sha256": "25aec63e078ddea99be7fe0b4b73df464170a3a5a61e71dd719f2e9ed02adbe1",
+        "bytes": 159
+      },
+      {
+        "path": "LICENSE",
+        "sha256": "5b438ec8d90d51955dc3c026a044f499febaca8de945ba5e9a604ef777ebab30",
+        "bytes": 1650
+      }
+    ]
+  },
+  "stage": {
+    "url": "/models/whale-girl/c_0120.model3.json",
+    "emotions": {
+      "neutral": "",
+      "positive": "开心兴奋",
+      "excited": "星星眼",
+      "curious": "问号",
+      "negative": "悲伤",
+      "tired": "闭眼口水",
+      "hesitant": "流汗",
+      "angry": "生气"
+    },
+    "available_expressions": [
+      "脸红",
+      "爱心眼",
+      "星星眼",
+      "情绪花花",
+      "心跳",
+      "开心兴奋",
+      "悲伤",
+      "大哭",
+      "生气",
+      "晕晕",
+      "流汗",
+      "问号",
+      "感叹号",
+      "阴暗",
+      "调皮",
+      "闭眼口水",
+      "吐魂",
+      "吐舌",
+      "呆呆眼",
+      "冒爱心",
+      "圆眼镜",
+      "方眼镜",
+      "椭圆眼镜",
+      "墨镜",
+      "头箍",
+      "单边马尾",
+      "蝴蝶结贴纸",
+      "猫猫贴纸",
+      "兔兔贴纸",
+      "头顶鲸",
+      "鲸鱼放桌上",
+      "桌面巴菲",
+      "蛋包饭",
+      "桌面粉魔爪",
+      "魔爪换色",
+      "双手比耶",
+      "喵喵手",
+      "手机换色",
+      "深色桌布",
+      "画笔",
+      "橡皮",
+      "撤回",
+      "点菜按下",
+      "挤番茄酱"
+    ],
+    "available_motions": [
+      "BubbleGum",
+      "Hammer",
+      "Idle",
+      "Ketchup",
+      "OpenCase",
+      "Selfie",
+      "SelfieQuick",
+      "SprayWater"
+    ]
+  }
+}

@@ -96,5 +96,37 @@ Live2D 官方示例模型属于许可兼容的情形，适用
 按[来源清单](../digital-human/frontend/live2d-sample-sources.json)从官方地址拉取
 并逐个校验哈希；拉取产物已被 Git 忽略。
 
+### 鲸鱼娘：用户自行拉取，仓库只保持兼容
+
+鲸鱼娘（DS 鲸鱼娘 / `c_0120`）是**非商业**素材，属于上一节说明的「不能进公开树」
+情形：CC BY-NC-SA 4.0，权利人为上善无形、ZipZipPipe、氵六青三位。仓库不分发它的
+任何文件，但保留完整的运行时兼容——舞台按「模型 URL + 情绪映射」配置驱动，不写死
+任何具体模型。
+
+克隆者可以自行拉取：
+
+```bash
+cd digital-human/frontend
+npm run fetch:whale-girl
+```
+
+[`fetch-whale-girl.mjs`](../digital-human/frontend/scripts/fetch-whale-girl.mjs) 会
+先完整展示许可条款并要求明确确认（交互终端输入 `yes`，非交互场景须显式传
+`--accept-license`），确认后才按
+[来源清单](../digital-human/frontend/whale-girl-sources.json) 从上游固定 revision
+逐个校验 sha256 落盘，并把 `VITE_LDT_PROFILE` / `VITE_ROOM_MODEL_URL` /
+`VITE_ROOM_EMOTION_MAP` 写进 `.env.local`。模型目录与 `.env.local` 均被 Git 忽略。
+`npm run fetch:whale-girl:check` 只校验不下载。
+
+使用这套素材意味着使用者自己接受以下约束，本项目不对其使用场景作任何授权：
+
+- **署名**：保留原作者署名，并说明是否做过修改。
+- **非商业性使用**：付费内容、带货变现、周边售卖等需**分别**取得三位权利人授权。
+- **相同方式共享**：改编作品必须同样以 CC BY-NC-SA 4.0 发布。
+
+Live2D 作者的转载与开源授权**不能覆盖**角色形象原作设定的 NC / SA 条件——角色形象
+本身由上善无形与 ZipZipPipe 以 CC BY-NC-SA 4.0 发布。不得声称是自己画的，也不得
+抹掉署名。
+
 本节是工程来源信息，不是法律意见，也不替代发布方对自身主体规模、第三方许可和
 最终使用场景的审查。

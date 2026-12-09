@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "fetch:live2d": "node scripts/fetch-live2d-sample.mjs --all",
     "fetch:live2d:check": "node scripts/fetch-live2d-sample.mjs --all --check",
+    "fetch:whale-girl": "node scripts/fetch-whale-girl.mjs",
+    "fetch:whale-girl:check": "node scripts/fetch-whale-girl.mjs --check",
     "test:watch": "vitest",
     "preview": "vite preview",
     "electron:dev": "electron . --dev",

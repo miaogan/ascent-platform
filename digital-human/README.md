@@ -141,6 +141,17 @@ npm run dev
 打开输出的 URL 并进入 `/demo`。受限 Live2D/VRM/声音对比路径只有在获授权媒体放入
 被忽略本地目录后，才能使用显式 `VITE_LDT_PROFILE=local` 构建。
 
+要在直播间看到鲸鱼娘舞台，仓库不分发该模型（CC BY-NC-SA 4.0，非商业），由你自行
+拉取并接受条款：
+
+```powershell
+cd digital-human/frontend
+npm run fetch:whale-girl   # 展示条款 → 确认 → 校验哈希落盘 → 写 .env.local
+npm run dev                # 打开 /room
+```
+
+许可边界与条款细节见[许可说明](../docs/licensing.md#鲸鱼娘用户自行拉取仓库只保持兼容)。
+
 Live2D 技术验证及其独立模型/SDK 许可边界见
 [当前 Live2D 指南](docs/current/live2d-avatar.md)。就绪、回滚、WebGL 和模型缺失
 状态的浏览器截图见[场景证据索引](docs/current/live2d-scenarios.md)。
