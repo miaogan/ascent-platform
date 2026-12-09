@@ -1,0 +1,39 @@
+{
+  "environment": {
+    "python": "3.13.9",
+    "numpy": "2.4.2",
+    "frame": "1280x720x3",
+    "start_method": "spawn"
+  },
+  "pickle": {
+    "method": "mp_queue_pickle",
+    "frames": 300,
+    "elapsed_ms": 744.7,
+    "fps": 402.8,
+    "put_us_p50": 1676.6,
+    "put_us_p95": 1850.7,
+    "e2e_ms_p50": 6.42,
+    "e2e_ms_p95": 6.84,
+    "bytes_per_frame_on_queue": 2764800,
+    "exitcode": 0
+  },
+  "shm": {
+    "method": "shm_ring",
+    "frames": 300,
+    "delivered": 300,
+    "dropped": 0,
+    "elapsed_ms": 256.44,
+    "fps": 1169.8,
+    "put_us_p50": 58.3,
+    "put_us_p95": 111.2,
+    "e2e_ms_p50": 0.25,
+    "e2e_ms_p95": 0.44,
+    "bytes_per_frame_on_queue": 48,
+    "exitcode": 0
+  },
+  "ratio": {
+    "put_p50": 28.76,
+    "e2e_p50": 25.68,
+    "queue_bytes": 57600.0
+  }
+}
