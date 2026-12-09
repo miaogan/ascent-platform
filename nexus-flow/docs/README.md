@@ -17,7 +17,7 @@
 | 语音能力 | [离线 ASR/TTS](./speech-capabilities.md) | `asset_id`、应用接口、工作流节点、队列/超时、计费审计与失败语义 |
 | 语音工作台 | [共享语音训练与产物](./voice-workbench.md) | 素材/授权、能力 schema、训练任务、产物、版本、grant 与归档 |
 | 共享声线 | [共享语音底座](./shared-voice-foundation.md) | Profile、授权、模型版本、训练、产品 grant、审计、迁移与回滚 |
-| 安全/合规 | [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
+| 安全/合规 | [LLM 出入门禁](./architecture.md#68-llm-出入门禁) | 输入/输出规则、观察与强制模式、租户策略、事件审计 |
 | 架构评审 | [系统架构](./architecture.md) | 服务边界、数据流、检索与 Agent 调度设计 |
 | 数据/平台 | [数据模型](./schema-enterprise-v1-1-to-1-5.sql) | 企业版表结构（身份、知识库、审批、审计等） |
 | 质量验证 | [全流程验证证据](./e2e-evidence.md) | 一次真实运行的 ID、召回数量、引用与工作流结果 |
@@ -26,7 +26,7 @@
 其他资源：
 
 - [README](../README.md)：仓库总览、服务目录、开发者命令、实现边界
-- [LLM 内容门禁设计](../.trae/documents/llm_guardrail_design.md)：本地规则引擎、租户策略、事件与分阶段方案
+- [LLM 出入门禁](./architecture.md#68-llm-出入门禁)：本地规则引擎、租户策略、事件与分阶段方案
 - [示例数据](../examples/demo)：示例文档与可运行工作流
 - [种子脚本](../scripts/seed_demo_data.py)：一键导入示例知识库、账号与 API Key
 - [全流程脚本](../scripts/e2e_demo.py)：生成最新验证证据
