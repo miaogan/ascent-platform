@@ -1,6 +1,6 @@
 {
   "contract_version": "1.1.0",
-  "_comment": "服务契约注册表：跨语言（Go/Python）唯一事实源。人读版本见 docs/service-contracts.md。改动此文件必须同步 libs/contracts.py 与 orchestrator 的校验，并由 tests/test_contracts.py 与现有代码做防漂移比对。",
+  "_comment": "服务契约注册表：跨语言（Go/Python）唯一事实源。人读版本见 docs/service-contracts.md。改动此文件必须同步 libs/contracts.py 与 orchestrator 的校验，并由 tests/test_contracts.py 与现有代码做防漂移比对。target_lang 是迁移目标标识，P1 已按战略调整重启、先做 shm_ring 原型；当前实现仍以 lang/impl 为准，见 docs/research/go-orchestration-decision.md。",
   "clock": {
     "field": "pts_ns",
     "source": "monotonic",
@@ -135,7 +135,7 @@
       ],
       "failure": "fatal",
       "transitional": true,
-      "note": "过渡期进程：P1 后其职责并入 svc.orchestrator（Go）。"
+      "note": "过渡期进程，当前仍是 Python 宿主。P1.2 阶段其职责并入 svc.orchestrator（Go），见 docs/research/go-orchestration-decision.md 的实施路径。在 P1.2 完成前 transitional 保持为 true。"
     },
     {
       "id": "svc.capture",

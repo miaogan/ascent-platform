@@ -38,7 +38,9 @@ class VideoPacket:
     """一帧视频的描述符。
 
     ``data`` 可以是 ndarray（同进程调试用），也可以是共享内存名（跨进程）。
-    生产路径由 ``libs.shm_ring`` 负责申请/回收。
+    当前生产路径由 ``libs.queues.LatestQueue`` 经 ``mp.Queue`` 投递，帧内容走 pickle；
+    零拷贝共享内存由 ``libs.shm_ring`` 提供（P1.0 原型，尚未接入生产链路），见
+    ``docs/research/go-orchestration-decision.md``。
     """
 
     pts_ns: int

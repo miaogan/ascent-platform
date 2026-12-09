@@ -36,6 +36,7 @@
 
 - [本地实时数字人架构设计](research/architecture.md)
 - [架构现状核对](research/architecture-review.md)
+- [Go 编排迁移决策记录](research/go-orchestration-decision.md)
 - [架构评估 v2](research/architecture-v2.md)
 - [数字人路线图](research/digital-twin-roadmap.md)
 - [工作量估算](research/effort-estimate.md)
@@ -49,6 +50,8 @@
 ## 运行证据
 
 - [`evidence/backend-runtime/`](evidence/backend-runtime/)：后端长跑、媒体和口型检查证据。
+  其中[共享内存环基准](evidence/backend-runtime/shm-ring-bench.md)记录 P1.0 原型与
+  `mp.Queue` 的隔离对比数据。
 - [`evidence/live2d-avatar/`](evidence/live2d-avatar/)：Live2D 就绪、模型缺失、
   WebGL 不可用和占位状态截图及结果 JSON。
 

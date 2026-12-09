@@ -58,19 +58,24 @@
 
 | 服务 | 层级 | 当前实现 | 目标语言 | 模式 | 失败策略 | 迁移阶段 |
 |---|---|---|---|---|---|---|
-| `svc.gateway` | control | `../control-plane/cmd/ldtflow` | Go | M·A·S·D | fatal | **P0 已完成** |
+| `svc.gateway` | control | `../control-plane/cmd/ldtflow` | Go | M·A·S·D | fatal | P0 代码保留，未接入启动链 |
 | `svc.api` | control | `services/api/main.py` | Python | A·S·D | fatal | —（长期 Python） |
-| `svc.orchestrator` | control | `services/supervisor.py` | Go | M·A·S·D | fatal | P1 |
-| `svc.host` | control | `services/runtime.py` | Go（并入 orchestrator） | M·A·S·D | fatal | **P0 过渡件** |
-| `svc.capture` | data | `services/capture/main.py` | Go | M·D | fatal | **P1 已完成** |
-| `svc.audio_in` | data | `services/audio/capture.py` | Go | M·A·S·D | fatal | P1 |
-| `svc.sync` | data | `services/sync/main.py` | Go | M·A·S·D | fatal | **P1 已完成（主时钟）** |
-| `svc.output` | data | `services/output/main.py` | Go | M·A·S·D | fatal | P1 |
-| `svc.video` | model | `services/video/main.py` | Python | M·D | degrade_video | P2 |
-| `svc.audio` | model | `services/audio/main.py` | Python | M·D | degrade_audio | P2 |
-| `svc.avatar` | model | `services/avatar/main.py` | Python | A·S·D | degrade_video | P2 |
-| `svc.dialogue` | model | `services/dialogue/main.py` | Python | A | degrade_audio | P2 |
-| `svc.singing` | model | `services/singing/main.py` | Python | S·D | degrade_audio | P2 |
+| `svc.orchestrator` | control | `services/supervisor.py` | Go | M·A·S·D | fatal | P1.2 未开始 |
+| `svc.host` | control | `services/runtime.py` | Go（并入 orchestrator） | M·A·S·D | fatal | P0 过渡件，P1.2 前保留 |
+| `svc.capture` | data | `services/capture/main.py` | Go | M·D | fatal | P1.1 未开始 |
+| `svc.audio_in` | data | `services/audio/capture.py` | Go | M·A·S·D | fatal | P1.1 未开始 |
+| `svc.sync` | data | `services/sync/main.py` | Go | M·A·S·D | fatal | P1.1 未开始 |
+| `svc.output` | data | `services/output/main.py` | Go | M·A·S·D | fatal | P1.1 未开始 |
+| `svc.video` | model | `services/video/main.py` | Python | M·D | degrade_video | 长期 Python |
+| `svc.audio` | model | `services/audio/main.py` | Python | M·D | degrade_audio | 长期 Python |
+| `svc.avatar` | model | `services/avatar/main.py` | Python | A·S·D | degrade_video | 长期 Python |
+| `svc.dialogue` | model | `services/dialogue/main.py` | Python | A | degrade_audio | 长期 Python |
+| `svc.singing` | model | `services/singing/main.py` | Python | S·D | degrade_audio | 长期 Python |
+
+> **状态口径（2026-12-09）**：P1 已按战略调整重启，但先做 `shm_ring` 原型验证收益，
+> 见[决策记录](../research/go-orchestration-decision.md)的实施路径。上表「迁移阶段」
+> 列按 P1.0–P1.3 标注；四个数据面服务的 `impl` 均为 Python 且实际在跑，此前把
+> `svc.capture` 与 `svc.sync` 标为「P1 已完成」与实现不符，已更正。
 
 **模型面长期留在 Python**：Wav2Lip/MuseTalk、RVC、ASR/LLM/TTS（以及 SoulX-Singer）
 的生态锁在 PyTorch，用别的语言重写推理是纯亏。媒体面与控制面才是迁 Go 的收益所在。
@@ -149,7 +154,8 @@ MIRROR 与 AVATAR/SINGING 两条链路**永不共存**（8GB 显存装不下两�
 | `degrade_audio` | 停用音频模型进程，直通原声；必要时置 mute。视频链路照常。 |
 
 > 当前实现仍是"任一服务退出即全停"（`Supervisor.monitor_loop`）。
-> 上表是**目标语义**，也是 P1 起要落地的一部分：模型面改为可降级，数据面保持 fatal。
+> 上表是**目标语义**，尚未落地：模型面改为可降级，数据面保持 fatal。
+> 这与 Go 编排迁移是两件事——降级能力可以独立实现，不必等 P1。
 
 ## 七、怎么用
 
