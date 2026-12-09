@@ -188,11 +188,12 @@ func (e *Engine) Search(ctx context.Context, opts SearchOptions) (Result, error)
 		topN = 5
 	}
 
-	if strings.TrimSpace(opts.RerankModel) != "" && e.reranker == nil && len(fused) > 0 {
+	rerankRequested := strings.TrimSpace(opts.RerankModel) != ""
+	if rerankRequested && e.reranker == nil && len(fused) > 0 {
 		root.SetStatus(tracing.StatusError, "rerank unavailable")
 		return Result{}, fmt.Errorf("rerank unavailable: RERANK_URL is not configured")
 	}
-	if e.reranker != nil && len(fused) > 0 {
+	if rerankRequested && e.reranker != nil && len(fused) > 0 {
 		attrs := map[string]any{"input_count": len(fused), "top_n": topN}
 		if m, ok := e.reranker.(interface{ Model() string }); ok {
 			attrs["model"] = m.Model()

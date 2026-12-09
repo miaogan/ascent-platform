@@ -195,6 +195,19 @@ python scripts/quickstart.py --prebuilt    # 推荐：拉取预构建镜像，�
 python scripts/quickstart.py               # 从源码构建，首次约 20–30 分钟
 ```
 
+默认 `demo` 模式会启动本地 `BAAI/bge-m3` 与重排 profile，等待 Web/Gateway
+健康检查，执行数据库初始化、幂等演示数据导入，并运行上传解析、vector/BM25、
+混合检索、引用、长期记忆、租户隔离和 `503 CAPABILITY_UNAVAILABLE` 自检：
+
+```bash
+python scripts/quickstart.py --mode smoke   # 只启动并验证服务健康
+python scripts/quickstart.py --mode demo    # 默认：加载并验证完整 RAG 演示
+python scripts/quickstart.py --mode eval    # 再跑 120 条、四组检索评测
+```
+
+完整 Web 演示路径、数据 manifest、模型许可、重置命令和已知限制见
+[RAG 一键演示与验收](nexus-flow/docs/rag-demo-acceptance.md)。
+
 该脚本是 `setup-local.ps1` 与 `local.ps1` 的跨平台等价物：生成强随机密钥、不覆盖
 已有配置、不打印密钥值。其他动作：`--status`、`--down`、`--clean`、`--no-wait`。
 

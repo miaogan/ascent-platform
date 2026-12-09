@@ -5,7 +5,8 @@ COMPOSE_ENV := $(if $(wildcard .env),--env-file .env,)
 
 .PHONY: proto build test test-go test-py test-agents test-rag test-eval vet fmt web-install web-dev web-build \
 	run-dev-all run-gateway run-workflow run-auth-service run-user-service up down \
-	eval-rag eval-rag-chat judge-rag analyze-feedback seed-demo e2e-demo
+	eval-rag eval-rag-chat judge-rag analyze-feedback seed-demo e2e-demo \
+	demo demo-selfcheck demo-eval demo-web-e2e
 
 proto:
 	protoc -I proto \
@@ -73,16 +74,34 @@ down:
 seed-demo:
 	python3 scripts/seed_demo_data.py
 
+# Root one-click entrypoints are authoritative; these aliases keep module-local
+# commands discoverable without duplicating the bootstrap implementation.
+demo:
+	cd .. && python3 scripts/quickstart.py --mode demo
+
+demo-selfcheck:
+	python3 scripts/demo_selfcheck.py --base-url http://127.0.0.1:18080
+
+demo-eval:
+	python3 eval/rag_eval.py --base-url http://127.0.0.1:18080 \
+		--kb-name 示例知识库 --mode hybrid-rerank --k 5 --with-chat \
+		--report eval/report-hybrid-rerank.json
+
+demo-web-e2e:
+	python3 scripts/rag_web_e2e.py --base-url http://127.0.0.1:8080
+
 # Walk one document through the whole pipeline and refresh the evidence report.
 e2e-demo:
 	python3 scripts/e2e_demo.py --output docs/e2e-evidence.md
 
 # Offline RAG evaluation (requires a running gateway + query service).
 eval-rag:
-	python3 eval/rag_eval.py --base-url http://127.0.0.1:8080 --k 2
+	python3 eval/rag_eval.py --base-url http://127.0.0.1:18080 \
+		--kb-name 示例知识库 --mode hybrid --k 5
 
 eval-rag-chat:
-	python3 eval/rag_eval.py --base-url http://127.0.0.1:8080 --k 2 --with-chat
+	python3 eval/rag_eval.py --base-url http://127.0.0.1:18080 \
+		--kb-name 示例知识库 --mode hybrid-rerank --k 5 --with-chat
 
 # LLM-as-judge faithfulness/relevancy/completeness (requires RAG_LLM_* config).
 judge-rag:

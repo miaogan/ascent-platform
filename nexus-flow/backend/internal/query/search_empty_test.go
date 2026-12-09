@@ -109,8 +109,9 @@ func TestSearchFailsWhenRerankErrors(t *testing.T) {
 	engine.Register(fixedRetriever{chunks: []Chunk{{ID: "v1", Content: "vector hit"}}})
 
 	if _, err := engine.Search(context.Background(), SearchOptions{
-		Query:  "anything",
-		Routes: []Route{{Type: "vector", TopK: 5}},
+		Query:       "anything",
+		Routes:      []Route{{Type: "vector", TopK: 5}},
+		RerankModel: "bge",
 	}); err == nil || errors.Is(err, ErrNoRecall) {
 		t.Fatalf("err = %v, want rerank unavailable", err)
 	}

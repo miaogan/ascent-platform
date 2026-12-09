@@ -6,7 +6,9 @@ macOS 用户使用；Windows 上同样可用。行为与 PowerShell 版本保持
 密钥、不覆盖已有配置、不打印任何密钥值。
 
 用法：
-    python scripts/quickstart.py                  # 源码构建：初始化 + 启动 + 等待就绪
+    python scripts/quickstart.py                  # 源码构建 + 演示数据 + RAG 自检
+    python scripts/quickstart.py --mode smoke     # 只启动并等待健康检查
+    python scripts/quickstart.py --mode eval      # demo 自检 + 四组检索评测
     python scripts/quickstart.py --prebuilt       # 预构建镜像：跳过构建，首次约 3–5 分钟
     python scripts/quickstart.py --check          # 只做前置条件检查
     python scripts/quickstart.py --no-wait        # 启动后不等待健康检查
@@ -21,7 +23,10 @@ scripts/push-images.py 发布。
 前置条件：
     - Docker 与 Docker Compose v2（`docker compose` 子命令）
     - Python 3.9+ 且已安装 `cryptography`（生成 RS256 密钥用）
-    - 建议 16 GiB Docker 内存；最低 6 GiB 只能起最小依赖集
+    - 建议 16 GiB Docker 内存和可用的 NVIDIA GPU；演示模式会启动本地 bge-m3
+      嵌入与重排服务
+    - demo/eval 模式需要 nexus-flow/deploy/.env 中配置真实的 OpenAI 兼容
+      `RAG_LLM_*` 凭据；没有凭据时请用 smoke 模式并如实记录 RAG 验收未完成
 """
 
 from __future__ import annotations
@@ -60,9 +65,12 @@ CODE_COMPOSE = [
 # 预构建镜像覆盖层：叠加后 compose 改用镜像仓库里的镜像，跳过本地构建。
 NEXUS_PREBUILT = ["-f", str(ROOT / "deploy" / "compose.prebuilt.yml")]
 CODE_PREBUILT = ["-f", str(ROOT / "code-learning" / "docker-compose.prebuilt.yml")]
+LOCAL_MODELS = ["--profile", "local-models"]
 
 ENTRY_URL = "http://127.0.0.1:8080"
 HEALTH_URL = f"{ENTRY_URL}/health"
+GATEWAY_URL = "http://127.0.0.1:18080"
+GATEWAY_HEALTH_URL = f"{GATEWAY_URL}/healthz"
 DEFAULT_KID = "ascent-local-20261203"
 
 # 模板里的占位值。只有完全等于这些值（或以 CHANGE_ME 开头）才视为"未设置"，
@@ -123,9 +131,17 @@ def set_dotenv_values(path: Path, values: dict[str, str]) -> None:
     path.write_text("\n".join(updated) + "\n", encoding="utf-8", newline="\n")
 
 
-def run(cmd: list[str], *, capture: bool = False, check: bool = True) -> subprocess.CompletedProcess:
+def run(
+    cmd: list[str],
+    *,
+    cwd: Path = ROOT,
+    capture: bool = False,
+    check: bool = True,
+) -> subprocess.CompletedProcess:
     print(f"  $ {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=capture)
+    result = subprocess.run(
+        cmd, check=False, cwd=cwd, text=True, capture_output=capture
+    )
     if check and result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
         raise SetupError(f"命令失败（退出码 {result.returncode}）：{' '.join(cmd)}\n{detail}")
@@ -133,7 +149,10 @@ def run(cmd: list[str], *, capture: bool = False, check: bool = True) -> subproc
 
 
 def compose(files: list[str], *args: str, capture: bool = False) -> subprocess.CompletedProcess:
-    return run(["docker", "compose", *files, *args], capture=capture)
+    return run(
+        ["docker", "compose", "--env-file", str(NEXUS_ENV), *files, *args],
+        capture=capture,
+    )
 
 
 def check_prerequisites() -> list[str]:
@@ -143,10 +162,20 @@ def check_prerequisites() -> list[str]:
     if not shutil.which("docker"):
         problems.append("未找到 docker，请安装 Docker Engine 或 Docker Desktop。")
     else:
-        probe = subprocess.run(["docker", "compose", "version"], capture_output=True, text=True)
+        probe = subprocess.run(
+            ["docker", "compose", "version"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         if probe.returncode != 0:
             problems.append("docker compose 不可用，需要 Compose v2（`docker compose` 子命令）。")
-        info = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True)
+        info = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         if info.returncode != 0:
             problems.append("Docker 守护进程未运行，请先启动 Docker。")
 
@@ -159,6 +188,10 @@ def check_prerequisites() -> list[str]:
         problems.append(f"缺少配置模板：{NEXUS_EXAMPLE}")
     if not KEY_SCRIPT.is_file():
         problems.append(f"缺少密钥生成脚本：{KEY_SCRIPT}")
+    if not NEXUS_ENV.is_file():
+        # The template and generator are checked here; ensure_config creates the
+        # real env after this preflight.
+        pass
 
     return problems
 
@@ -202,7 +235,7 @@ def ensure_config(force: bool = False) -> None:
     if is_unset(active_kid):
         active_kid = kid
 
-    set_dotenv_values(NEXUS_ENV, {
+    nexus_values = {
         "APP_ENV": "prod",
         "STATE_DRIVER": "redis",
         "QUEUE_DRIVER": "rabbitmq",
@@ -225,7 +258,26 @@ def ensure_config(force: bool = False) -> None:
         "JWT_PUBLIC_KEYS_HOST_FILE": "./secrets/jwt_public_keys.json",
         "JWT_SIGNING_KEY_HOST_FILE": "./secrets/jwt_signing_key.pem",
         "JWT_SECRET": "",
-    })
+    }
+    local_model_values = {
+        "LLAMAINDEX_EMBEDDING_API_BASE": "http://local-embedding:80/v1",
+        "LLAMAINDEX_EMBEDDING_API_KEY": "local-tei",
+        "LLAMAINDEX_EMBEDDING_MODEL": "BAAI/bge-m3",
+        "LLAMAINDEX_RERANK_URL": "http://local-rerank:80/rerank",
+        "LLAMAINDEX_RERANK_MODEL": "BAAI/bge-reranker-v2-m3",
+        "MEMORY_EMBEDDING_BASE_URL": "http://local-embedding:80/v1",
+        "MEMORY_EMBEDDING_API_KEY": "local-tei",
+        "MEMORY_EMBEDDING_MODEL": "BAAI/bge-m3",
+        "MEMORY_EMBEDDING_DIM": "1024",
+        "RERANK_URL": "http://local-rerank:80/rerank",
+        "RERANK_PROTOCOL": "generic",
+        "RERANK_MODEL": "BAAI/bge-reranker-v2-m3",
+        "LLAMAINDEX_LIGHTRAG_EMBEDDING_DIM": "1024",
+    }
+    for name, value in local_model_values.items():
+        if is_unset(current.get(name)):
+            nexus_values[name] = value
+    set_dotenv_values(NEXUS_ENV, nexus_values)
 
     set_dotenv_values(FUSION_ENV, {
         "DATABASE_URL": f"postgresql://nexusflow:{postgres_password}@postgres:5432/sc_app",
@@ -261,20 +313,29 @@ def ensure_config(force: bool = False) -> None:
 
 
 def wait_healthy(timeout: int = 900, interval: int = 10) -> bool:
-    """轮询入口健康检查，直到返回 200 或超时。"""
+    """轮询 Web 入口和 Gateway 健康检查，直到二者都返回 200。"""
     print(f"\n等待栈就绪（最长 {timeout // 60} 分钟）……")
     deadline = time.time() + timeout
     attempt = 0
+    web_ready = False
+    gateway_ready = False
     while time.time() < deadline:
         attempt += 1
         try:
             with urllib.request.urlopen(HEALTH_URL, timeout=5) as response:
                 if response.status == 200:
-                    body = json.loads(response.read().decode("utf-8"))
-                    print(f"  健康检查通过：{json.dumps(body, ensure_ascii=False)}")
-                    return True
+                    web_ready = True
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
             pass
+        try:
+            with urllib.request.urlopen(GATEWAY_HEALTH_URL, timeout=5) as response:
+                if response.status == 200:
+                    gateway_ready = True
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
+        if web_ready and gateway_ready:
+            print(f"  Web 入口与 Gateway 健康检查通过：{ENTRY_URL} / {GATEWAY_URL}")
+            return True
         if attempt % 6 == 0:
             elapsed = int(time.time() - (deadline - timeout))
             print(f"  仍在等待（已 {elapsed}s）……首次构建可能需要 20–30 分钟")
@@ -284,6 +345,12 @@ def wait_healthy(timeout: int = 900, interval: int = 10) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="一键部署 Ascent 本地单节点融合栈")
+    parser.add_argument(
+        "--mode",
+        choices=("smoke", "demo", "eval"),
+        default="demo",
+        help="smoke=只启动；demo=启动并加载/验证演示数据；eval=再跑四组检索评测",
+    )
     parser.add_argument("--check", action="store_true", help="只检查前置条件")
     parser.add_argument("--force", action="store_true", help="强制重新生成配置与密钥")
     parser.add_argument("--no-wait", action="store_true", help="启动后不等待健康检查")
@@ -291,6 +358,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--status", action="store_true", help="查看栈状态")
     parser.add_argument("--down", action="store_true", help="停止并保留数据")
     parser.add_argument("--clean", action="store_true", help="停止并删除命名卷（破坏本地数据）")
+    parser.add_argument(
+        "--skip-local-models",
+        action="store_true",
+        help="不启动本地 bge-m3 嵌入/重排 profile（仅用于外部模型端点）",
+    )
+    parser.add_argument(
+        "--skip-fault-drill",
+        action="store_true",
+        help="demo 自检时跳过停止/恢复 Qdrant 的失败关闭演练",
+    )
+    parser.add_argument(
+        "--download-models",
+        action="store_true",
+        help="允许本地模型容器联网下载固定 revision；默认只使用 hf-cache",
+    )
     parser.add_argument(
         "--prebuilt",
         action="store_true",
@@ -313,8 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    nexus_files = NEXUS_COMPOSE + (NEXUS_PREBUILT if args.prebuilt else [])
-    code_files = CODE_COMPOSE + (CODE_PREBUILT if args.prebuilt else [])
+    os.environ["LOCAL_MODELS_OFFLINE"] = "false" if args.download_models else "true"
+    os.environ["HITL_ENABLED"] = "true"
+    os.environ["AGENT_HUB_HITL_ENABLED"] = "true"
+    model_profile = [] if args.skip_local_models else LOCAL_MODELS
+    nexus_files = model_profile + NEXUS_COMPOSE + (NEXUS_PREBUILT if args.prebuilt else [])
+    code_files = model_profile + CODE_COMPOSE + (CODE_PREBUILT if args.prebuilt else [])
     registry = args.registry.strip().rstrip("/")
     if registry.lower() in {"dockerhub", "hub"}:
         registry = ""
@@ -334,6 +420,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         return 0
 
+    ensure_config(force=args.force)
+    if args.mode in {"demo", "eval"}:
+        configured = read_dotenv(NEXUS_ENV)
+        if is_unset(configured.get("RAG_LLM_API_KEY")):
+            raise SetupError(
+                "demo/eval 需要真实 RAG_LLM_API_KEY；请在 nexus-flow/deploy/.env "
+                "配置 OpenAI 兼容的 RAG_LLM_BASE_URL / RAG_LLM_API_KEY / "
+                "RAG_LLM_MODEL，或先用 --mode smoke。"
+            )
+
     if args.status:
         compose(nexus_files, "ps")
         compose(code_files, "ps")
@@ -347,8 +443,6 @@ def main(argv: list[str] | None = None) -> int:
         compose(code_files, "down", "-v", "--remove-orphans")
         compose(nexus_files, "down", "-v", "--remove-orphans")
         return 0
-
-    ensure_config(force=args.force)
 
     if args.prebuilt:
         print(f"\n使用预构建镜像：{prefix}/*:{args.tag}（跳过本地构建）")
@@ -373,9 +467,58 @@ def main(argv: list[str] | None = None) -> int:
         print("      docker compose -f nexus-flow/deploy/docker-compose.yml logs --tail=80")
         return 1
 
-    print(f"\n部署完成。入口：{ENTRY_URL}")
+    os.environ["NF_GATEWAY"] = GATEWAY_URL
+    if args.mode in {"demo", "eval"}:
+        print("\n导入幂等演示数据（知识库、文档、记忆、审批和审计）……")
+        run([sys.executable, str(NEXUS / "scripts" / "seed_demo_data.py")])
+        print("\n执行真实 RAG、记忆、租户隔离与失败关闭自检……")
+        selfcheck_cmd = [
+            sys.executable,
+            str(NEXUS / "scripts" / "demo_selfcheck.py"),
+            "--base-url",
+            GATEWAY_URL,
+        ]
+        if args.skip_fault_drill:
+            selfcheck_cmd.append("--skip-fault-drill")
+        run(selfcheck_cmd, cwd=NEXUS)
+
+    if args.mode == "eval":
+        print("\n运行关键词、语义、混合和混合+重排四组金标评测……")
+        embedding_model = read_dotenv(NEXUS_ENV).get(
+            "LLAMAINDEX_EMBEDDING_MODEL", "BAAI/bge-m3"
+        )
+        rerank_model = read_dotenv(NEXUS_ENV).get(
+            "RERANK_MODEL", "BAAI/bge-reranker-v2-m3"
+        )
+        for mode in ("keyword", "semantic", "hybrid", "hybrid-rerank"):
+            cmd = [
+                sys.executable,
+                "eval/rag_eval.py",
+                "--base-url",
+                GATEWAY_URL,
+                "--kb-name",
+                "示例知识库",
+                "--mode",
+                mode,
+                "--k",
+                "5",
+                "--embedding-model",
+                embedding_model,
+                "--rerank-model",
+                rerank_model,
+                "--report",
+                f"eval/report-{mode}.json",
+            ]
+            if mode == "hybrid-rerank":
+                cmd.append("--with-chat")
+            run(cmd, cwd=NEXUS)
+
+    print(f"\n部署完成。Web 入口：{ENTRY_URL}")
+    print(f"Gateway API：{GATEWAY_URL}")
     print("默认用户名为 admin；初始密码见 nexus-flow/deploy/.env 的 SEED_ADMIN_PASSWORD。")
-    print("首次登录后请修改密码。平台 API 位于 /admin/engine/api/v1 后。")
+    print("本地演示账号 demo-viewer / demo-editor 的密码为 Demo@12345，仅限本机。")
+    print("停止保留数据：python scripts/quickstart.py --down")
+    print("停止并删除卷：python scripts/quickstart.py --clean")
     return 0
 
 

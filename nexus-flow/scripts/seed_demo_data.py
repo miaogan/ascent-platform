@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -35,14 +36,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS_DIR = ROOT / "examples" / "demo" / "docs"
+DEMO_ROOT = ROOT / "examples" / "demo"
+MANIFEST_PATH = DEMO_ROOT / "manifest.json"
+SECRETS_DIR = ROOT / "deploy" / "secrets"
+DEMO_API_KEY_FILE = SECRETS_DIR / "demo-api-key.txt"
 DEMO_KB_NAME = "示例知识库"
 DEMO_PASSWORD_DEFAULT = "Demo@12345"
+OTHER_TENANT = "demo_other"
+OTHER_TENANT_ADMIN = "demo-other-admin"
 
 
 def env_value(key: str, default: str = "") -> str:
     if key in os.environ:
         return os.environ[key]
-    path = ROOT / ".env"
+    path = ROOT / "deploy" / ".env"
     if path.is_file():
         for raw in path.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
@@ -111,29 +118,219 @@ def fail(message: str) -> None:
     raise SystemExit(2)
 
 
-def login() -> str:
+def login(
+    tenant_id: str = env_value("SEED_TENANT_ID", "code_learning"),
+    username: str = "",
+) -> str:
+    login_user = username or (
+        OTHER_TENANT_ADMIN if tenant_id == OTHER_TENANT else ADMIN
+    )
+    payload = {"username": login_user, "password": PASSWORD}
+    if tenant_id:
+        payload["tenant_id"] = tenant_id
     status, body = request(
         "POST", GATEWAY + "/v1/auth/login",
-        payload={"username": ADMIN, "password": PASSWORD}, timeout=30,
+        payload=payload, timeout=30,
     )
     token = body.get("access_token", "") if isinstance(body, dict) else ""
+    if status != 200 and tenant_id not in {"", "default"}:
+        fallback_token = ""
+        fallback_password = ""
+        for candidate in dict.fromkeys((PASSWORD, "admin123")):
+            fallback_status, fallback_body = request(
+                "POST",
+                GATEWAY + "/v1/auth/login",
+                payload={
+                    "tenant_id": "default",
+                    "username": ADMIN,
+                    "password": candidate,
+                },
+                timeout=30,
+            )
+            fallback_token = (
+                fallback_body.get("access_token", "")
+                if isinstance(fallback_body, dict)
+                else ""
+            )
+            if fallback_status == 200 and fallback_token:
+                fallback_password = candidate
+                break
+        if fallback_token:
+            if fallback_password != PASSWORD:
+                change_status, change_body = request(
+                    "POST",
+                    GATEWAY + "/v1/auth/change-password",
+                    token=fallback_token,
+                    payload={
+                        "old_password": fallback_password,
+                        "new_password": PASSWORD,
+                    },
+                    timeout=30,
+                )
+                if change_status not in {200, 204}:
+                    fail(
+                        f"align default tenant admin password failed "
+                        f"({change_status}): {change_body}"
+                    )
+            sync_admin_password_hash(
+                "default",
+                tenant_id,
+                OTHER_TENANT_ADMIN if tenant_id == OTHER_TENANT else ADMIN,
+            )
+            for _ in range(10):
+                time.sleep(0.5)
+                status, body = request(
+                    "POST", GATEWAY + "/v1/auth/login",
+                    payload=payload, timeout=30,
+                )
+                token = body.get("access_token", "") if isinstance(body, dict) else ""
+                if status == 200 and token:
+                    break
     if status != 200 or not token:
         fail(f"admin login failed ({status}): {body}")
     return token
 
+
+def sync_admin_password_hash(
+    source_tenant: str,
+    target_tenant: str,
+    target_username: str = ADMIN,
+) -> None:
+    """Repair a stale local demo tenant from the working seed-admin hash."""
+    if not shutil.which("docker"):
+        return
+    sql = """
+    UPDATE identity_users AS target
+       SET password_hash = source.password_hash,
+           pwd_version = source.pwd_version,
+           updated_at = NOW()
+      FROM identity_users AS source
+     WHERE target.tenant_id = :'target_tenant'
+       AND lower(target.username) = lower(:'target_username')
+       AND source.tenant_id = :'source_tenant'
+       AND lower(source.username) = lower(:'admin');
+    """
+    result = subprocess.run(
+        [
+            "docker", "exec", PG_CONTAINER, "psql", "-U", PG_USER, "-d", PG_DB,
+            "-v", "ON_ERROR_STOP=1",
+            "-v", f"source_tenant={source_tenant}",
+            "-v", f"target_tenant={target_tenant}",
+            "-v", f"target_username={target_username}",
+            "-v", f"admin={ADMIN}",
+        ],
+        check=False,
+        input=sql,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode == 0:
+        print(f"[users] aligned local seed admin for tenant {target_tenant}")
 
 def multipart(filename: str, content: bytes, kb_id: str) -> tuple[bytes, str]:
     boundary = "----nexusflow-demo-" + uuid.uuid4().hex
     body = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-        "Content-Type: text/markdown\r\n\r\n"
+        f"Content-Type: {content_type_for(filename)}\r\n\r\n"
     ).encode() + content + (
         f"\r\n--{boundary}\r\n"
         'Content-Disposition: form-data; name="kb_id"\r\n\r\n'
         f"{kb_id}\r\n--{boundary}--\r\n"
     ).encode()
     return body, f"multipart/form-data; boundary={boundary}"
+
+
+def content_type_for(filename: str) -> str:
+    suffix = Path(filename).suffix.lower()
+    return {
+        ".csv": "text/csv",
+        ".md": "text/markdown",
+        ".pdf": "application/pdf",
+        ".txt": "text/plain",
+    }.get(suffix, "application/octet-stream")
+
+
+def load_manifest() -> dict:
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1:
+        fail(f"unsupported demo manifest schema in {MANIFEST_PATH}")
+    if not manifest.get("documents"):
+        fail(f"demo manifest has no documents: {MANIFEST_PATH}")
+    return manifest
+
+
+def minimal_text_pdf(text: str) -> bytes:
+    """Render deterministic ASCII text into a one-page PDF."""
+    escaped_lines: list[str] = []
+    for raw in text.splitlines():
+        words = raw.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").split()
+        line = ""
+        for word in words:
+            if len(line) + len(word) + 1 > 78:
+                escaped_lines.append(line)
+                line = word
+            else:
+                line = f"{line} {word}".strip()
+        escaped_lines.append(line)
+    commands = ["BT /F1 10 Tf 54 742 Td"]
+    for index, line in enumerate(escaped_lines[:58]):
+        if index:
+            commands.append("0 -12 Td")
+        commands.append(f"({line}) Tj")
+    commands.append("ET")
+    stream = "\n".join(commands).encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+        ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+    ]
+    document = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(document))
+        document.extend(f"{number} 0 obj\n".encode() + obj + b"\nendobj\n")
+    xref = len(document)
+    document.extend(f"xref\n0 {len(objects) + 1}\n".encode())
+    document.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        document.extend(f"{offset:010d} 00000 n \n".encode())
+    document.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return bytes(document)
+
+
+def materialize_document(document: dict) -> bytes:
+    source = document.get("source_path")
+    path = DEMO_ROOT / str(source or document["path"])
+    if not path.is_file():
+        fail(f"manifest document does not exist: {path}")
+    if document.get("format") == "pdf":
+        return minimal_text_pdf(path.read_text(encoding="utf-8"))
+    return path.read_bytes()
+
+
+def document_fingerprint(document: dict) -> str:
+    return hashlib.sha256(materialize_document(document)).hexdigest()
+
+
+def delete_demo_task(token: str, kb_id: str, task_id: str) -> None:
+    status, body = request(
+        "DELETE",
+        GATEWAY
+        + f"/v1/tasks/{urllib.parse.quote(task_id)}?kb_id={urllib.parse.quote(kb_id)}",
+        token=token,
+    )
+    if status != 200:
+        fail(f"delete demo task {task_id} failed ({status}): {body}")
 
 
 def ensure_kb(token: str, name: str) -> str:
@@ -164,33 +361,69 @@ def list_tasks(token: str, kb_id: str) -> list[dict]:
 
 
 def upload_docs(token: str, kb_id: str) -> list[str]:
-    files = sorted(DOCS_DIR.glob("*.md"))
-    if not files:
-        fail(f"no sample documents under {DOCS_DIR}")
-    existing = {str(task.get("file_name")) for task in list_tasks(token, kb_id)}
+    manifest = load_manifest()
+    documents = [
+        item for item in manifest["documents"]
+        if item.get("tenant") == "primary"
+        and item.get("knowledge_base") == "demo_main"
+    ]
+    if not documents:
+        fail(f"no primary demo documents in {MANIFEST_PATH}")
+    existing = {
+        str(task.get("file_name")): task for task in list_tasks(token, kb_id)
+    }
     uploaded: list[str] = []
-    for path in files:
-        if path.name in existing:
-            print(f"[docs] skip existing document: {path.name}")
+    for document in documents:
+        filename = str(document["file_name"])
+        current = existing.get(filename)
+        state = str((current or {}).get("status") or "")
+        if state == "COMPLETED":
+            if str(current.get("content_hash") or "") == document_fingerprint(document):
+                print(f"[docs] reuse completed document: {filename}")
+                continue
+            delete_demo_task(token, kb_id, str(current.get("task_id") or ""))
+            print(f"[docs] replaced changed document: {filename}")
+        if current and state == "FAILED":
+            task_id = str(current.get("task_id") or "")
+            status, body = request(
+                "POST",
+                GATEWAY
+                + f"/v1/tasks/{urllib.parse.quote(task_id)}/retry?kb_id={urllib.parse.quote(kb_id)}",
+                token=token,
+            )
+            if status != 202:
+                fail(f"retry failed document {filename} failed ({status}): {body}")
+            uploaded.append(task_id)
+            print(f"[docs] retrying failed document: {filename} -> task {task_id}")
             continue
-        raw, ctype = multipart(path.name, path.read_bytes(), kb_id)
+        if current and state in {"PENDING", "PARSING", "INDEXING"}:
+            task_id = str(current.get("task_id") or "")
+            uploaded.append(task_id)
+            print(f"[docs] waiting for existing document: {filename} ({state})")
+            continue
+        payload = materialize_document(document)
+        raw, ctype = multipart(filename, payload, kb_id)
         status, body = request(
             "POST", GATEWAY + "/v1/files", token=token, raw=raw, content_type=ctype, timeout=180,
         )
         task_id = str((body or {}).get("task_id") or "") if isinstance(body, dict) else ""
         if status != 202 or not task_id:
-            fail(f"upload {path.name} failed ({status}): {body}")
+            fail(f"upload {filename} failed ({status}): {body}")
         uploaded.append(task_id)
-        print(f"[docs] uploaded {path.name} -> task {task_id}")
+        print(
+            f"[docs] uploaded {filename} ({document.get('format')}, "
+            f"sha256={document_fingerprint(document)[:12]}) -> task {task_id}"
+        )
     return uploaded
 
 
 def wait_for_tasks(token: str, kb_id: str, task_ids: list[str]) -> None:
     pending = set(task_ids)
-    deadline = time.time() + 240
+    timeout = float(os.environ.get("NF_TASK_TIMEOUT", "600"))
+    deadline = time.time() + timeout
     while pending and time.time() < deadline:
         for task_id in list(pending):
-            status, body = request(
+            _status, body = request(
                 "GET",
                 GATEWAY + f"/v1/tasks/{task_id}?kb_id={urllib.parse.quote(kb_id)}",
                 token=token, timeout=30,
@@ -204,9 +437,29 @@ def wait_for_tasks(token: str, kb_id: str, task_ids: list[str]) -> None:
         if pending:
             time.sleep(3)
     if pending:
-        fail(f"tasks did not finish in time: {sorted(pending)}")
+        fail(f"tasks did not finish in {timeout:.0f}s: {sorted(pending)}")
     if task_ids:
         print(f"[docs] parsed and indexed {len(task_ids)} document(s)")
+
+
+def reset_incomplete_documents(token: str, kb_id: str) -> None:
+    """Delete only manifest-owned tasks that never reached COMPLETED."""
+    manifest = load_manifest()
+    names = {
+        str(item["file_name"])
+        for item in manifest["documents"]
+        if item.get("tenant") == "primary"
+        and item.get("knowledge_base") == "demo_main"
+    }
+    removed = 0
+    for task in list_tasks(token, kb_id):
+        if (
+            str(task.get("file_name") or "") in names
+            and str(task.get("status") or "") != "COMPLETED"
+        ):
+            delete_demo_task(token, kb_id, str(task.get("task_id") or ""))
+            removed += 1
+    print(f"[docs] removed {removed} incomplete demo task(s)")
 
 
 def ensure_user(token: str, username: str, password: str, roles: list[str]) -> str:
@@ -258,7 +511,9 @@ def ensure_api_key(token: str, kb_id: str) -> str:
     plain = (body or {}).get("key", "") if isinstance(body, dict) else ""
     if status != 201 or not plain:
         fail(f"create api key failed ({status}): {body}")
-    print("[api] created API key demo-openai (shown once below)")
+    SECRETS_DIR.mkdir(parents=True, exist_ok=True)
+    DEMO_API_KEY_FILE.write_text(plain + "\n", encoding="utf-8", newline="\n")
+    print(f"[api] created API key demo-openai; plaintext isolated at {DEMO_API_KEY_FILE}")
     return plain
 
 
@@ -270,7 +525,6 @@ def sample_search(token: str, kb_id: str) -> int:
             "routes": [
                 {"type": "vector", "top_k": 10},
                 {"type": "bm25", "top_k": 10},
-                {"type": "graph", "top_k": 10},
             ],
             "final_top_n": 5,
             "kb_id": kb_id,
@@ -279,7 +533,7 @@ def sample_search(token: str, kb_id: str) -> int:
     chunks = body.get("chunks", []) if isinstance(body, dict) else []
     if status != 200:
         fail(f"sample search failed ({status}): {body}")
-    print(f"[check] hybrid search returned {len(chunks)} chunk(s)")
+    print(f"[check] hybrid vector+BM25 search returned {len(chunks)} chunk(s)")
     for chunk in chunks[:2]:
         preview = str(chunk.get("content", "")).replace("\n", " ")[:80]
         print(f"        - {preview}")
@@ -313,7 +567,7 @@ def ensure_default_doc(token: str) -> str:
     if any(str(task.get("file_name")) == name for task in list_tasks(token, "default")):
         print("[platform] default KB already has the overview document")
         return "default"
-    path = DOCS_DIR / name
+    path = DEMO_ROOT / "docs" / name
     if not path.is_file():
         print(f"[platform] skip default document: {path} not found")
         return "default"
@@ -329,6 +583,42 @@ def ensure_default_doc(token: str) -> str:
     wait_for_tasks(token, "default", [task_id])
     return "default"
 
+
+def ensure_default_kb() -> None:
+    """Repair an upgraded local tenant that predates the fixed default KB."""
+    if not shutil.which("docker"):
+        return
+    tenant_id = env_value("SEED_TENANT_ID", "code_learning")
+    default_kb_id = tenant_id + "_default"
+    sql = """
+    INSERT INTO knowledge_bases (
+        id, tenant_id, name, description, embedding_model, chunk_strategy,
+        default_ingest_workflow_id, default_chat_workflow_id, status,
+        created_by, created_at, updated_at
+    ) VALUES (
+        :'default_kb_id', :'tenant_id', '默认知识库',
+        'Local demo default knowledge base', 'default',
+        '{"type":"semantic","chunk_size":512,"overlap":64}'::jsonb,
+        '', '', 'ACTIVE', 'system', NOW(), NOW()
+    )
+    ON CONFLICT DO NOTHING;
+    """
+    result = subprocess.run(
+        [
+            "docker", "exec", PG_CONTAINER, "psql", "-U", PG_USER, "-d", PG_DB,
+            "-v", "ON_ERROR_STOP=1",
+            "-v", f"default_kb_id={default_kb_id}",
+            "-v", f"tenant_id={tenant_id}",
+        ],
+        check=False,
+        input=sql,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        fail(f"ensure default knowledge base failed: {result.stderr.strip()[:300]}")
 
 def ensure_reference_kb(token: str, source_id: str) -> str:
     status, body = request("GET", GATEWAY + "/v1/knowledge-bases", token=token)
@@ -693,7 +983,7 @@ def seed_durable_approvals_and_audit(user_id: str) -> None:
         print("[platform] docker not found; skipping durable approvals/audit")
         return
     uid = user_id or "demo-admin"
-    sql = f"""
+    sql = """
     DELETE FROM audit_logs WHERE id LIKE 'aud-demo-%';
 
     INSERT INTO agent_approvals (
@@ -701,16 +991,16 @@ def seed_durable_approvals_and_audit(user_id: str) -> None:
         status, reason, decided_by, created_at, decided_at, expires_at
     ) VALUES
       ('apr-demo-pending', 'default', 'sandbox.execute',
-       '{{"code":"print(42)","runtime":"python"}}'::jsonb, 'execute',
-       '{uid}', 'demo-trace-tool', 'pending', '', '',
+       '{"code":"print(42)","runtime":"python"}'::jsonb, 'execute',
+       :'uid', 'demo-trace-tool', 'pending', '', '',
        NOW() - interval '3 minutes', NULL, NOW() + interval '365 days'),
       ('apr-demo-approved', 'default', 'workflow.run',
-       '{{"dag":"demo"}}'::jsonb, 'execute',
-       '{uid}', 'demo-trace-approved', 'approved', '演示：批准', '{uid}',
+       '{"dag":"demo"}'::jsonb, 'execute',
+       :'uid', 'demo-trace-approved', 'approved', '演示：批准', :'uid',
        NOW() - interval '20 minutes', NOW() - interval '19 minutes', NOW() + interval '365 days'),
       ('apr-demo-rejected', 'default', 'sandbox.execute',
-       '{{"code":"rm -rf /"}}'::jsonb, 'execute',
-       '{uid}', 'demo-trace-rejected', 'rejected', '演示：拒绝', '{uid}',
+       '{"code":"rm -rf /"}'::jsonb, 'execute',
+       :'uid', 'demo-trace-rejected', 'rejected', '演示：拒绝', :'uid',
        NOW() - interval '40 minutes', NOW() - interval '39 minutes', NOW() + interval '365 days')
     ON CONFLICT (id) DO UPDATE SET
       status = EXCLUDED.status, reason = EXCLUDED.reason,
@@ -721,41 +1011,45 @@ def seed_durable_approvals_and_audit(user_id: str) -> None:
         id, tenant_id, user_id, action, resource_type, resource_id,
         trace_id, pii_masked_count, status_code, metadata, created_at
     ) VALUES
-      ('aud-demo-tool', 'default', '{uid}', 'tool.call', 'tool', 'search.query',
+      ('aud-demo-tool', 'default', :'uid', 'tool.call', 'tool', 'search.query',
        'demo-trace-search', 0, 200,
-       '{{"risk":"read","decision":"allowed","status":"ok","detail":{{"query":"NexusFlow"}}}}'::jsonb,
+       '{"risk":"read","decision":"allowed","status":"ok","detail":{"query":"NexusFlow"}}'::jsonb,
        NOW() - interval '5 minutes'),
-      ('aud-demo-pending', 'default', '{uid}', 'approval.create', 'approval', 'sandbox.execute',
+      ('aud-demo-pending', 'default', :'uid', 'approval.create', 'approval', 'sandbox.execute',
        'demo-trace-tool', 0, 202,
-       '{{"risk":"execute","decision":"pending","status":"created","detail":{{"approval_id":"apr-demo-pending"}}}}'::jsonb,
+       '{"risk":"execute","decision":"pending","status":"created","detail":{"approval_id":"apr-demo-pending"}}'::jsonb,
        NOW() - interval '3 minutes'),
-      ('aud-demo-approved', 'default', '{uid}', 'approval.decide', 'approval', 'workflow.run',
+      ('aud-demo-approved', 'default', :'uid', 'approval.decide', 'approval', 'workflow.run',
        'demo-trace-approved', 0, 200,
-       '{{"risk":"execute","decision":"allowed","status":"approved","detail":{{"approval_id":"apr-demo-approved"}}}}'::jsonb,
+       '{"risk":"execute","decision":"allowed","status":"approved","detail":{"approval_id":"apr-demo-approved"}}'::jsonb,
        NOW() - interval '19 minutes'),
-      ('aud-demo-rejected', 'default', '{uid}', 'approval.decide', 'approval', 'sandbox.execute',
+      ('aud-demo-rejected', 'default', :'uid', 'approval.decide', 'approval', 'sandbox.execute',
        'demo-trace-rejected', 0, 403,
-       '{{"risk":"execute","decision":"denied","status":"rejected","detail":{{"approval_id":"apr-demo-rejected"}}}}'::jsonb,
+       '{"risk":"execute","decision":"denied","status":"rejected","detail":{"approval_id":"apr-demo-rejected"}}'::jsonb,
        NOW() - interval '39 minutes'),
-      ('aud-demo-pii', 'default', '{uid}', 'pii.mask', 'agent', 'chat',
+      ('aud-demo-pii', 'default', :'uid', 'pii.mask', 'agent', 'chat',
        'demo-trace-pii', 2, 200,
-       '{{"risk":"read","decision":"allowed","status":"ok","detail":{{"pii_masked_count":2}}}}'::jsonb,
+       '{"risk":"read","decision":"allowed","status":"ok","detail":{"pii_masked_count":2}}'::jsonb,
        NOW() - interval '10 minutes')
     ON CONFLICT DO NOTHING;
     """
     result = subprocess.run(
         [
             "docker", "exec", PG_CONTAINER, "psql", "-U", PG_USER, "-d", PG_DB,
-            "-v", "ON_ERROR_STOP=1", "-c", sql,
+            "-v", "ON_ERROR_STOP=1",
+            "-v", f"uid={uid}",
         ],
+        check=False,
+        input=sql,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if result.returncode != 0:
         print(f"[platform] durable approvals/audit skipped: {result.stderr.strip()[:200]}")
         return
     print("[platform] seeded demo approvals and audit events")
-
 
 def seed_connectors(token: str, kb_id: str) -> None:
     """Creates one idle connector; syncing is left to the operator."""
@@ -840,7 +1134,126 @@ def seed_default_chat(token: str) -> None:
     sample_chat(token, "default")
 
 
+def seed_memory(token: str) -> None:
+    """Create or merge a deterministic long-term memory used by the demo."""
+    status, body = request(
+        "POST",
+        GATEWAY + "/v1/memories/extract",
+        token=token,
+        payload={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "请长期记住：演示环境代号是 ASTER-7，回答审计问题时必须引用来源。",
+                }
+            ]
+        },
+        timeout=180,
+    )
+    memories = (body or {}).get("memories", []) if isinstance(body, dict) else []
+    if status != 200 or not memories:
+        fail(f"seed long-term memory failed ({status}): {body}")
+    print(f"[memory] demo memory ready ({len(memories)} visible item(s))")
+
+
+def ensure_other_tenant_user() -> None:
+    """Copy the admin bcrypt hash into a separate tenant without logging it."""
+    if not shutil.which("docker"):
+        print("[tenant] docker not found; cross-tenant seed disabled")
+        return
+    primary_tenant = env_value("SEED_TENANT_ID", "code_learning")
+    sql = """
+    INSERT INTO identity_users (
+        id, tenant_id, username, email, password_hash, roles, departments,
+        status, pwd_version, must_change_password, created_at, updated_at
+    )
+    SELECT
+        'demo-other-admin-id', :'other_tenant', :'other_tenant_admin', '',
+        password_hash, '["admin"]'::jsonb, '[]'::jsonb,
+        'active', 1, FALSE, NOW(), NOW()
+    FROM identity_users
+    WHERE tenant_id = :'primary_tenant'
+      AND lower(username) = lower(:'admin')
+    ON CONFLICT DO NOTHING;
+    """
+    result = subprocess.run(
+        [
+            "docker", "exec", PG_CONTAINER, "psql", "-U", PG_USER, "-d", PG_DB,
+            "-v", "ON_ERROR_STOP=1",
+            "-v", f"other_tenant={OTHER_TENANT}",
+            "-v", f"other_tenant_admin={OTHER_TENANT_ADMIN}",
+            "-v", f"primary_tenant={primary_tenant}",
+            "-v", f"admin={ADMIN}",
+        ],
+        check=False,
+        input=sql,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        fail(f"create other-tenant demo admin failed: {result.stderr.strip()[:300]}")
+    print(f"[tenant] ensured {OTHER_TENANT}/{OTHER_TENANT_ADMIN}")
+
+def seed_other_tenant(manifest: dict) -> None:
+    ensure_other_tenant_user()
+    token = login(OTHER_TENANT)
+    kb_name = next(
+        item["name"] for item in manifest["knowledge_bases"]
+        if item["logical_id"] == "demo_other_tenant"
+    )
+    kb_id = ensure_kb(token, kb_name)
+    existing = {
+        str(task.get("file_name")): task for task in list_tasks(token, kb_id)
+    }
+    task_ids: list[str] = []
+    for document in manifest["documents"]:
+        if document.get("tenant") != OTHER_TENANT:
+            continue
+        filename = str(document["file_name"])
+        current = existing.get(filename)
+        state = str((current or {}).get("status") or "")
+        if state == "COMPLETED":
+            if str(current.get("content_hash") or "") == document_fingerprint(document):
+                print(f"[tenant] reuse completed document: {filename}")
+                continue
+            delete_demo_task(token, kb_id, str(current.get("task_id") or ""))
+            print(f"[tenant] replaced changed document: {filename}")
+        if current and state == "FAILED":
+            task_id = str(current.get("task_id") or "")
+            status, body = request(
+                "POST",
+                GATEWAY
+                + f"/v1/tasks/{urllib.parse.quote(task_id)}/retry?kb_id={urllib.parse.quote(kb_id)}",
+                token=token,
+            )
+            if status != 202:
+                fail(f"retry other-tenant document failed ({status}): {body}")
+            task_ids.append(task_id)
+            continue
+        if current and state in {"PENDING", "PARSING", "INDEXING"}:
+            task_ids.append(str(current.get("task_id") or ""))
+            continue
+        raw, content_type = multipart(filename, materialize_document(document), kb_id)
+        status, body = request(
+            "POST",
+            GATEWAY + "/v1/files",
+            token=token,
+            raw=raw,
+            content_type=content_type,
+            timeout=180,
+        )
+        task_id = str((body or {}).get("task_id") or "")
+        if status != 202 or not task_id:
+            fail(f"upload other-tenant document failed ({status}): {body}")
+        task_ids.append(task_id)
+    wait_for_tasks(token, kb_id, task_ids)
+    print(f"[tenant] isolated knowledge base ready: {kb_name} ({kb_id})")
+
+
 def seed_platform(token: str, kb_id: str) -> None:
+    ensure_default_kb()
     ensure_default_doc(token)
     ensure_reference_kb(token, kb_id)
     definitions = seed_workflows(token, kb_id)
@@ -852,6 +1265,7 @@ def seed_platform(token: str, kb_id: str) -> None:
     seed_feedback(token)
     seed_durable_approvals_and_audit(me(token))
     seed_default_chat(token)
+    seed_memory(token)
 
 
 def main() -> int:
@@ -862,11 +1276,18 @@ def main() -> int:
     parser.add_argument("--skip-api-key", action="store_true")
     parser.add_argument("--skip-check", action="store_true")
     parser.add_argument("--skip-platform", action="store_true")
+    parser.add_argument(
+        "--reset-incomplete",
+        action="store_true",
+        help="delete only incomplete tasks owned by this manifest before re-importing",
+    )
     args = parser.parse_args()
 
     print(f"gateway: {GATEWAY}")
     token = login()
     kb_id = ensure_kb(token, args.kb_name)
+    if args.reset_incomplete:
+        reset_incomplete_documents(token, kb_id)
     task_ids = upload_docs(token, kb_id)
     wait_for_tasks(token, kb_id, task_ids)
 
@@ -891,9 +1312,15 @@ def main() -> int:
     print(f"gateway : {GATEWAY}")
     print(f"kb      : {args.kb_name} ({kb_id})")
     if not args.skip_users:
-        print(f"accounts: admin/{PASSWORD} (admin), demo-editor/{args.password} (editor), demo-viewer/{args.password} (viewer)")
+        print(
+            f"accounts: {ADMIN} (admin password in nexus-flow/deploy/.env), "
+            f"demo-editor/{args.password} (editor), demo-viewer/{args.password} (viewer)"
+        )
     if api_key:
-        print(f"api key : {api_key}  (store it now; it is not shown again)")
+        print(f"api key : isolated at {DEMO_API_KEY_FILE}")
+
+    manifest = load_manifest()
+    seed_other_tenant(manifest)
     print("\nNext steps:")
     print(f"  curl -s {GATEWAY}/v1/search -H 'Content-Type: application/json' \\")
     print(f"    -d '{{\"query\":\"混合检索\",\"kb_id\":\"{kb_id}\"}}'")

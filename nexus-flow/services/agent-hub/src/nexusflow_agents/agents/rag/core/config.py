@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     query_plan_timeout_seconds: float = 8.0
     # Drop chunks below this rerank score; 0 disables the filter.
     score_threshold: float = 0.0
+    # Chat uses the cross-encoder for evidence sufficiency even when the
+    # standalone retrieval benchmark records un-reranked baselines.
+    rerank_model: str = ""
     adaptive_top_k_enabled: bool = True
 
     # Structured data routing: intents classified as nl2sql run a guarded,

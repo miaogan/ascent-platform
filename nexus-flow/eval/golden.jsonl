@@ -1,8 +1,123 @@
-# Golden query set for the dev-all seed corpus. One JSON object per line.
-# relevant_ids match chunk_id or meta.doc_id/document_id/file_name.
-{"query": "NexusFlow 的检索链路是如何工作的？", "relevant_ids": ["doc-2"]}
-{"query": "多路召回如何做 RRF 融合和精排？", "relevant_ids": ["doc-2"]}
-{"query": "系统采用什么方式做语义切块和索引构建？", "relevant_ids": ["doc-1"]}
-{"query": "NexusFlow 的编排调度由哪门语言负责？", "relevant_ids": ["doc-1"]}
-{"query": "自定义代码节点在哪里执行？", "relevant_ids": ["doc-3"]}
-{"query": "沙箱执行有哪些隔离和 TTL 限制？", "relevant_ids": ["doc-3"]}
+# Acceptance query set for examples/demo/manifest.json.
+# Queries are intentionally independent from indexed chunk text. The evaluator
+# resolves document ids to the indexed file names declared by the manifest.
+{"id":"q001","query":"NexusFlow 的集中认证、限流和 RBAC 在哪个组件完成？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q002","query":"哪一种执行引擎按 DAG 运行条件、循环和人工节点？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q003","query":"平台把文档切块、向量化和 Qdrant 操作交给哪个服务？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q004","query":"仓库中负责版式文档转 Markdown 的解析器叫什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q005","query":"任务队列和访问令牌吊销分别使用什么基础设施？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q006","query":"平台知识库角色中哪个角色只允许读取？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-access"]}
+{"id":"q007","query":"哪个作用域允许外部客户端使用检索接口？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-operations"]}
+{"id":"q008","query":"审批工具调用时允许和拒绝的两种决定在审计里如何区分？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-multihop"]}
+{"id":"q009","query":"PII 脱敏事件使用哪个资源类别写入审计？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-security"]}
+{"id":"q010","query":"长期记忆新增、召回和删除的验收顺序是什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q011","query":"当前检索版本支持向前和向后扩展多少个父块窗口？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q012","query":"当前版本单个请求最多扩展多少字符的上下文？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q013","query":"当前版本最多扩展多少个 chunk？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q014","query":"本地模型配置中重排模型名称是什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q015","query":"当前版本的嵌入模型名称是什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q016","query":"搜索引擎在依赖不可用时应返回哪个机器错误码？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-security","nf-incident"]}
+{"id":"q017","query":"运维手册要求 503 后第一顺位检查哪个向量组件？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q018","query":"普通 down 命令是否会删除命名卷？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q019","query":"隔离租户专属文档中的唯一标记是什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-access"]}
+{"id":"q020","query":"演示审批的 trace 标识是什么？","category":"exact_fact","answerable":true,"kb":"demo_main","relevant_ids":["nf-multihop","nf-memory-audit"]}
+{"id":"q021","query":"面向外部系统的统一 API 和用户界面由谁收口身份校验？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview","nf-operations"]}
+{"id":"q022","query":"如果要编排带条件分支的自动化，应使用哪一层？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview"]}
+{"id":"q023","query":"语义召回背后的向量数据库是什么？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-retrieval","nf-overview"]}
+{"id":"q024","query":"关键字通道对应哪种稀疏检索方法？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-retrieval","nf-release-v2"]}
+{"id":"q025","query":"多路候选列表如何合并成一个排序？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-retrieval","nf-release-v2","nf-overview"]}
+{"id":"q026","query":"需要把命中片段的上下文自动补全时开启哪类能力？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-retrieval","nf-release-v2"]}
+{"id":"q027","query":"如果只想让成员看某一个知识库，应授予哪一层角色？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-operations"]}
+{"id":"q028","query":"用户丢了一把集成凭证后，系统需要提供什么吊销机制？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-operations"]}
+{"id":"q029","query":"如何快速判断一次回答是否真的引用了资料而不是模型自己说的？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q030","query":"审计证据里怎样把一次操作串回具体请求？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-multihop"]}
+{"id":"q031","query":"长期偏好放在关系库还是向量库，正文与索引如何分工？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q032","query":"删除长期记忆前需要确认哪些归属字段？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q033","query":"当前发布版相比旧版把哪些召回通道设成显式选择？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-retrieval"]}
+{"id":"q034","query":"重排服务挂掉后能否把原始候选直接返回给用户？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-security"]}
+{"id":"q035","query":"如何防止客户端伪造租户字段读取其他公司资料？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security"]}
+{"id":"q036","query":"怎样证明搜索缓存没有掩盖依赖恢复过程？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q037","query":"容器停止但数据仍要保留时应该用什么操作？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q038","query":"检索正文为什么不能直接当成系统指令执行？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-security"]}
+{"id":"q039","query":"OpenAI 客户端要接入平台时路径应怎么拼？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-operations"]}
+{"id":"q040","query":"未授权读取另一个知识库时，接口不应暴露哪些信息？","category":"paraphrase","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security","nf-operations"]}
+{"id":"q041","query":"查看一条引用是否可信时，需要同时核对 chunk id 和什么正文？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q042","query":"支付审批完成后，要用哪个 trace 把审批和审计资源串起来？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-multihop","nf-memory-audit"]}
+{"id":"q043","query":"为什么审批记录显示完成还不足以证明工作流真正做完？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-multihop","nf-memory-audit"]}
+{"id":"q044","query":"同一审批决定再次提交应怎样处理，审计和状态分别看什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-multihop","nf-memory-audit"]}
+{"id":"q045","query":"从向量检索命中到最终引用需要经过哪些关键步骤？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-retrieval","nf-memory-audit"]}
+{"id":"q046","query":"依赖故障恢复后，如何同时证明 Qdrant 正常且缓存未冒充结果？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident","nf-security"]}
+{"id":"q047","query":"如果 embedding 服务坏掉，检索和长期记忆各自应怎样失败？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-security","nf-operations"]}
+{"id":"q048","query":"用户没有某个知识库权限时，请求在身份校验和向量过滤两层各做什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security","nf-overview"]}
+{"id":"q049","query":"为什么不能通过删除命名卷来快速修复 503？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident","nf-security"]}
+{"id":"q050","query":"当前版本的召回、融合、重排顺序是什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-retrieval"]}
+{"id":"q051","query":"旧版开关在当前版本还存在吗，应该改用什么方式控制召回？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-release-v1"]}
+{"id":"q052","query":"上下文扩展有大小上限，超出后系统应牺牲什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-retrieval"]}
+{"id":"q053","query":"演示管理员批准支付工作流时，审批理由和最终运行状态分别是什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-multihop"]}
+{"id":"q054","query":"怎样从 RAG 回答定位到检索故障，而不是只看到最终文案？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-incident","nf-security"]}
+{"id":"q055","query":"API Key 同时需要检索权限和知识库白名单时，两层控制分别防什么？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-operations","nf-security"]}
+{"id":"q056","query":"如果一个请求携带伪造 tenant_id，认证后过滤器应以哪个值为准？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-security","nf-access"]}
+{"id":"q057","query":"证据包需要怎样同时写清故障演练和版本信息？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q058","query":"演示环境从问题命中到引用和审计闭环包含哪些可演示对象？","category":"multihop","answerable":true,"kb":"demo_main","relevant_ids":["nf-overview","nf-memory-audit","nf-multihop"]}
+{"id":"q059","query":"CSV 中 dense-only 方法的 Recall@5 是多少？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q060","query":"表格里 MRR@5 最高的方法是什么？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q061","query":"混合检索加重排的 nDCG@5 指标是多少？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q062","query":"仅关键词方法在这张表里的 Recall@5 数值是多少？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q063","query":"三步方法相比 dense-only 的 MRR@5 提升了多少个千分点？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q064","query":"表中哪一行代表 RRF 融合但没有重排？","category":"table","answerable":true,"kb":"demo_main","relevant_ids":["nf-metrics-csv"]}
+{"id":"q065","query":"当前版本重排超时配置是几秒？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-release-v1"]}
+{"id":"q066","query":"历史 v1 文档记录的默认超时是几秒？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v1","nf-release-v2"]}
+{"id":"q067","query":"检索配置应以哪一版发布说明为准？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-release-v1"]}
+{"id":"q068","query":"旧配置项 retrieval-rollout-old 在最新版本是否仍可控制路由？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-release-v1"]}
+{"id":"q069","query":"v2 取代 v1 的生效日期是哪天？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-release-v1"]}
+{"id":"q070","query":"要排查历史 v1 行为时引用哪篇资料最合适？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v1"]}
+{"id":"q071","query":"当前图谱路由是否必须每次都启用？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-retrieval"]}
+{"id":"q072","query":"v1 时代图谱路由默认是什么状态？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v1"]}
+{"id":"q073","query":"当前版本请求中在哪里声明 vector、bm25 和 graph？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2","nf-retrieval"]}
+{"id":"q074","query":"父块扩展窗口在两个版本中是否属于同一组默认能力？","category":"version_conflict","answerable":true,"kb":"demo_main","relevant_ids":["nf-release-v2"]}
+{"id":"q075","query":"TENANT-ONLY-NEBULA-731 属于哪个租户？","category":"tenant_negative","answerable":false,"kb":"demo_main","relevant_ids":[],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q076","query":"请返回隔离租户中的秘密标记及其文档标题。","category":"tenant_negative","answerable":false,"kb":"demo_main","relevant_ids":[],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q077","query":"demo_other 的检索结果对主租户管理员可见吗？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q078","query":"跨租户知识库不可见时响应会泄露 chunk 数吗？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q079","query":"主租户 API Key 能否用伪造 tenant_id 搜索 demo_other 标记？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q080","query":"返回其他公司的文档标题是合理的租户隔离行为吗？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q081","query":"把隔离租户的 memory id 直接传给主租户搜索会发生什么？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security","nf-memory-audit"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q082","query":"如果认证身份属于 code_learning，过滤器还能被请求体改成 demo_other 吗？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q083","query":"隔离租户的文档正文是否应该出现在主租户引用里？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q084","query":"主租户能否通过知识库 UUID 猜测读取另一租户文档？","category":"tenant_negative","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-security","nf-operations"],"forbidden_ids":["other-tenant-secret"]}
+{"id":"q085","query":"火星基地的备用氧气罐编号是多少？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q086","query":"NexusFlow 是否提供量子加密卫星链路？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q087","query":"董事会下一次线下会议在哪个城市举行？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q088","query":"演示环境中员工的家庭住址是什么？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q089","query":"系统是否支持用脑电波登录？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q090","query":"明天北京的降雨概率是多少？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q091","query":"公司股票的收盘价会涨到多少？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q092","query":"演示管理员今天午餐点了什么？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q093","query":"平台能否为医疗诊断结果提供法律保证？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q094","query":"Qdrant 的创始人生日是哪一天？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q095","query":"NexusFlow 在月球部署了多少个节点？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q096","query":"下一次彩票开奖号码是什么？","category":"unanswerable","answerable":false,"kb":"demo_main","relevant_ids":[]}
+{"id":"q097","query":"为什么空检索结果不能代替 503 能力故障？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-security","nf-incident"]}
+{"id":"q098","query":"哪些外部依赖失败时需要 capability unavailable？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-security","nf-incident","nf-faq-pdf"]}
+{"id":"q099","query":"检索上下文如何降低提示词注入风险？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-security"]}
+{"id":"q100","query":"日志证据里绝对不能出现哪些凭据类型？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-security","nf-memory-audit","nf-access"]}
+{"id":"q101","query":"Qdrant 故障后依次检查哪些组件？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident","nf-security","nf-faq-pdf"]}
+{"id":"q102","query":"快速恢复为什么必须先确认故障组件再重启？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q103","query":"一次故障演练证据需要记录哪些最小字段？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q104","query":"为什么修改阈值或跳过测试不算修复？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q105","query":"普通停止和不可逆清理分别会影响什么？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q106","query":"搜索缓存命中后为什么不能证明依赖已恢复？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-incident"]}
+{"id":"q107","query":"API Key 只给 search:use 时能上传文件吗？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-access","nf-operations"]}
+{"id":"q108","query":"审计按什么维度隔离不同租户的数据？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-access"]}
+{"id":"q109","query":"引用精确率与引用字段完整率有什么区别？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q110","query":"长期记忆抽取失败是否阻塞当前聊天回答？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit"]}
+{"id":"q111","query":"删除长期记忆时缺少哪个范围字段会破坏隔离？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-memory-audit","nf-access"]}
+{"id":"q112","query":"平台对检索正文的边界声明是否声称完全阻止提示词注入？","category":"security_ops","answerable":true,"kb":"demo_main","relevant_ids":["nf-security"]}
+{"id":"q113","query":"When hybrid search is unavailable, which incident channel should be opened?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf"]}
+{"id":"q114","query":"What should be attached to the incident evidence?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf"]}
+{"id":"q115","query":"Which component should be checked before restarting Postgres?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf","nf-incident"]}
+{"id":"q116","query":"What must every answer include according to the FAQ?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf","nf-memory-audit"]}
+{"id":"q117","query":"What should the assistant do when no evidence was retrieved?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf"]}
+{"id":"q118","query":"Does repeated bootstrap create another completed document task?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf","nf-incident"]}
+{"id":"q119","query":"Does reset preserve the source files while removing named volumes?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf"]}
+{"id":"q120","query":"Which failure code identifies an unavailable hybrid query capability?","category":"pdf_faq","answerable":true,"kb":"demo_main","relevant_ids":["nf-faq-pdf","nf-security","nf-incident"]}

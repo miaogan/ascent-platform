@@ -27,6 +27,9 @@ deploy/secrets/
 
 # RAG offline evaluation output
 /eval/report.json
+/eval/report-*.json
+/eval/demo_selfcheck.json
+/eval/rag_web_e2e.json
 /eval/feedback_report.json
 /eval/regressions.jsonl
 /eval/judge_report.json

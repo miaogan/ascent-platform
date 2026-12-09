@@ -631,9 +631,10 @@ services:
       RAG_MULTI_QUERY_ENABLED: ${RAG_MULTI_QUERY_ENABLED:-false}
       RAG_MULTI_QUERY_MAX: ${RAG_MULTI_QUERY_MAX:-3}
       RAG_MULTI_QUERY_MIN_RESULTS: ${RAG_MULTI_QUERY_MIN_RESULTS:-3}
-      RAG_HYDE_ENABLED: ${RAG_HYDE_ENABLED:-true}
+      RAG_HYDE_ENABLED: ${RAG_HYDE_ENABLED:-false}
       RAG_HYDE_MIN_RESULTS: ${RAG_HYDE_MIN_RESULTS:-1}
-      RAG_SCORE_THRESHOLD: ${RAG_SCORE_THRESHOLD:-0}
+      RAG_SCORE_THRESHOLD: ${RAG_SCORE_THRESHOLD:-0.02}
+      RAG_RERANK_MODEL: ${RAG_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}
       RAG_ADAPTIVE_TOP_K_ENABLED: ${RAG_ADAPTIVE_TOP_K_ENABLED:-true}
       # NL2SQL intent routing through the workflow engine's read-only node.
       RAG_NL2SQL_ENABLED: ${RAG_NL2SQL_ENABLED:-true}
@@ -940,6 +941,8 @@ services:
     image: ${LOCAL_MODELS_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cuda-1.9}
     command:
       - "--model-id"
+      - "${LOCAL_EMBEDDING_PATH:-/data/models--BAAI--bge-m3/snapshots/5617a9f61b028005a4858fdac845db406aefb181}"
+      - "--served-model-name"
       - "${LOCAL_EMBEDDING_MODEL:-BAAI/bge-m3}"
       - "--pooling"
       - "cls"
@@ -949,11 +952,19 @@ services:
     environment:
       HF_HUB_ENABLE_HF_TRANSFER: "1"
       HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${LOCAL_MODELS_OFFLINE:-true}
+      TRANSFORMERS_OFFLINE: ${LOCAL_MODELS_OFFLINE:-true}
       # 国内网络下 huggingface.co 不可达：缺文件时让镜像快速返回 404，
       # 已缓存的权重仍从 hf-cache 卷直接加载，避免启动卡在下载超时。
       HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
     volumes:
       - hf-cache:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
     deploy:
       resources:
         reservations:
@@ -967,17 +978,30 @@ services:
     image: ${LOCAL_MODELS_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cuda-1.9}
     command:
       - "--model-id"
+      - "${LOCAL_RERANK_PATH:-/data/models--BAAI--bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e}"
+      - "--served-model-name"
       - "${LOCAL_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}"
       - "--auto-truncate"
       - "--max-client-batch-size"
-      - "16"
+      - "32"
     environment:
       HF_HUB_ENABLE_HF_TRANSFER: "1"
       HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${LOCAL_MODELS_OFFLINE:-true}
+      TRANSFORMERS_OFFLINE: ${LOCAL_MODELS_OFFLINE:-true}
       # 与 local-embedding 同一口径：离线网络下用镜像失败快返回，缓存权重直接加载。
       HF_ENDPOINT: ${HF_ENDPOINT:-https://hf-mirror.com}
     volumes:
       - hf-cache:/data
+    depends_on:
+      local-embedding:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
     deploy:
       resources:
         reservations:

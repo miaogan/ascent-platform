@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -210,6 +211,12 @@ const (
 // source collection instead of owning one.
 func (g *Gateway) resolveKnowledgeBase(c *gin.Context, rawID string) (string, string, bool) {
 	id := strings.TrimSpace(rawID)
+	ctx, principal := g.callerContext(c)
+	if id == "" || id == identity.DefaultKnowledgeBaseID {
+		if resolved := g.resolveDefaultKnowledgeBaseID(ctx, principal.TenantID); resolved != "" {
+			id = resolved
+		}
+	}
 	// API keys are not users in the identity store, so they carry their own
 	// allow-list instead of a kb role. An empty list grants the whole tenant.
 	if key, ok := apikey.From(c.Request.Context()); ok {
@@ -258,7 +265,6 @@ func (g *Gateway) resolveKnowledgeBase(c *gin.Context, rawID string) (string, st
 	if id == "" {
 		id = identity.DefaultKnowledgeBaseID
 	}
-	ctx, _ := g.callerContext(c)
 	res, err := g.knowledgeBases.GetKnowledgeBase(ctx, &pb.GetKnowledgeBaseRequest{Id: id})
 	if err != nil {
 		writeIdentityError(c, err)
@@ -272,6 +278,31 @@ func (g *Gateway) resolveKnowledgeBase(c *gin.Context, rawID string) (string, st
 	c.Set(ctxKeyKBIndexID, indexID)
 	c.Set(ctxKeyKBReadOnly, kb.GetSourceKbId() != "")
 	return id, kb.GetRole(), true
+}
+
+// resolveDefaultKnowledgeBaseID maps the legacy public alias "default" to the
+// current tenant's fixed default namespace. Existing installations already use
+// "default" for the original tenant, while newer tenants use <tenant>_default.
+func (g *Gateway) resolveDefaultKnowledgeBaseID(ctx context.Context, tenantID string) string {
+	if g.knowledgeBases == nil {
+		return identity.DefaultKnowledgeBaseID
+	}
+	res, err := g.knowledgeBases.ListKnowledgeBases(ctx, &pb.ListKnowledgeBasesRequest{})
+	if err != nil {
+		return identity.DefaultKnowledgeBaseID
+	}
+	preferredID := strings.TrimSpace(tenantID) + "_default"
+	for _, kb := range res.GetKnowledgeBases() {
+		if kb.GetId() == preferredID {
+			return kb.GetId()
+		}
+	}
+	for _, kb := range res.GetKnowledgeBases() {
+		if kb.GetName() == "默认知识库" {
+			return kb.GetId()
+		}
+	}
+	return identity.DefaultKnowledgeBaseID
 }
 
 // kbIndexID returns the KB that owns the vector/graph storage for this request.

@@ -1,0 +1,13 @@
+NexusFlow Demo FAQ
+
+Support escalation code
+
+When hybrid search returns CAPABILITY_UNAVAILABLE, open incident channel OPS-503-NEBULA and attach the request trace id. Do not restart Postgres first; check Qdrant and the embedding gateway before changing state.
+
+Citation rule
+
+Every answer must cite a chunk id returned by search. If the retrieved evidence is empty, the assistant must refuse instead of inventing an answer.
+
+Reset rule
+
+The local reset command preserves source files and deletes named volumes only after explicit confirmation. Repeated bootstrap runs must reuse completed document tasks.

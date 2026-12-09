@@ -1,5 +1,11 @@
 # 快速上手（10 分钟）
 
+> **一键验收入口（推荐）：** 在仓库根目录运行
+> `python scripts/quickstart.py --mode demo`。它会自动启动本地嵌入/重排、导入
+> manifest 驱动的完整演示数据并执行真实 RAG 自检；使用 `--mode eval` 追加四组
+> 120 条金标评测。完整步骤、Web 演示顺序与限制见
+> [RAG 一键演示与验收](./rag-demo-acceptance.md)。
+
 从零启动一套全功能 NexusFlow，导入示例数据，并亲手走完「上传 → 解析 → 检索 → 问答 → 工作流 → 审批」主链路。
 
 - 想了解每个页面的细节：见 [用户使用指南](./user-guide.md)

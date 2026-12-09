@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "role": "embedding",
+      "name": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dimension": 1024,
+      "license": "MIT",
+      "license_source": "https://huggingface.co/BAAI/bge-m3",
+      "serving": "Hugging Face Text Embeddings Inference /v1/embeddings",
+      "cache": "Docker named volume nexusflow_hf-cache",
+      "offline_behavior": "Use the cached revision when present; otherwise fail startup rather than silently falling back to lexical embeddings.",
+      "fallback": "No lexical fallback in strict demo mode. The keyword-only baseline is a separately named evaluation mode."
+    },
+    {
+      "role": "rerank",
+      "name": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/BAAI/bge-reranker-v2-m3",
+      "serving": "Hugging Face Text Embeddings Inference /rerank",
+      "cache": "Docker named volume nexusflow_hf-cache",
+      "offline_behavior": "Use the cached revision when present; otherwise the optional rerank call fails closed.",
+      "fallback": "Rerank may be omitted from a request explicitly; it is never replaced by an unreported mock."
+    }
+  ],
+  "generation": {
+    "role": "generation",
+    "name": "Configured by RAG_LLM_MODEL",
+    "revision": "Provider-owned",
+    "license": "Provider terms",
+    "offline_behavior": "Chat, no-answer rejection and memory extraction are unverified without a reachable model.",
+    "fallback": "No fabricated answer."
+  }
+}

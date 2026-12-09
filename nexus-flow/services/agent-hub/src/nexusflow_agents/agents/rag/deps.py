@@ -51,7 +51,11 @@ def get_generator() -> AnswerGenerator:
 @lru_cache
 def get_chat_graph() -> ChatGraph:
     settings = get_settings()
-    retriever = GatewayRetriever(settings.gateway_url, settings.search_timeout_seconds)
+    retriever = GatewayRetriever(
+        settings.gateway_url,
+        settings.search_timeout_seconds,
+        rerank_model=settings.rerank_model,
+    )
     planner: QueryPlanner | None = None
     if settings.llm_enabled:
         planner = QueryPlanner(

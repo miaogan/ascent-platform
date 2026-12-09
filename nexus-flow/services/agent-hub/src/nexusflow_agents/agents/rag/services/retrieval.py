@@ -16,9 +16,15 @@ class GatewayRetriever:
     instead of duplicating retrieval inside the Python service.
     """
 
-    def __init__(self, base_url: str, timeout_seconds: float = 15.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float = 15.0,
+        rerank_model: str = "",
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout_seconds
+        self._rerank_model = rerank_model.strip()
 
     def search(
         self,
@@ -47,6 +53,8 @@ class GatewayRetriever:
             payload["kb_id"] = kb_id
         if filters:
             payload["filters"] = filters
+        if self._rerank_model:
+            payload["rerank_model"] = self._rerank_model
 
         try:
             resp = httpx.post(

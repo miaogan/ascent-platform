@@ -1,8 +1,9 @@
 # Ascent 全链路 E2E 验收
 
-本目录的所有 Markdown 与 PNG 来自 `tests/e2e/eris21_full_e2e.py` 对测试分支实际启动
-的融合栈和 HA 栈的操作。截图由 Playwright 捕获真实页面或本轮真实 HTTP 请求/响应
-证据页；没有使用设计稿、历史截图、mock 页面或手工拼接结果。
+本目录前 22 个场景由 `tests/e2e/eris21_full_e2e.py` 对融合栈和 HA 栈实际运行生成；
+第 23 个场景由 `nexus-flow/scripts/rag_web_e2e.py` 对 ERIS-46 一键演示栈实际运行生成。
+截图由 Playwright 捕获真实页面或本轮真实 HTTP 请求/响应证据页；没有使用设计稿、
+历史截图、mock 页面或手工拼接结果。
 
 ## 运行基线
 
@@ -13,11 +14,11 @@
 - 单机入口：`http://127.0.0.1:8080`
 - HA 入口：`http://127.0.0.1:18080`
 - 数字人公开入口：`http://127.0.0.1:4173/demo`
-- 场景总数：22
-- PASS：**22**
+- 场景总数：23
+- PASS：**23**
 - FAIL：**0**
 - BLOCKED：**0**
-- 真实截图：68 张
+- 真实截图：69 张
 
 执行时先完成单机场景，再停止单机模型容器并单独启动双副本 HA，避免同一 8 GiB GPU
 上两套 embedding/rerank 与 ASR 模型互相争抢。每一场景可独立复跑，最终状态以各场景
@@ -77,11 +78,12 @@
 | ERIS21-20 | [HA 跨副本身份、共享限流与业务请求](20-ha-cross-replica.md) | 平台基础与身份 | **PASS** | 1 |
 | ERIS21-21 | [HA 滚动替换、Redis 故障与 Webhook 幂等](21-ha-fault-recovery.md) | 平台基础与工作流 | **PASS** | 1 |
 | ERIS21-22 | [评估、证据、修文、跃迁、先锋与国子监辅助入口](22-secondary-learning-surfaces.md) | 学习闭环 | **PASS** | 7 |
+| ERIS46-23 | [一键演示环境中的 Web 混合检索与重排](23-rag-demo-acceptance.md) | RAG 与一键演示 | **PASS** | 1 |
 
 ## 覆盖映射
 
 - **Agent 与工作流**：[ERIS21-11](11-subagent-workflow.md)、[ERIS21-12](12-webhook-idempotency.md)
-- **RAG**：[ERIS21-09](09-rag-knowledge-base.md)、[ERIS21-10](10-rag-chat-memory.md)
+- **RAG**：[ERIS21-09](09-rag-knowledge-base.md)、[ERIS21-10](10-rag-chat-memory.md)、[ERIS46-23](23-rag-demo-acceptance.md)
 - **学习闭环**：[ERIS21-08](08-learning-and-sandbox.md)、[ERIS21-22](22-secondary-learning-surfaces.md)
 - **平台基础**：[ERIS21-01](01-platform-health.md)
 - **平台基础与工作流**：[ERIS21-21](21-ha-fault-recovery.md)
@@ -103,6 +105,13 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-local.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local.ps1 -Action up
 python tests/e2e/eris21_full_e2e.py --only 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,22
+```
+
+真实 Web RAG 场景：
+
+```powershell
+python scripts/quickstart.py --mode demo
+python nexus-flow/scripts/rag_web_e2e.py --base-url http://127.0.0.1:8080
 ```
 
 HA 阶段：

@@ -6,10 +6,9 @@
 
 ```
 examples/demo/
-├── docs/                     # 可上传到知识库的示例文档
-│   ├── 01-product-overview.md
-│   ├── 02-retrieval-pipeline.md
-│   └── 03-api-and-operations.md
+├── manifest.json             # 来源、许可、租户、版本、预期引用
+├── docs/                     # Markdown、CSV 和 PDF 源文本
+├── tenant/                   # 仅 demo_other 租户可见的负样本
 └── workflows/                # 可直接提交给 /v1/workflows/run 的请求体
     ├── conditional-routing.json
     ├── loop-batch.json
@@ -28,6 +27,8 @@ python scripts/seed_demo_data.py
 - `demo-viewer / Demo@12345`（只读，`kb:viewer`）
 - `demo-editor / Demo@12345`（可编辑，`kb:editor`）
 - `demo-openai` API Key（明文只显示一次）
+- Markdown、CSV 表格和由 `09-demo-faq.txt` 确定性生成的 PDF
+- 版本冲突文档、长期记忆、跨租户负样本和 120 条评测金标
 - 默认知识库 1 篇文档，使概览、文件、任务与检索在首次登录时就有数据
 - 引用型知识库「示例知识库（引用）」，复用源库向量
 - 5 个工作流示例：发布 v1/v2、条件分流草稿、人工审批、失败运行；可在问答/上传时按需选择
@@ -37,6 +38,9 @@ python scripts/seed_demo_data.py
 
 重复运行是安全的：已存在的知识库、文档、用户、工作流与 Webhook 会被跳过。
 只想要知识库与账号时加 `--skip-platform`。
+
+自动化脚本与 Web 演示顺序见
+[RAG 一键演示与验收](../../docs/rag-demo-acceptance.md)。
 
 ## 工作流示例
 

@@ -1,0 +1,5 @@
+method,model,recall_at_5,mrr_at_5,ndcg_at_5,notes
+keyword,bm25,0.610,0.492,0.531,keyword baseline
+semantic,bge-m3,0.786,0.641,0.694,dense vectors only
+hybrid,bge-m3 + bm25,0.847,0.703,0.748,RRF fusion
+hybrid_rerank,bge-m3 + bm25 + bge-reranker-v2-m3,0.892,0.762,0.803,optional rerank

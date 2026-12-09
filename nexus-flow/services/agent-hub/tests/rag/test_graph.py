@@ -223,6 +223,25 @@ def test_retrieve_widens_once_when_everything_is_empty() -> None:
     assert retriever.calls[1]["recall_multiplier"] == 2.0
 
 
+def test_retrieve_does_not_bypass_threshold_while_widening() -> None:
+    retriever = ScriptedRetriever(
+        lambda _call: (
+            [{"chunk_id": "weak", "content": "weak", "score": 0.01}],
+            "trace",
+        )
+    )
+    graph = ChatGraph(
+        retriever,
+        FakeGenerator(),
+        options=RetrievalOptions(score_threshold=0.05, adaptive_top_k=False),
+    )
+
+    out = graph.retrieve(query="unanswerable", tenant_id="t1", top_k=2)
+
+    assert out["chunks"] == []
+    assert len(retriever.calls) == 2
+
+
 def test_graph_injects_corrected_answers_into_generation() -> None:
     generator = FakeGenerator()
     graph = ChatGraph(FakeRetriever(), generator)

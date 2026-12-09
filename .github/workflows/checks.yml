@@ -33,6 +33,11 @@ jobs:
         run: python scripts/check-e2e-scenarios.py
       - name: Test asset gate negative cases
         run: python -m pytest tests/test_asset_gate.py -q
+      - name: Test RAG demo manifest and metric math
+        working-directory: nexus-flow
+        run: python -m unittest discover -s eval -p 'test_*.py' -v
+      - name: Check one-click entrypoint
+        run: python scripts/quickstart.py --help
 
   nexusflow-speech:
     runs-on: ubuntu-latest
@@ -167,6 +172,18 @@ jobs:
           GRAFANA_PG_PASSWORD: ci-not-a-secret
           GRAFANA_ADMIN_PASSWORD: ci-not-a-secret
         run: docker compose -f deploy/docker-compose.yml config --quiet
+      - name: Validate local model Compose wiring
+        working-directory: nexus-flow
+        env:
+          JWT_ACTIVE_KID: ci
+          SEED_ADMIN_PASSWORD: ci-not-a-secret
+          POSTGRES_PASSWORD: ci-not-a-secret
+          RABBITMQ_PASSWORD: ci-not-a-secret
+          AGENT_HUB_ADMIN_TOKEN: ci-not-a-secret
+          SPEECH_SERVICE_TOKEN: ci-not-a-secret
+          GRAFANA_PG_PASSWORD: ci-not-a-secret
+          GRAFANA_ADMIN_PASSWORD: ci-not-a-secret
+        run: docker compose --profile local-models -f deploy/docker-compose.yml config --quiet
 
   digital-human-web:
     runs-on: ubuntu-latest

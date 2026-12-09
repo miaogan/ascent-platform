@@ -213,8 +213,9 @@ class ChatGraph:
                     trace_id = trace_id or hyde_trace
 
         if not fused:
-            # Widen once: larger candidate pool and no threshold. This covers
-            # short or ambiguous queries where the first pass is too strict.
+            # Widen once to recover legitimate short/ambiguous queries, while
+            # still applying the evidence threshold. Returning weak neighbors
+            # here would turn "not answerable" into a fabricated citation.
             widened, retry_trace = self._search(
                 query,
                 tenant_id=tenant_id,
@@ -223,7 +224,6 @@ class ChatGraph:
                 filters=filters,
                 auth_header=auth_header,
                 recall_multiplier=2.0,
-                apply_threshold=False,
             )
             fused = widened[:effective_top_k]
             trace_id = trace_id or retry_trace

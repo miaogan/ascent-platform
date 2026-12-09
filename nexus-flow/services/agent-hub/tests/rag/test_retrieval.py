@@ -47,6 +47,21 @@ def test_empty_recall_is_treated_as_no_context(monkeypatch: pytest.MonkeyPatch) 
     assert trace is None
 
 
+def test_chat_retrieval_can_request_rerank(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def post(*_args: Any, **kwargs: Any) -> _Resp:
+        captured.update(kwargs["json"])
+        return _Resp(200, "ok", {"chunks": [], "trace_id": "tr-1"})
+
+    monkeypatch.setattr(retrieval.httpx, "post", post)
+    GatewayRetriever(
+        "http://gw", rerank_model="BAAI/bge-reranker-v2-m3"
+    ).search(query="q", tenant_id="t1", top_k=5)
+
+    assert captured["rerank_model"] == "BAAI/bge-reranker-v2-m3"
+
+
 def test_other_errors_raise(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         retrieval.httpx, "post", lambda *a, **k: _Resp(500, "boom")

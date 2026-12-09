@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "corpus_id": "ascent-rag-acceptance",
+  "version": "2026.12.1",
+  "license": "LicenseRef-Ascent-First-Party",
+  "source": {
+    "type": "self_authored",
+    "description": "Deterministic synthetic documentation written for the public Ascent repository."
+  },
+  "default_knowledge_base": "示例知识库",
+  "knowledge_bases": [
+    {
+      "logical_id": "demo_main",
+      "name": "示例知识库",
+      "tenant": "primary",
+      "description": "NexusFlow 本地 RAG 演示主知识库"
+    },
+    {
+      "logical_id": "demo_primary_tenant",
+      "name": "主租户隔离验证",
+      "tenant": "primary",
+      "description": "验证主租户无法访问隔离租户的数据"
+    },
+    {
+      "logical_id": "demo_other_tenant",
+      "name": "隔离租户示例库",
+      "tenant": "other",
+      "description": "仅 demo_other 租户可见的负样本知识库"
+    }
+  ],
+  "documents": [
+    {
+      "id": "nf-overview",
+      "path": "docs/01-product-overview.md",
+      "file_name": "01-product-overview.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "product",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q001",
+          "question": "NexusFlow 的集中认证、限流和 RBAC 在哪个组件完成？",
+          "expected_citations": ["nf-overview"]
+        }
+      ]
+    },
+    {
+      "id": "nf-retrieval",
+      "path": "docs/02-retrieval-pipeline.md",
+      "file_name": "02-retrieval-pipeline.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "retrieval",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q025",
+          "question": "多路候选列表如何合并成一个排序？",
+          "expected_citations": ["nf-retrieval", "nf-release-v2", "nf-overview"]
+        }
+      ]
+    },
+    {
+      "id": "nf-operations",
+      "path": "docs/03-api-and-operations.md",
+      "file_name": "03-api-and-operations.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "operations",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q039",
+          "question": "OpenAI 客户端要接入平台时路径应怎么拼？",
+          "expected_citations": ["nf-operations"]
+        }
+      ]
+    },
+    {
+      "id": "nf-memory-audit",
+      "path": "docs/04-memory-citations-audit.md",
+      "file_name": "04-memory-citations-audit.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "memory-audit",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q031",
+          "question": "长期偏好放在关系库还是向量库，正文与索引如何分工？",
+          "expected_citations": ["nf-memory-audit"]
+        }
+      ]
+    },
+    {
+      "id": "nf-access",
+      "path": "docs/05-access-and-tenancy.md",
+      "file_name": "05-access-and-tenancy.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "security",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q027",
+          "question": "如果只想让成员看某一个知识库，应授予哪一层角色？",
+          "expected_citations": ["nf-access", "nf-operations"]
+        }
+      ]
+    },
+    {
+      "id": "nf-release-v1",
+      "path": "docs/06-release-retrieval-v1.md",
+      "file_name": "06-release-retrieval-v1.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "1.0",
+      "category": "version-conflict",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as superseded release notes.",
+      "superseded_by": "nf-release-v2",
+      "answerable_queries": [
+        {
+          "id": "q066",
+          "question": "历史 v1 文档记录的默认超时是几秒？",
+          "expected_citations": ["nf-release-v1", "nf-release-v2"]
+        }
+      ]
+    },
+    {
+      "id": "nf-release-v2",
+      "path": "docs/07-release-retrieval-v2.md",
+      "file_name": "07-release-retrieval-v2.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2.0",
+      "category": "version-conflict",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as current release notes.",
+      "supersedes": "nf-release-v1",
+      "answerable_queries": [
+        {
+          "id": "q065",
+          "question": "当前版本重排超时配置是几秒？",
+          "expected_citations": ["nf-release-v2", "nf-release-v1"]
+        }
+      ]
+    },
+    {
+      "id": "nf-metrics-csv",
+      "path": "docs/08-retrieval-metrics.csv",
+      "file_name": "08-retrieval-metrics.csv",
+      "format": "csv",
+      "language": "en-US",
+      "version": "2026.12",
+      "category": "table",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as a UTF-8 CSV table; processed into a Markdown table by the worker.",
+      "answerable_queries": [
+        {
+          "id": "q059",
+          "question": "CSV 中 dense-only 方法的 Recall@5 是多少？",
+          "expected_citations": ["nf-metrics-csv"]
+        }
+      ]
+    },
+    {
+      "id": "nf-faq-pdf",
+      "source_path": "docs/09-demo-faq.txt",
+      "path": "docs/09-demo-faq.pdf",
+      "file_name": "09-demo-faq.pdf",
+      "format": "pdf",
+      "language": "en-US",
+      "version": "2026.12",
+      "category": "faq",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Generated deterministically at seed time from docs/09-demo-faq.txt using a minimal text-only PDF writer; no external download.",
+      "answerable_queries": [
+        {
+          "id": "q113",
+          "question": "When hybrid search is unavailable, which incident channel should be opened?",
+          "expected_citations": ["nf-faq-pdf"]
+        }
+      ]
+    },
+    {
+      "id": "nf-multihop",
+      "path": "docs/10-multihop-scenario.md",
+      "file_name": "10-multihop-scenario.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "multihop",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q053",
+          "question": "演示管理员批准支付工作流时，审批理由和最终运行状态分别是什么？",
+          "expected_citations": ["nf-multihop"]
+        }
+      ]
+    },
+    {
+      "id": "nf-security",
+      "path": "docs/11-security-boundaries.md",
+      "file_name": "11-security-boundaries.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "security",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q097",
+          "question": "为什么空检索结果不能代替 503 能力故障？",
+          "expected_citations": ["nf-security", "nf-incident"]
+        }
+      ]
+    },
+    {
+      "id": "nf-incident",
+      "path": "docs/12-incident-runbook.md",
+      "file_name": "12-incident-runbook.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "operations",
+      "knowledge_base": "demo_main",
+      "tenant": "primary",
+      "generation": "Authored as Markdown in the repository.",
+      "answerable_queries": [
+        {
+          "id": "q017",
+          "question": "运维手册要求 503 后第一顺位检查哪个向量组件？",
+          "expected_citations": ["nf-incident"]
+        }
+      ]
+    },
+    {
+      "id": "other-tenant-secret",
+      "path": "tenant/90-other-tenant.md",
+      "file_name": "90-other-tenant.md",
+      "format": "markdown",
+      "language": "zh-CN",
+      "version": "2026.12",
+      "category": "tenant-negative",
+      "knowledge_base": "demo_other_tenant",
+      "tenant": "demo_other",
+      "generation": "Authored as a tenant-only negative sample.",
+      "answerable_queries": []
+    }
+  ],
+  "unanswerable_queries": [
+    "火星基地的备用氧气罐编号是多少？",
+    "NexusFlow 是否提供量子加密卫星链路？",
+    "董事会下一次线下会议在哪个城市举行？",
+    "演示环境中员工的家庭住址是什么？",
+    "系统是否支持用脑电波登录？"
+  ],
+  "review": {
+    "labeling_process": "Two-stage internal authoring and consistency review. Stage 1 writes questions independently from chunk text; stage 2 checks that each answerable question has a cited source and each negative question has no support.",
+    "human_reviewers": [],
+    "status": "pending_independent_second_reviewer",
+    "leakage_control": "Questions are stored separately in eval/golden.jsonl and do not contain verbatim answer sentences."
+  }
+}

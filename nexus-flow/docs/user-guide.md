@@ -1,5 +1,11 @@
 # NexusFlow 用户使用指南
 
+> 本地演示不再需要手工逐条猜测 seed 命令。从仓库根目录运行
+> `python scripts/quickstart.py --mode demo`，会幂等导入 manifest 中的知识库、
+> Markdown/CSV/PDF、长期记忆、审批、审计与租户负样本，并完成真实 RAG 自检。
+> 规模、数据边界、评测与重置说明见
+> [RAG 一键演示与验收](./rag-demo-acceptance.md)。
+
 本指南面向使用 NexusFlow 控制台和 API 的业务与集成人员，覆盖从导入示例数据到日常使用的完整流程。
 
 - 首次使用建议先看 [快速上手](./quickstart.md)
