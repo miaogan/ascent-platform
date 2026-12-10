@@ -192,7 +192,9 @@ RVC 要 10 分钟"干净"的干声，但要的是**覆盖音素和情绪**的 10
 | 突然的响动（关门、狗叫） | 同上 |
 | 音量忽大忽小（人走动） | 增益不一致，训练会抖 |
 
-筛完后用 `scripts/prepare_portrait.py` 同款思路做批量检查（音频版脚本还没写，见"待补工具"）。
+筛完后用 `scripts/audit_audio.py` 批量质检（见"待补工具"与第 9 节）。它把上面五条
+规则里能量化的三条——爆音、底噪、音量一致性——直接测出来并给时间位置，
+咳嗽和背景人声这类要靠耳朵的仍然得你自己听。
 
 ---
 
@@ -291,6 +293,9 @@ roi = locate_mouth(img, cache_dir='data/figure', cache_key='portrait')
 print('来源:', roi.source, '| 嘴部框:', roi.box)
 print('警告:', roi.warnings or '无')
 "
+
+# 6. 语音素材批量质检（只看不改）——先看报告，别急着删
+python scripts/audit_audio.py data/raw/voice
 ```
 
 `source` 可能是 `cache` / `insightface` / `fallback` 三者之一。
@@ -349,9 +354,45 @@ boundaries:
 
 | 工具 | 作用 | 优先级 |
 |---|---|---|
-| `scripts/audit_audio.py` | 批量音频质检：信噪比、爆音、静音段、时长统计、自动切分 | 高（录完就要用） |
+| ~~`scripts/audit_audio.py`~~ | 批量音频质检：信噪比、爆音、静音段、时长统计、自动切分 | **已完成** |
 | `scripts/audit_photos.py` | 批量照片打分 + 自动挑最佳底图 | 中 |
 | `scripts/split_dataset.py` | 按 train/val 切分，生成 RVC / so-vits-svc 要求的目录结构 | 中 |
 | `scripts/extract_voice.py` | 从视频里抽音轨，与手机录音对齐 | 低 |
 
 需要哪个先做，说一声。
+
+### `audit_audio.py` 用法
+
+在 `backend/` 下运行。**默认只看不改**，不写任何文件：
+
+```bash
+# 质检整批素材（递归扫描）
+python scripts/audit_audio.py data/raw/voice
+
+# 质检 + 把干净片段切出来（此时才写文件，原始素材不动）
+python scripts/audit_audio.py data/raw/voice --split-out data/voices/me/segments
+
+# 机器可读报告
+python scripts/audit_audio.py data/raw/voice --json /tmp/audit.json
+```
+
+它测什么、阈值多少：
+
+| 项 | 怎么测 | 判定 |
+|---|---|---|
+| 采样率 | 文件头 | `< 44.1kHz` ❌（微信语音是 8kHz） |
+| 有效带宽 | 频谱能量仍高于峰值 -60dB 的最高频率 | `< 4kHz` ❌ 窄带；`4–7kHz` ⚠️ |
+| 爆音 | 逐采样找削顶，**下混前按原始声道判** | 占比 `> 0.05%` ❌ |
+| 信噪比 | 最安静 5% 帧 vs 最响 5% 帧 | `< 15dB` ❌；`15–25dB` ⚠️ |
+| 音量一致性 | 2 秒块的有声帧中位数的离散度 | `> 6dB` ⚠️ |
+| 静音占比 | 低于人声门限的帧占比 | `> 60%` ⚠️ |
+| 突然响动 | 比邻域高 15dB、持续 < 0.4s、且比人声响 6dB | ⚠️ 只报位置 |
+
+切分按 SOP 的句间停顿（默认 `--min-silence 0.5`）切成句子片段，**含削顶的片段
+不落盘**，所以"可用时长"是扣掉坏片段之后的净值。落盘目录里会写一份
+`manifest.json`，记录每个片段的源文件和起止时间，出问题能追回原素材。
+
+两点要知道的局限：
+
+- **咳嗽、吸气声、背景人声它测不出来**——这些得你自己听。它只报位置，不替你判断。
+- **底噪是数字静音时 SNR 不可信**（TTS 素材、开了降噪门限的录音）。报告会标出来。
