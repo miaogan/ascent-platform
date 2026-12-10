@@ -356,10 +356,20 @@ boundaries:
 |---|---|---|
 | ~~`scripts/audit_audio.py`~~ | 批量音频质检：信噪比、爆音、静音段、时长统计、自动切分 | **已完成** |
 | `scripts/audit_photos.py` | 批量照片打分 + 自动挑最佳底图 | 中 |
-| `scripts/split_dataset.py` | 按 train/val 切分，生成 RVC / so-vits-svc 要求的目录结构 | 中 |
+| ~~`scripts/split_dataset.py`~~ | ~~按 train/val 切分~~ | **不需要，别做** |
 | `scripts/extract_voice.py` | 从视频里抽音轨，与手机录音对齐 | 低 |
 
 需要哪个先做，说一声。
+
+> **2026-12-10 复核：`split_dataset.py` 是伪需求，不要做。**
+> · **RVC 不需要 train/val**：`rvc_train.py` 的第 1 步就是 RVC 自己的
+>   `train/preprocess.py` 切分，第 4 步按特征目录生成 `filelist.txt`；
+>   `--dataset-dir` 只要一个装着音频的目录，`audit_audio.py --split-out` 的产物
+>   可以直接喂进去。
+> · **so-vits-svc 不在本项目技术栈里**：唱歌只有 SoulX-Singer 与 RVC 两条路线，
+>   没有 so-vits-svc 消费者，为它生成目录结构没有意义。
+>
+> 真正缺的不是切分脚本，而是**训练前置校验**——见下面「训练前必须齐备的东西」。
 
 ### `audit_audio.py` 用法
 
@@ -396,3 +406,36 @@ python scripts/audit_audio.py data/raw/voice --json /tmp/audit.json
 
 - **咳嗽、吸气声、背景人声它测不出来**——这些得你自己听。它只报位置，不替你判断。
 - **底噪是数字静音时 SNR 不可信**（TTS 素材、开了降噪门限的录音）。报告会标出来。
+
+## 13. 训练前必须齐备的东西
+
+链路只有一条，不需要额外切分脚本：
+
+```text
+data/raw/voice
+  → audit_audio.py --split-out data/voices/me/segments   # 质检 + 切句 + manifest.json
+  → rvc_train.py --dataset-dir data/voices/me/segments    # RVC 自己再切分、提特征、训练
+```
+
+`rvc_train.py` 现在会在**开跑前**把下面几样查一遍，缺任何一样立刻 `[ERROR]`
+并说明怎么补（`--dry-run` 也做同样校验，可以先验再跑）：
+
+| 缺什么 | 会怎样 |
+|---|---|
+| 解释器没有 torch | 子进程第 1 步 ImportError。用带 torch 的解释器跑，或设 `LDT_RVC_PYTHON` |
+| `assets/hubert_base/`（config + 权重） | 第 3 步特征提取失败；RVC 用 `local_files_only`，不会自动下载 |
+| `assets/rmvpe/rmvpe.pt` | 第 2 步 F0 提取失败（cuda 与 cpu 都用 rmvpe） |
+| `configs/{v1,v2}/{sr}.json` | 训练配置模板缺失 |
+| `assets/pretrained_v2/f0G{sr}.pth` / `f0D{sr}.pth` | **默认直接拒绝**——见下 |
+
+**底模缺失是最危险的一种**：RVC 的 `train.py` 在没有 `-pg/-pd` 时会**从随机初始化
+开始训练，不报错也不告警**，你会花几十分钟得到一个音色完全不对的模型，而且无从
+察觉。所以默认拒绝；确实要从零训练才显式加 `--allow-scratch`。
+
+两点环境说明：
+
+- 公开树不带 `third_party/`，用 `LDT_RVC_ROOT` 指向 RVC WebUI 仓库；
+  `scripts/setup_singing_runtime.py` 只备**推理**权重（rmvpe、音色模型、索引），
+  **不覆盖训练底模与 HuBERT**，那两样要另外放。
+- 数据集不足 10 分钟时只会给 `[WARN]`（能训但音色不稳），不会拦——先用
+  `audit_audio.py` 看"可用时长"再决定要不要补录。

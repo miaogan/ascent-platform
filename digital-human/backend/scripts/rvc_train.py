@@ -17,7 +17,10 @@
     [DONE] ckpt=<绝对路径> index=<绝对路径>
     [ERROR] 原因
 
-``--dry-run`` 只校验路径并打印将要执行的命令，不落任何训练产物。
+``--dry-run`` 只校验路径并打印将要执行的命令，不落任何训练产物。前置校验包含
+解释器的 torch、HuBERT / rmvpe 权重、配置模板和预训练底模——底模缺失默认直接
+``[ERROR]``，因为缺了会**从随机初始化静默训练**；确实要从零训练才加
+``--allow-scratch``。
 
 用法（在 backend 下）：
     python scripts/rvc_train.py --dataset-dir data/voices/example/rvc_dataset \
@@ -26,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -33,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import time
+import wave
 from pathlib import Path
 from typing import NoReturn
 
@@ -65,6 +70,101 @@ def fail(msg: str) -> NoReturn:
 def _audio_files(dataset_dir: Path) -> list[Path]:
     return [p for p in sorted(dataset_dir.rglob("*"))
             if p.is_file() and p.suffix.lower() in AUDIO_EXTS]
+
+
+def _dataset_seconds(ds: Path, files: list[Path]) -> float | None:
+    """估算数据集的人声总时长（秒）；数不出来就返回 None。
+
+    优先读 ``audit_audio.py --split-out`` 写的 ``manifest.json``——那是扣掉含削顶
+    片段后的净值，正是训练真正会吃到的量。没有清单时退到按 wav 头累加（只认 wav，
+    其它格式不猜）。
+    """
+    manifest = ds / "manifest.json"
+    if manifest.is_file():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            segs = data.get("segments") or []
+            total = sum(float(s["end_s"]) - float(s["start_s"]) for s in segs
+                        if "end_s" in s and "start_s" in s)
+            if total > 0:
+                return total
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    total, counted = 0.0, 0
+    for p in files:
+        if p.suffix.lower() != ".wav":
+            continue
+        try:
+            with wave.open(str(p), "rb") as w:
+                rate = w.getframerate()
+                if rate:
+                    total += w.getnframes() / float(rate)
+                    counted += 1
+        except (OSError, wave.Error, EOFError, ZeroDivisionError):
+            # 空文件 / 截断的 wav 会抛 EOFError；坏文件不该让整个预检崩掉，
+            # 少算一个文件即可（时长只是提示，不是硬门槛）。
+            continue
+    return total if counted else None
+
+
+def _preflight(rvc: Path, ds: Path, files: list[Path], sr: str, version: str,
+               allow_scratch: bool) -> tuple[Path | None, Path | None]:
+    """开跑前把解释器、模型权重和配置模板查一遍，返回底模 ``(f0G, f0D)``。
+
+    原来的校验只看 5 个脚本文件在不在，于是下面三种情况都会「跑到一半才炸」，
+    或者更糟——**静默产出废模型**：
+
+    * 解释器没有 torch：第 1 步就 ImportError，但 ``--dry-run`` 照样 exit 0，
+      看起来像"校验通过"；
+    * ``assets/hubert_base`` 或 ``assets/rmvpe/rmvpe.pt`` 缺失：切分和 F0 都跑完
+      才发现，几分钟到几十分钟白等；
+    * 底模 ``f0G/f0D`` 缺失：``train.py`` 不带 ``-pg/-pd``，**从随机初始化开始
+      训练**——不报错、不告警，训完才发现音色完全不对。
+
+    所以这里缺什么就直接 ``[ERROR]`` 并说清怎么补；只有显式 ``--allow-scratch``
+    才允许从零训练（那时返回 ``(None, None)``）。
+    """
+    if importlib.util.find_spec("torch") is None:
+        fail("当前解释器没有 torch，训练子进程会第一步就 ImportError："
+             f"{sys.executable}。改用带 torch 的解释器跑本脚本"
+             "（.venv-ml / conda rvc 环境），或设 LDT_RVC_PYTHON 让调用方换解释器")
+
+    hubert = rvc / "assets" / "hubert_base"
+    if not (hubert / "config.json").is_file() or not any(
+            (hubert / n).is_file() for n in ("pytorch_model.bin", "model.safetensors")):
+        fail(f"HuBERT 特征模型缺失：{hubert}（需要 config.json + 权重）。"
+             "RVC 的第 3 步 extract_hubert_feature 用 local_files_only 加载，"
+             "不会自动下载，必须先放好")
+
+    rmvpe = rvc / "assets" / "rmvpe" / "rmvpe.pt"
+    if not rmvpe.is_file():
+        fail(f"F0 提取模型缺失：{rmvpe}。cuda 与 cpu 两条路径都用 rmvpe，"
+             "缺了会在第 2 步炸")
+
+    tpl = rvc / "configs" / ("v1" if (version == "v1" or sr == "40k") else "v2") / f"{sr}.json"
+    if not tpl.is_file():
+        fail(f"训练配置模板缺失：{tpl}（--sample-rate {sr} / --version {version} 组合）")
+
+    pg = rvc / "assets" / "pretrained_v2" / f"f0G{sr}.pth"
+    pd = rvc / "assets" / "pretrained_v2" / f"f0D{sr}.pth"
+    if not (pg.is_file() and pd.is_file()):
+        missing = "、".join(str(p.name) for p in (pg, pd) if not p.is_file())
+        if not allow_scratch:
+            fail(f"预训练底模缺失：{missing}。缺了 train.py 会不带 -pg/-pd，"
+                 "**从随机初始化开始训练且不报错**，训完音色完全不对。"
+                 "补齐底模，或确实想从零训练时显式加 --allow-scratch")
+        log(f"[WARN] 底模缺失（{missing}）且已显式 --allow-scratch："
+            "本次从随机初始化训练，不要指望音色质量")
+
+    seconds = _dataset_seconds(ds, files)
+    if seconds is None:
+        log("[WARN] 数不出数据集时长（非 wav 且无 manifest.json），"
+            "无法判断是否够 10 分钟；建议先用 audit_audio.py 切一遍")
+    elif seconds < 600:
+        log(f"[WARN] 数据集只有 {seconds / 60:.1f} 分钟（{len(files)} 个文件），"
+            "低于 RVC 建议的 10 分钟——能训但音色会不稳")
+
+    return (pg, pd) if (pg.is_file() and pd.is_file()) else (None, None)
 
 
 def _child_env(rvc_root: Path) -> dict[str, str]:
@@ -183,6 +283,8 @@ def main() -> None:
     ap.add_argument("--gpu", default="0")
     ap.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--allow-scratch", action="store_true",
+                    help="底模 f0G/f0D 缺失时仍继续（从随机初始化训练，默认拒绝）")
     args = ap.parse_args()
 
     rvc = Path(os.environ.get("LDT_RVC_ROOT", str(DEFAULT_RVC))).resolve()
@@ -204,6 +306,9 @@ def main() -> None:
     if not files:
         fail(f"数据集里没有音频（支持 {sorted(AUDIO_EXTS)}）：{ds}")
 
+    pg, pd = _preflight(rvc, ds, files, args.sample_rate, args.version,
+                        args.allow_scratch)
+
     exp_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", args.exp_name).strip("._") or "exp"
     exp_dir = rvc / "logs" / exp_name
     sr_num = {"32k": 32000, "40k": 40000, "48k": 48000}[args.sample_rate]
@@ -222,15 +327,13 @@ def main() -> None:
                   str(args.n_p), "rmvpe"]
         hu_cmd = [py, "-m", "train.dataset.extract_hubert_feature", "cpu", "1", "0",
                   str(exp_dir), args.version, "false"]
-    pg = rvc / "assets" / "pretrained_v2" / f"f0G{args.sample_rate}.pth"
-    pd = rvc / "assets" / "pretrained_v2" / f"f0D{args.sample_rate}.pth"
     train_cmd = [py, "-m", "train.train", "-e", exp_name, "-sr", args.sample_rate,
                  "-f0", str(args.if_f0), "-bs", str(args.batch_size),
                  "-te", str(args.epochs), "-se", str(args.save_every_epoch),
                  "-l", "0", "-c", "0", "-sw", "1", "-v", args.version]
     if args.device == "cuda":
         train_cmd += ["-g", args.gpu]
-    if pg.is_file() and pd.is_file():
+    if pg and pd:
         train_cmd += ["-pg", str(pg), "-pd", str(pd)]
     index_cmd = [py, "-m", "train.train_index", exp_name, args.version,
                  str(rvc / "assets" / "indices"), str(args.n_p), "single"]
