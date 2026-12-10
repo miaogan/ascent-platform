@@ -49,11 +49,16 @@
 
 **`setup_ml_env.bat`（建统一 `.venv-ml`，唯一入口）**｜`check_ml_env.py`（统一自检入口，加 `--synth` 真跑）｜
 子自检：`check_singing_env.py`｜`check_tts_env.py`｜`check_gpu_env.py`｜
+**`setup_singing_runtime.py`（唱歌仓库 + 权重一键准备，含解释器探测）**｜
 `fetch_resources.py`｜`download_models.sh`｜
 `fetch_cosyvoice3.py`｜`set_env.py`
 
 > 旧三套 `setup_gpu_env.bat` / `setup_tts_env.bat` / `setup_singing_env.bat` 与各自 venv
 > 旧环境已移除，只保留 `.venv-ml`。
+>
+> `setup_singing_runtime.py` 与 `setup_ml_env.bat` 分工：后者建 Python 环境，
+> 前者备仓库与权重并探测可用解释器（两个唱歌引擎要不同 torch 版本，
+> 详见[唱歌运行时准备](singing-runtime-setup.md)）。
 
 ### 服务与本地桩
 

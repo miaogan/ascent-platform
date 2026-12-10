@@ -214,7 +214,12 @@ singing:
   # —— SVC（RVC singing）配置 ——
   rvc_model: models/rvc/self_sing.pth  # 可以和 rvc_model(self.pth) 共用同一个文件
   rvc_index: models/rvc/self_sing.index
-  f0_method: rmvpe_sing                # rmvpe_sing | harvest | crepe（唱歌 F0 比说话更精确）
+  # 只认 pm | rmvpe | fcpe——RVC 推理对其他值会 raise ValueError。
+  # 历史值 rmvpe_sing 无效，已由 SingingService 兜底成 rmvpe 并告警。
+  f0_method: rmvpe
+  index_rate: 0.75                   # 索引混合率；缺索引文件时这个值不起作用
+  rms_mix_rate: 1.0                  # 响度包络跟随原唱的程度
+  protect: 0.33                      # 保护清辅音不被破坏（0~0.5）
   pitch: 0                             # 半音，整体升/降调
   # —— SVS（Fish-Speech / Minimax）配置 ——
   svs_backend: none                    # none | fishspeech | minimax

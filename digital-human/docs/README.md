@@ -27,6 +27,7 @@
 - [人格管理](current/persona-management.md)
 - [版本化人格演化](current/persona-evolution.md)
 - [脚本索引](current/scripts.md)
+- [唱歌运行时准备与启用](current/singing-runtime-setup.md)
 - [手机采集 SOP](current/capture-sop.md)
 - [OBS 与虚拟设备清单](current/obs-checklist.md)
 - [运行时数据目录](current/runtime-data.md)

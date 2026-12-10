@@ -36,6 +36,12 @@ from libs.singing_packets import MelodySegment, SongTrack
 from services.base import BaseService
 from services.singing.engine import BaseSingingEngine, build_singing_engine
 
+# RVC 推理只认这三个 F0 方法（third_party 的 infer/vc/pipeline.py 会
+# `raise ValueError(f"Unsupported F0 method: ...")`）。
+# 配置示例曾写 `rmvpe_sing | harvest | crepe`——三个候选值全部无效，
+# 只是当时 voice_ctx 没传这个键、引擎走默认 rmvpe，所以问题没暴露。
+RVC_F0_METHODS = ("pm", "rmvpe", "fcpe")
+
 
 @dataclass
 class SongJob:
@@ -136,9 +142,25 @@ class SingingService(BaseService):
         self._safe_out(("progress", job))
 
         sr = self.cfg.audio.sample_rate
+        singing_cfg = self.cfg.singing
+        # f0_method 必须在白名单里：传无效值会让 RVC 推理直接抛 ValueError。
+        # 旧配置里的 rmvpe_sing 就属于这种情况，这里兜底成 rmvpe 并告警。
+        f0_method = getattr(singing_cfg, "f0_method", "rmvpe")
+        if f0_method not in RVC_F0_METHODS:
+            self.log.warning(
+                "singing.f0_method=%s 不被 RVC 支持（只认 %s）→ 回落 rmvpe",
+                f0_method, "/".join(RVC_F0_METHODS),
+            )
+            f0_method = "rmvpe"
         voice_ctx = {
             "sample_rate": sr,
-            "pitch": getattr(self.cfg.singing, "pitch", 0),
+            "pitch": getattr(singing_cfg, "pitch", 0),
+            # 以下四个键 RVC 引擎都会读（svc_rvc_sing.py 的 ctx.get）。
+            # 以前只有 pitch 被传进来，其余走引擎默认值——配置项等于没用。
+            "f0_method": f0_method,
+            "index_rate": float(getattr(singing_cfg, "index_rate", 0.75)),
+            "rms_mix_rate": float(getattr(singing_cfg, "rms_mix_rate", 1.0)),
+            "protect": float(getattr(singing_cfg, "protect", 0.33)),
             "source_dry_path": job.track.source_dry_path,
             "accompaniment_path": job.track.accompaniment_path,
         }
