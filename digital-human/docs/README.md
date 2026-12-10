@@ -28,6 +28,7 @@
 - [版本化人格演化](current/persona-evolution.md)
 - [脚本索引](current/scripts.md)
 - [唱歌运行时准备与启用](current/singing-runtime-setup.md)
+- [RVC 翻唱流水线（后端服务内）](../backend/services/singing/rvc-pipeline.md)
 - [手机采集 SOP](current/capture-sop.md)
 - [OBS 与虚拟设备清单](current/obs-checklist.md)
 - [运行时数据目录](current/runtime-data.md)
@@ -51,8 +52,9 @@
 ## 运行证据
 
 - [`evidence/backend-runtime/`](evidence/backend-runtime/)：后端长跑、媒体和口型检查证据。
-  其中[共享内存环基准](evidence/backend-runtime/shm-ring-bench.md)记录 P1.0 原型与
-  `mp.Queue` 的隔离对比数据；
+  其中[共享内存环基准](evidence/backend-runtime/shm-ring-bench.md)记录**历史** P1.0 原型
+  与 `mp.Queue` 的隔离对比数据（Go 编排迁移已终止，见
+  [决策记录](research/go-orchestration-decision.md)）；
   [唱歌引擎实测](evidence/backend-runtime/singing-engine-bench.md)记录 SoulX-Singer
   与 RVC 的速度、旋律保持、声线保真和高频对比，以及三处与文档不符的环境事实。
 - [`evidence/live2d-avatar/`](evidence/live2d-avatar/)：Live2D 就绪、模型缺失、

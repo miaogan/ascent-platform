@@ -1,6 +1,6 @@
 # 脚本索引：我该跑哪个
 
-`backend/scripts/` 下有 60+ 个脚本，其中 20 多个是 check / verify / probe。它们不是
+`backend/scripts/` 下有近 70 个脚本，其中 21 个是 check / verify / probe。它们不是
 "每天都要跑一遍"的清单，而是**按当前问题挑一个**。这份文档只解决"该跑哪个"。
 每个脚本的详细用法看它自己的头部注释。
 
@@ -70,6 +70,7 @@
 
 `persona_builder.py`｜`persona_admin.py`｜`prepare_portrait.py`（本人正面照 → 底图）｜
 `make_tts_reference.py`（本人参考音）｜
+`audit_audio.py`（录完的语音批量质检 + 切句，**默认只看不改**）｜
 `restyle.py`
 
 ### 数据迁移与体检
@@ -81,6 +82,8 @@
 ### 冒烟 / 端到端
 
 `smoke_test.py`｜`smoke_dual_features.py`｜`e2e_memory_smoke.py`｜
+`smoke_singing.py`（唱歌链路冒烟）｜
+`check_nexusflow.py`（融合配置自检）｜`smoke_nexusflow.py`（融合链路冒烟）｜
 `soak_live.py`（长稳，WS 客户端须设 64MB max_size）｜
 `test_group_live.py`｜`test_group_live_smart.py`
 
@@ -102,7 +105,8 @@
 
 `rvc_train.py`｜`cosyvoice_ab.py`｜`soulx_cover.py`｜
 `kokoro_voice_sampler.py`｜
-`check_torch_env.py`｜`check_tts_output.py`｜`lipsync_check.py`｜`estimate_cost.py`
+`check_torch_env.py`｜`check_tts_output.py`｜`lipsync_check.py`｜`estimate_cost.py`｜
+`bench_shm_ring.py`（shm_ring 原型基准，**历史实验**，未接生产链路）
 
 ---
 
@@ -111,4 +115,4 @@
 1. **不要 `git add -A` 把 venv 打进来**：`.venv-ml` / `.venv-gpu` / `.venv-tts` 是独立环境，
    已在 `backend/.gitignore` 显式排除。
 2. **这个索引本身要跟着脚本增删更新**。加脚本时顺手在这里归个类，否则半年后又回到
-   "66 个脚本不知道跑哪个"。
+   "几十个脚本不知道跑哪个"。

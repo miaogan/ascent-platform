@@ -91,7 +91,7 @@ Docker Desktop（用于 PostgreSQL 和媒体依赖）。浏览器需支持项目
 一键启动前后端：
 
 ```powershell
-.\scripts\start-dev.bat
+.\digital-human\scripts\start-dev.bat
 ```
 
 ```bash

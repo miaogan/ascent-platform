@@ -49,8 +49,9 @@
 > **2026-10-20 变更**：`capture` 已从常驻进程移入 `MODE_PROCS`，只服务 MIRROR / DUET。
 > AVATAR / SINGING 的画面由 `avatar` 从底图（`avatar.portrait`）渲染，**不读 `raw_frames`**，
 > 所以不为这两个模式拉摄像头；`capture` 打不开设备即 `fatal`，放进常驻进程会让没摄像头的
-> 机器连 AVATAR 都起不来。上面这行"常驻"注解已按此更新，现状以 `已删除的历史服务注册表`
-> 与 `services/supervisor.py` 为准。
+> 机器连 AVATAR 都起不来。上面这行"常驻"注解已按此更新。迁移前的服务注册表
+> `backend/contracts/services.json` 已随 Web-only 收敛删除，现状以
+> `services/supervisor.py` 的 `MODE_PROCS` 为准。
 
 ### 队列清单（`supervisor.QUEUE_SIZES`）
 
@@ -210,15 +211,23 @@ InsightFace + RVC（约 8–15 秒）。直播中途切模式会黑屏十几秒�
 | `audit_audio.py` | 音频批量质检 | 未写（采集 SOP 里列了） |
 | RVC 推理 | `audio/main.py:39` `_load_rvc` | 依赖缺失时降级为直通（有 try/except） |
 
-> **2026-12-10 复核：上表三行已过时。**
+> **2026-12-10 复核：上表全部 8 行都已过时，保留原文仅为记录当时的盘点。**
+> · **`persona/`**：已实现。`libs/persona.py`（498 行）+ `persona_compiler.py`（324 行）
+>   + `persona_pg.py`（381 行），`persona.yaml` 外置加载与一次性列全校验。
+> · **`memory/`**：已实现。`libs/memory.py`（1518 行）+ `memory_pg.py`（954 行），
+>   episodic / semantic / relational 三表齐备。
+> · **`profile/`**：已实现。`libs/profile.py::ProfileGuard`，public 记忆只取
+>   `shareable=true`，另含 `must_disclose_ai` 与 `deny_topics` 门禁。
+> · **`agent_client`**：已由 `libs/backends.py` 承担——`ChatBackend` 协议 +
+>   `OpenAICompatChat` / `HeuristicChat` 降级链，不需要单独的 client 模块。
+> · **`musetalk.py`**：仍是骨架且 `IMPLEMENTED=False`（现 75 行，不是 38 行），
+>   配 `avatar.engine=musetalk` 会明确报未实现，不会静默出静音。
 > · **SVC 唱歌**：已实现，`svc_rvc_sing.py` + `soulx_singer.py` 均 `IMPLEMENTED=True`，
 >   实测可出声，见[唱歌引擎实测](../evidence/backend-runtime/singing-engine-bench.md)。
 > · **`audit_audio.py`**：已实现（`scripts/audit_audio.py`），七项检测 + 自动切分，
 >   见[采集 SOP 第 12 节](../current/capture-sop.md)。
-> · **RVC 推理**：唱歌侧走 `svc_rvc_sing.py` 的 `RVCInferCore`，不依赖 `audio/main.py`。
->
-> 上表其余行（`persona/`、`memory/`、`profile/`、`agent_client`、`musetalk.py`）未复核，
-> 现状可能同样已变——用之前先查代码，别照这份 2026-10-20 的盘点开工。
+> · **RVC 推理**：唱歌侧走 `svc_rvc_sing.py` 的 `RVCInferCore`，不依赖
+>   `audio/main.py`；`audio/main.py` 的直通降级仅影响语音侧。
 
 ---
 

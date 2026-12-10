@@ -37,7 +37,7 @@
 > `LDT_ML_PYTHON` 分别指向这两个解释器（`libs/pyenv.py` 已移除 conda 自动回退）。
 > 换机器前先跑 `scripts/check_singing_env.py` 确认环境，别照这段文字假定。
 > 两个引擎的实测对比见
-> [`docs/evidence/backend-runtime/singing-engine-bench.md`](../../docs/evidence/backend-runtime/singing-engine-bench.md)。
+> [`docs/evidence/backend-runtime/singing-engine-bench.md`](../../../docs/evidence/backend-runtime/singing-engine-bench.md)。
 
 ## 用法
 

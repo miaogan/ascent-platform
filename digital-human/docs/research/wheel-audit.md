@@ -88,6 +88,10 @@ Hanna-Barbera 体系），CPU 就能跑，可直接喂给 Live2D/VRM。精度高
 | `libs/vtuber2d.py` | 驱动帧→Live2D 风格参数 | 前端协议映射，项目特定 |
 | `libs/perception.py` / `ghost_agent.py` / `event_bus.py` / `mixer.py` / `tools.py` | 感知 / agent 编排 / 事件总线 / 混音 / 工具 | 都是项目特定编排胶水 |
 
+> **2026-12-10 复核**：上表只有一行失效——`libs/contracts.py` 已随 Web-only 收敛
+> 删除（连同 `backend/contracts/services.json` 与 Go/Python 跨语言条款），其余模块
+> 都在。契约删除的历史与替代见 [Go 编排迁移决策](go-orchestration-decision.md)。
+
 **共同特征**：它们要么调外部模型/API（InsightFace、LLM、Whisper），要么实现
 本项目自定义的协议/策略，要么是有测试兜底的核心差异化。**真正"重新实现已有
 算法"的只有 §1、§2、§3 三处。**

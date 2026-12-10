@@ -5,7 +5,7 @@
     2. 安全不变量改坏了必须被拦下 → 负例覆盖 never_claim_human / must_disclose_ai /
        never_remember / forbidden_phrases 等。
 
-校验器约定与 libs/contracts.py 一致：**一次列出全部问题**，不是遇到第一条就返回。
+校验器约定与本仓库其他校验器一致：**一次列出全部问题**，不是遇到第一条就返回。
 """
 from __future__ import annotations
 

@@ -368,8 +368,9 @@ buffer 的影响交给容差吸收。
 
 > **补注（2026-10-20）**：AVATAR / SINGING 的画面由 `avatar` 从底图
 > （`avatar.portrait`）+ TTS 音频渲染，**不经过 `raw_frames`，不需要摄像头**。
-> `capture` 只服务 MIRROR / DUET（见 `已删除的历史服务注册表` 的 `svc.capture.modes`
-> 与 `services/supervisor.py` 的 `MODE_PROCS`）——原先它被放在常驻进程里，
+> `capture` 只服务 MIRROR / DUET（迁移前记为 `contracts/services.json` 的
+> `svc.capture.modes`，该注册表已删除；现在以 `services/supervisor.py` 的 `MODE_PROCS`
+> 为准）——原先它被放在常驻进程里，
 > 会让没有摄像头的机器连 AVATAR 都起不来。
 
 ---
