@@ -70,6 +70,7 @@
 
 `persona_builder.py`｜`persona_admin.py`｜`prepare_portrait.py`（本人正面照 → 底图）｜
 `make_tts_reference.py`（本人参考音）｜
+`audit_photos.py`（照片批量打分 + 挑最佳底图，**默认只看不改**）｜
 `audit_audio.py`（录完的语音批量质检 + 切句，**默认只看不改**）｜
 `restyle.py`
 

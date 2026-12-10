@@ -270,10 +270,7 @@ RVC 要 10 分钟"干净"的干声，但要的是**覆盖音素和情绪**的 10
 mkdir -p data/raw/{photos,videos,voice,singing}
 
 # 2. 照片批量打分（只看不改），低于 70 分的删掉
-for f in data/raw/photos/*.jpg; do
-  echo "--- $f"
-  python scripts/prepare_portrait.py --input "$f" --check-only
-done
+python scripts/audit_photos.py data/raw/photos
 
 # 3. 用最好那张生成底图（自动白平衡 + 裁到指定脸宽占比）
 python scripts/prepare_portrait.py \
@@ -355,7 +352,7 @@ boundaries:
 | 工具 | 作用 | 优先级 |
 |---|---|---|
 | ~~`scripts/audit_audio.py`~~ | 批量音频质检：信噪比、爆音、静音段、时长统计、自动切分 | **已完成** |
-| `scripts/audit_photos.py` | 批量照片打分 + 自动挑最佳底图 | 中 |
+| ~~`scripts/audit_photos.py`~~ | 批量照片打分 + 自动挑最佳底图 | **已完成** |
 | ~~`scripts/split_dataset.py`~~ | ~~按 train/val 切分~~ | **不需要，别做** |
 | `scripts/extract_voice.py` | 从视频里抽音轨，与手机录音对齐 | 低 |
 
@@ -406,6 +403,48 @@ python scripts/audit_audio.py data/raw/voice --json /tmp/audit.json
 
 - **咳嗽、吸气声、背景人声它测不出来**——这些得你自己听。它只报位置，不替你判断。
 - **底噪是数字静音时 SNR 不可信**（TTS 素材、开了降噪门限的录音）。报告会标出来。
+
+### `audit_photos.py` 用法
+
+在 `backend/` 下运行。**默认只看不改**，原始照片一个字节都不动：
+
+```bash
+# 整批打分（递归扫描），按通过率排名并给出最佳那张
+python scripts/audit_photos.py data/raw/photos
+
+# 把视频也纳入（抽最清晰一帧参与评选）
+python scripts/audit_photos.py data/raw/photos --with-videos
+
+# 机器可读报告
+python scripts/audit_photos.py data/raw/photos --json /tmp/photos.json
+
+# 用最佳那张生成底图（此时才写文件）
+python scripts/audit_photos.py data/raw/photos --generate
+```
+
+判据、阈值、建议文案全部复用 `prepare_portrait.inspect()`，不重新实现。区别只有两处：
+
+- **在内存里先跑一遍与 `prepare_portrait` 相同的预处理**（调脸占比 → 裁 16:9 → 缩放 →
+  白平衡）再打分。`--check-only` 评估的是**原图**，而"脸宽占比 26%–34%""嘴部留白"
+  只在裁切后的底图上成立，手机原图里脸常只占 10%–20%，会被成批判成"脸偏小"。
+- **补一项「原图分辨率」**。缩放后 `inspect()` 里的"分辨率"恒为通过，等于把 640×360
+  放大上来也算合格；这一项按原图短边判（阈值 720）。
+
+排序：通过率 → 清晰度 → 脸宽占比离 30% 的偏差 → 姿态偏转绝对值之和。内容完全相同的
+照片（sha256 一致）只标为重复，不参与排名，也不会被选成"最佳"。
+
+两点口径：
+
+- **色温是在白平衡之后判的**——白平衡默认开，最终底图本来就会被校正，所以偏色照片
+  的"色温"项通常不失败。想看原图色温加 `--no-white-balance`。
+- **检不出人脸时项数变少**：脸宽、姿态、关键点、嘴部留白不产生，只剩与脸无关的项，
+  通过率的分母不同。
+
+> **2026-12-10 修掉一个静默失效**：`libs/face_roi.py` 原来只加载 `detection` +
+> `landmark_2d_106`，而 `face.pose` 由 `landmark_3d_68` 提供——缺了就是 `None`，
+> `face_box_from_face` 把 yaw/pitch/roll 全填 0，于是「正脸角度」「头部倾斜」两项
+> **永远通过**，侧脸和歪头照片全部漏检。实测 22° 旋转的照片旧配置下姿态读 0°，
+> 补上 `landmark_3d_68` 后正确读出 −21° 并判不合格。
 
 ## 13. 训练前必须齐备的东西
 

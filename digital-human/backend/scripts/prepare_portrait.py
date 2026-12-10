@@ -147,7 +147,9 @@ def fit_face_ratio(img: np.ndarray, face: FaceBox | None, target: float) -> tupl
 
 
 # ---------------------------------------------------------------- 检查
-def inspect(img: np.ndarray, target_size: tuple[int, int]) -> dict:
+def inspect(img: np.ndarray, target_size: tuple[int, int],
+            model_root: str = "models/face",
+            providers: list[str] | None = None) -> dict:
     """核心检查：返回指标 + 逐条建议。"""
     import cv2
 
@@ -173,7 +175,7 @@ def inspect(img: np.ndarray, target_size: tuple[int, int]) -> dict:
     # 3) 人脸
     face_obj = None
     try:
-        face_obj = detect_face(img)
+        face_obj = detect_face(img, model_root, providers)
     except Exception as e:      # noqa: BLE001
         item("人脸检测", False, f"检测器不可用（{e}）", "pip install insightface onnxruntime-gpu")
         res["face"] = None
@@ -319,7 +321,7 @@ def run(args) -> int:
     # 1) 先在原图上检测，拿到人脸位置用于构图裁切
     face = None
     try:
-        f = detect_face(img)
+        f = detect_face(img, args.model_root)
         if f is not None:
             face = face_box_from_face(f, img.shape[1], img.shape[0])
     except Exception as e:      # noqa: BLE001
@@ -348,7 +350,7 @@ def run(args) -> int:
         print(f"  处理后尺寸 {img.shape[1]}×{img.shape[0]}")
 
     # 3) 检查清单
-    res = inspect(img, (W, H))
+    res = inspect(img, (W, H), args.model_root)
     print("\n### 检查清单\n")
     print("| 项目 | 结果 | 实测 | 建议 |")
     print("|---|---|---|---|")
@@ -424,6 +426,8 @@ def main() -> int:
     ap.add_argument("--preview", action="store_true", help="输出画了框的预览图")
     ap.add_argument("--cache-dir", default="data/figure")
     ap.add_argument("--cache-key", default="portrait")
+    ap.add_argument("--model-root", default="models/face",
+                    help="InsightFace 模型目录（buffalo_l 所在处，相对 backend/）")
     return run(ap.parse_args())
 
 

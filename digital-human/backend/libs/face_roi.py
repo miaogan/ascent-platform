@@ -58,18 +58,37 @@ class MouthROI:
 
 
 # ---------------------------------------------------------------- 检测
+_FACE_APPS: dict[tuple[str, tuple[str, ...]], object] = {}
+
+# landmark_3d_68 不是可选项：``face.pose`` 由它提供，缺了就是 None，
+# ``face_box_from_face`` 会把 yaw/pitch/roll 全填 0——prepare_portrait 的
+# 「正脸角度」「头部倾斜」两项于是**永远通过**，侧脸和歪头照片全部漏检。
+# 2026-12-10 实测：22° 旋转的照片在只加载 detection+2d106 时 pose=None，
+# 加上 3d68 后 roll 正确读出 -21°。
+FACE_MODULES = ["detection", "landmark_2d_106", "landmark_3d_68"]
+
+
 def detect_face(frame: np.ndarray, model_root: str = "models/face",
                 providers: list[str] | None = None):
-    """返回最大那张脸的 insightface Face 对象；检测不到返回 None。"""
+    """返回最大那张脸的 insightface Face 对象；检测不到返回 None。
+
+    ``FaceAnalysis`` 每次调用都会重新加载 buffalo_l，批量处理时等于把模型读盘
+    成本乘以照片数，所以按 (模型目录, providers) 缓存已 prepare 的实例。
+    """
     from insightface.app import FaceAnalysis
 
-    app = FaceAnalysis(
-        name="buffalo_l",
-        root=model_root,
-        allowed_modules=["detection", "landmark_2d_106"],
-        providers=providers or ["CUDAExecutionProvider", "CPUExecutionProvider"],
-    )
-    app.prepare(ctx_id=0, det_size=(320, 320))
+    key = (str(model_root),
+           tuple(providers or ("CUDAExecutionProvider", "CPUExecutionProvider")))
+    app = _FACE_APPS.get(key)
+    if app is None:
+        app = FaceAnalysis(
+            name="buffalo_l",
+            root=model_root,
+            allowed_modules=list(FACE_MODULES),
+            providers=list(key[1]),
+        )
+        app.prepare(ctx_id=0, det_size=(320, 320))
+        _FACE_APPS[key] = app
     faces = app.get(frame)
     if not faces:
         return None
