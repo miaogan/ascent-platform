@@ -99,11 +99,12 @@ function kbQuery(kbID: string): string {
  * and return a blob URL. Callers must revoke the URL when unmounting.
  */
 export async function fetchMediaObjectURL(path: string): Promise<string> {
-  const url = path.startsWith("http") ? path : `${GATEWAY_BASE}${path}`;
-  const token = getToken();
-  const res = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const isExternal = path.startsWith("http");
+  const url = isExternal ? path : `${GATEWAY_BASE}${path}`;
+  // 外部 URL 绝不能带 Bearer token：那会把凭据泄露给第三方域名。
+  const res = isExternal
+    ? await fetch(url)
+    : await sendWithAuth(url);
   if (!res.ok) throw new Error(`media request failed: ${res.status}`);
   return URL.createObjectURL(await res.blob());
 }
@@ -308,7 +309,16 @@ async function refreshCookieSession(): Promise<boolean> {
   }
 }
 
-async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+/**
+ * Send a request with the current credential and retry once after refreshing it.
+ * Returns the raw Response so callers needing a non-JSON body (blob, or a
+ * custom 409 branch) still get the same 401 handling as the JSON helpers.
+ *
+ * Every authenticated fetch in this module MUST go through here — anonymous
+ * direct `fetch()` calls silently fail when the token expires, because the
+ * shell's cookie rotation / refresh-token exchange never runs for them.
+ */
+async function sendWithAuth(url: string, init: RequestInit = {}): Promise<Response> {
   const send = () =>
     fetch(url, {
       ...init,
@@ -324,7 +334,11 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
       response = await send();
     }
   }
-  return parse<T>(response);
+  return response;
+}
+
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return parse<T>(await sendWithAuth(url, init));
 }
 
 // ---------- Gateway APIs ----------
@@ -341,10 +355,9 @@ export async function uploadFile(
     form.append(key, value);
   }
   // Do not set Content-Type manually; the browser sets the multipart boundary.
-  const headers = new Headers(authHeaders());
-  const response = await fetch(`${GATEWAY_BASE}/v1/files`, {
+  // FormData 是可重放的请求体，401 后 sendWithAuth 会用刷新后的凭据原样重发。
+  const response = await sendWithAuth(`${GATEWAY_BASE}/v1/files`, {
     method: "POST",
-    headers,
     body: form,
   });
   return parse<UploadResult>(response);
@@ -360,43 +373,62 @@ async function uploadVoiceBinary<T>(
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append(field, file, file.name);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${GATEWAY_BASE}${path}`);
-    const token = getToken();
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.responseType = "json";
-    xhr.upload.onprogress = (event) => {
-      if (!event.lengthComputable || !onProgress) return;
-      onProgress(Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100))));
+    let current: XMLHttpRequest | null = null;
+    let retried = false;
+
+    const dispatch = () => {
+      const xhr = new XMLHttpRequest();
+      current = xhr;
+      xhr.open("POST", `${GATEWAY_BASE}${path}`);
+      const token = getToken();
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.responseType = "json";
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable || !onProgress) return;
+        onProgress(Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100))));
+      };
+      xhr.onerror = () => reject(new Error("network request failed"));
+      xhr.onabort = () => reject(new DOMException("upload cancelled", "AbortError"));
+      xhr.onload = async () => {
+        // XHR 不走 sendWithAuth，所以必须在这里自己处理 401：刷新凭据后
+        // 用新 token 重发一次（FormData 可重放）。只重试一次，避免死循环。
+        if (xhr.status === 401 && !retried && !NO_REFRESH.some((p) => path.includes(p))) {
+          retried = true;
+          const ok = (await tryRefresh()) || (await refreshCookieSession());
+          if (ok && !signal?.aborted) {
+            onProgress?.(0);
+            dispatch();
+            return;
+          }
+        }
+        const payload = xhr.response;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(100);
+          resolve(payload as T);
+          return;
+        }
+        const error = payload?.error;
+        const failure = new APIRequestError(
+          (error && typeof error.message === "string" && error.message) ||
+            `HTTP ${xhr.status}`,
+        );
+        failure.status = xhr.status;
+        failure.code =
+          error && typeof error === "object" && typeof error.code === "string"
+            ? error.code
+            : "";
+        failure.retryable = Boolean(error && error.retryable);
+        reject(failure);
+      };
+      xhr.send(form);
     };
-    xhr.onerror = () => reject(new Error("network request failed"));
-    xhr.onabort = () => reject(new DOMException("upload cancelled", "AbortError"));
-    xhr.onload = () => {
-      const payload = xhr.response;
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress?.(100);
-        resolve(payload as T);
-        return;
-      }
-      const error = payload?.error;
-      const failure = new APIRequestError(
-        (error && typeof error.message === "string" && error.message) ||
-          `HTTP ${xhr.status}`,
-      );
-      failure.status = xhr.status;
-      failure.code =
-        error && typeof error === "object" && typeof error.code === "string"
-          ? error.code
-          : "";
-      failure.retryable = Boolean(error && error.retryable);
-      reject(failure);
-    };
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+
+    signal?.addEventListener("abort", () => current?.abort(), { once: true });
     if (signal?.aborted) {
-      xhr.abort();
+      reject(new DOMException("upload cancelled", "AbortError"));
       return;
     }
-    xhr.send(form);
+    dispatch();
   });
 }
 
@@ -434,9 +466,8 @@ export async function uploadVoiceArtifact(
 }
 
 export async function fetchVoiceAssetBlob(assetID: string): Promise<Blob> {
-  const response = await fetch(
+  const response = await sendWithAuth(
     `${GATEWAY_BASE}/v1/assets/${encodeURIComponent(assetID)}`,
-    { headers: new Headers(authHeaders()), credentials: "same-origin" },
   );
   if (!response.ok) {
     let message = `asset download failed: HTTP ${response.status}`;
@@ -862,10 +893,12 @@ export async function chatStream(
   handlers: ChatStreamHandlers,
   kbID = getActiveKB(),
   workflowID = "",
+  signal?: AbortSignal,
 ): Promise<void> {
   const send = () =>
     fetch(`${GATEWAY_BASE}/v1/chat/stream`, {
       method: "POST",
+      signal,
       headers: new Headers({ ...authHeaders(), "Content-Type": "application/json" }),
       body: JSON.stringify({
         message,
@@ -893,12 +926,27 @@ export async function chatStream(
   if (!response.body) throw new Error("streaming unsupported by this browser");
 
   const reader = response.body.getReader();
+  // 外部取消时主动 cancel reader：仅靠 fetch 的 signal 在某些浏览器上不会
+  // 立刻唤醒已阻塞的 read()，而 cancel 会。AbortError 由调用方识别并保留
+  // 已生成的半截回答。
+  const abortRead = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", abortRead, { once: true });
+  if (signal?.aborted) abortRead();
+
   const decoder = new TextDecoder();
   let buffer = "";
   try {
     for (;;) {
+      if (signal?.aborted) throw new DOMException("chat stream aborted", "AbortError");
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        // reader.cancel() 会让阻塞中的 read() 直接返回 done，走的不是循环开头的
+        // aborted 检查。这里再判一次，确保「用户停止」不会误判成正常结束。
+        if (signal?.aborted) throw new DOMException("chat stream aborted", "AbortError");
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
 
       let idx = buffer.indexOf("\n\n");
@@ -975,6 +1023,7 @@ export async function chatStream(
       }
     }
   } finally {
+    signal?.removeEventListener("abort", abortRead);
     reader.releaseLock();
   }
 }
@@ -1526,7 +1575,7 @@ export async function deleteWorkflowDefinition(
   const url = `${GATEWAY_BASE}/v1/workflows/definitions/${encodeURIComponent(id)}${
     purgeRelated ? "?purge_related=true" : ""
   }`;
-  const response = await fetch(url, { method: "DELETE", headers: new Headers(authHeaders()) });
+  const response = await sendWithAuth(url, { method: "DELETE" });
   if (response.status === 409) {
     let message = "workflow is in use";
     let relatedTasks = 0;

@@ -227,6 +227,7 @@ export default function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const streamAbort = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [stageMessageId, setStageMessageId] = useState<string | null>(null);
@@ -583,6 +584,8 @@ export default function Chat() {
   const submit = async (text: string, conversationId?: string) => {
     if (!text || sending) return;
 
+    const controller = new AbortController();
+    streamAbort.current = controller;
     const streamId = `${STREAMING_ID}-${Date.now()}`;
     const userId = `local-${Date.now()}`;
     const now = new Date().toISOString();
@@ -829,21 +832,43 @@ export default function Chat() {
             .then((detail) => applyDetail(detail))
             .catch(() => undefined);
         },
-      }, kbID, workflowID);
+      }, kbID, workflowID, controller.signal);
     } catch (e) {
-      setMessages((prev) => prev.filter((m) => m.id !== streamId));
-      setTraces((prev) => {
-        const copy = { ...prev };
-        delete copy[streamId];
-        return copy;
-      });
-      setInput(text);
+      if (e instanceof DOMException && e.name === "AbortError") {
+        // 用户主动停止：保留已生成的回答与轨迹，标成停止态，不当成失败。
+        setMessages((prev) =>
+          prev.map((m) => (m.id === streamId ? { ...m, stopped: true } : m)),
+        );
+        patchTrace((trace) => ({
+          ...trace,
+          stopped: true,
+          steps: trace.steps.map((step) =>
+            step.status === "active"
+              ? { ...step, status: "skipped", detail: "已停止" }
+              : step,
+          ),
+        }));
+        setPhase("idle");
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== streamId));
+        setTraces((prev) => {
+          const copy = { ...prev };
+          delete copy[streamId];
+          return copy;
+        });
+        setInput(text);
+        setError(e instanceof Error ? e.message : String(e));
+      }
       setStageMessageId(null);
-      setPhase("idle");
-      setError(e instanceof Error ? e.message : String(e));
     } finally {
+      streamAbort.current = null;
       setSending(false);
     }
+  };
+
+  /** 停止生成：中断流，但保留已经输出的半截回答。 */
+  const stopStream = () => {
+    streamAbort.current?.abort();
   };
 
   /** 输入框发送入口：清空草稿后复用 submit。 */
@@ -1158,6 +1183,11 @@ export default function Chat() {
                           {liveLabel}
                         </div>
                       )}
+                      {isAssistant && msg.stopped && (
+                        <div className="mb-2 border-b border-white/5 pb-1.5 text-[9px] text-amber-300">
+                          已停止生成 · 以下内容为已输出部分
+                        </div>
+                      )}
 
                       {isAssistant ? (
                         msg.blocked ? (
@@ -1426,9 +1456,15 @@ export default function Chat() {
               placeholder="输入问题，Enter 发送，Shift+Enter 换行"
               className="flex-1 resize-none rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-xs text-slate-200 outline-none focus:border-accent/40"
             />
-            <Button onClick={() => void send()} disabled={sending || !input.trim()}>
-              {sending ? <Spinner /> : "发送"}
-            </Button>
+            {sending ? (
+              <Button variant="danger" onClick={stopStream}>
+                停止生成
+              </Button>
+            ) : (
+              <Button onClick={() => void send()} disabled={!input.trim()}>
+                发送
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/5 px-3 py-1.5 text-[9px] text-slate-500">
             <span className="font-mono">

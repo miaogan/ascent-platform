@@ -30,6 +30,8 @@ export interface RunTrace {
   intent?: IntentInfo;
   usage?: ChatUsage;
   reconstructed?: boolean;
+  /** 用户主动停止生成：步骤保留但整体标记为未完成。 */
+  stopped?: boolean;
 }
 
 export const INTENT_LABELS: Record<string, string> = {

@@ -255,6 +255,8 @@ export interface ChatMessage {
   trace_events?: TraceEvent[];
   /** Live turns refused by the content guardrail. */
   blocked?: boolean;
+  /** User pressed stop mid-stream; partial content is kept. */
+  stopped?: boolean;
   created_at: string;
 }
 
