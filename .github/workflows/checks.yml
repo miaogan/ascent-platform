@@ -216,3 +216,29 @@ jobs:
       - name: Build production Web assets
         working-directory: digital-human/frontend
         run: npm run build
+
+  nexusflow-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: nexus-flow/web/package-lock.json
+      - name: Install console dependencies
+        working-directory: nexus-flow/web
+        run: npm ci --ignore-scripts
+      - name: Typecheck console
+        working-directory: nexus-flow/web
+        run: npm run lint
+      - name: Test console
+        working-directory: nexus-flow/web
+        run: npm test
+      - name: Build production console assets
+        working-directory: nexus-flow/web
+        run: npm run build
+      - name: Verify console image build context
+        working-directory: nexus-flow/web
+        # 镜像构建必须走 lockfile（npm ci），否则同一 commit 两次构建可能装出不同依赖树。
+        run: grep -q "npm ci" Dockerfile

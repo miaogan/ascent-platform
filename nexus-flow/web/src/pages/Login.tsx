@@ -118,11 +118,16 @@ export default function Login() {
           </div>
         </Card>
 
-        <p className="mt-4 text-center text-[10px] leading-relaxed text-slate-600">
-          默认管理员：<span className="font-mono text-slate-400">admin / admin123</span>
-          <br />
-          自助注册账号默认拥有 viewer 只读角色
-        </p>
+        {/* 开发期便利提示：生产构建里 DEV 为 false，整段不渲染。
+            后端 config.Validate 在 APP_ENV=prod 下会拒绝 SEED_ADMIN_PASSWORD=admin123，
+            所以生产环境根本不存在这组凭据——展示它既是泄露也是误导。 */}
+        {import.meta.env.DEV && (
+          <p className="mt-4 text-center text-[10px] leading-relaxed text-slate-600">
+            开发环境默认管理员：<span className="font-mono text-slate-400">admin / admin123</span>
+            <br />
+            自助注册账号默认拥有 viewer 只读角色
+          </p>
+        )}
       </div>
     </div>
   );
