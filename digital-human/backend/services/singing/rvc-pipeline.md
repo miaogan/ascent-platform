@@ -31,6 +31,14 @@
 - 官方版本要求（SoulX torch 2.2.0 / RVC 2.7.1+cu128）在实测中**不是硬约束**：
   两者在 torch 2.6.0+cu124 下 import 与推理都正常，共用一套省去两个 2GB+ 环境。
 
+> **2026-12-10 实测校正**：本机**没有 `.venv-ml`**，而 conda 的 `soulxsinger`
+> （py3.10 / torch 2.2.0+cu121）与 `rvc`（py3.12 / torch 2.7.1+cu128）两个环境
+> **都还在且可用**——与上面「conda 已卸载」不符。当前复现实测必须用
+> `LDT_ML_PYTHON` 分别指向这两个解释器（`libs/pyenv.py` 已移除 conda 自动回退）。
+> 换机器前先跑 `scripts/check_singing_env.py` 确认环境，别照这段文字假定。
+> 两个引擎的实测对比见
+> [`docs/evidence/backend-runtime/singing-engine-bench.md`](../../docs/evidence/backend-runtime/singing-engine-bench.md)。
+
 ## 用法
 
 ```bash

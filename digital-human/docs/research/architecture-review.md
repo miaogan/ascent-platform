@@ -103,6 +103,13 @@
 设计上是一个独立链路：`歌声音频 → SVC(so-vits-svc) → converted_audio → sync → output`，
 视频侧复用 AVATAR 的口型驱动。**目前没有任何代码**，只是 `ming-3.0-evaluation.md` 里有评估。
 
+> **2026-12-10 复核：上面这段已过时。** 唱歌分支现在有完整实现——
+> `services/singing/svc_rvc_sing.py`（420 行，`IMPLEMENTED=True`）与
+> `soulx_singer.py`（303 行），都不是占位；历史上跑通过全曲翻唱。
+> 两个引擎的实测对比见
+> [唱歌引擎实测](../evidence/backend-runtime/singing-engine-bench.md)。
+> 选型结论与本节设想的 so-vits-svc 不同：实测走的是 RVC + SoulX-Singer。
+
 ---
 
 ## 4. 现状与设计不一致的地方（真实缺陷）
@@ -202,6 +209,16 @@ InsightFace + RVC（约 8–15 秒）。直播中途切模式会黑屏十几秒�
 | SVC 唱歌 | so-vits-svc 接入 | **完全没有** |
 | `audit_audio.py` | 音频批量质检 | 未写（采集 SOP 里列了） |
 | RVC 推理 | `audio/main.py:39` `_load_rvc` | 依赖缺失时降级为直通（有 try/except） |
+
+> **2026-12-10 复核：上表三行已过时。**
+> · **SVC 唱歌**：已实现，`svc_rvc_sing.py` + `soulx_singer.py` 均 `IMPLEMENTED=True`，
+>   实测可出声，见[唱歌引擎实测](../evidence/backend-runtime/singing-engine-bench.md)。
+> · **`audit_audio.py`**：已实现（`scripts/audit_audio.py`），七项检测 + 自动切分，
+>   见[采集 SOP 第 12 节](../current/capture-sop.md)。
+> · **RVC 推理**：唱歌侧走 `svc_rvc_sing.py` 的 `RVCInferCore`，不依赖 `audio/main.py`。
+>
+> 上表其余行（`persona/`、`memory/`、`profile/`、`agent_client`、`musetalk.py`）未复核，
+> 现状可能同样已变——用之前先查代码，别照这份 2026-10-20 的盘点开工。
 
 ---
 

@@ -51,7 +51,9 @@
 
 - [`evidence/backend-runtime/`](evidence/backend-runtime/)：后端长跑、媒体和口型检查证据。
   其中[共享内存环基准](evidence/backend-runtime/shm-ring-bench.md)记录 P1.0 原型与
-  `mp.Queue` 的隔离对比数据。
+  `mp.Queue` 的隔离对比数据；
+  [唱歌引擎实测](evidence/backend-runtime/singing-engine-bench.md)记录 SoulX-Singer
+  与 RVC 的速度、旋律保持、声线保真和高频对比，以及三处与文档不符的环境事实。
 - [`evidence/live2d-avatar/`](evidence/live2d-avatar/)：Live2D 就绪、模型缺失、
   WebGL 不可用和占位状态截图及结果 JSON。
 
