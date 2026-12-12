@@ -268,9 +268,9 @@ class TestUnmark:
 
 
 class TestUnmarkCascade:
-    """下台级联：撤掉「对外挂靠」，避免"不在池里却还挂着音色/团队"的中间状态。"""
+    """下台只撤产品团队关系；共享声音资产与审计必须保留。"""
 
-    def _setup(self, monkeypatch, models=None, teams=None):
+    def _setup(self, monkeypatch, teams=None):
         import services.api.main as api_main
         from libs.memory import MemoryStore
         import libs.personas as ps
@@ -284,69 +284,42 @@ class TestUnmarkCascade:
 
         monkeypatch.setattr(api_main, "_room", lambda: _Room())
 
-        unbound: list[str] = []
-
-        class _VM:
-            @staticmethod
-            def list_models(persona_id=None, **kw):
-                return list(models or [])
-
-            @staticmethod
-            def set_persona(model_id, persona_id, actor):
-                unbound.append(model_id)
-                return None
-
-        monkeypatch.setattr(api_main, "voice_model_pg", _VM, raising=False)
         monkeypatch.setattr(ps, "remove_from_teams", lambda pid: list(teams or []))
-        return api_main, unbound
+        return api_main
 
-    def test_unbinds_voice_and_leaves_teams(self, monkeypatch):
-        from types import SimpleNamespace
+    def test_preserves_shared_voice_and_leaves_teams(self, monkeypatch):
         from services.api.routers.ascend import ascend_unmark
 
-        api_main, unbound = self._setup(
-            monkeypatch,
-            models=[SimpleNamespace(model_id="vm-1"), SimpleNamespace(model_id="vm-2")],
-            teams=["ouroboros"],
-        )
+        api_main = self._setup(monkeypatch, teams=["ouroboros"])
         api_main._write_fact("我", "状态", "已飞升", persona_id="p1")
 
         r = ascend_unmark(api_main.AscendUnmarkRequest(persona_id="p1"), None)
-        assert r["cascade"]["voice_unbound"] == 2
-        assert unbound == ["vm-1", "vm-2"], "两个模型都要解绑，不能只解第一个"
+        assert r["cascade"]["voice_unbound"] == 0
         assert r["cascade"]["teams_left"] == ["ouroboros"]
-        assert "解绑 2 个音色模型" in r["note"]
+        assert "解绑" not in r["note"]
 
     def test_cascade_false_keeps_attachments(self, monkeypatch):
-        from types import SimpleNamespace
         from services.api.routers.ascend import ascend_unmark
 
-        api_main, unbound = self._setup(
-            monkeypatch, models=[SimpleNamespace(model_id="vm-1")], teams=["t"])
+        api_main = self._setup(monkeypatch, teams=["t"])
         api_main._write_fact("我", "状态", "已飞升", persona_id="p2")
 
         r = ascend_unmark(
             api_main.AscendUnmarkRequest(persona_id="p2", cascade=False), None)
         assert r["cascade"]["voice_unbound"] == 0
-        assert unbound == []
         assert r["cascade"]["teams_left"] == []
 
-    def test_cascade_failure_does_not_block_unmark(self, monkeypatch):
-        """级联是尽力而为：音色解绑挂了，飞升标记仍要摘掉（否则等于没下台）。"""
+    def test_team_cascade_failure_does_not_block_unmark(self, monkeypatch):
+        """级联是尽力而为：团队清理挂了，飞升标记仍要摘掉。"""
         from services.api.routers.ascend import ascend_unmark
+        import libs.personas as ps
 
-        api_main, _ = self._setup(monkeypatch)
-
-        class _Boom:
-            @staticmethod
-            def list_models(**kw):
-                raise RuntimeError("pg down")
-
-            @staticmethod
-            def set_persona(*a, **k):
-                raise RuntimeError("pg down")
-
-        monkeypatch.setattr(api_main, "voice_model_pg", _Boom, raising=False)
+        api_main = self._setup(monkeypatch)
+        monkeypatch.setattr(
+            ps,
+            "remove_from_teams",
+            lambda pid: (_ for _ in ()).throw(RuntimeError("pg down")),
+        )
         api_main._write_fact("我", "状态", "已飞升", persona_id="p3")
 
         r = ascend_unmark(api_main.AscendUnmarkRequest(persona_id="p3"), None)

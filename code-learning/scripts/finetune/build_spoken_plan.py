@@ -4,7 +4,7 @@
 背景（2026-11-23）：写稿模型（Qwen3-4B QLoRA v2）接入 r150 制作链路时，
 `export_spoken_audio.mjs` 只从前端硬编码的黄金稿生成 plans，无法消费模型输出。
 本脚本补上这一环：输入 swift infer 的结果 jsonl（每行含 response），
-输出与 `buildAudioPlan()` 同构的 chapter plan JSON，交给 synthesize.py --backend voxcpm。
+输出与 `buildAudioPlan()` 同构的 chapter plan JSON，交给 synthesize.py --backend nexusflow。
 
 字段口径（与 spokenAudioExport.ts 对齐）：
     chapter: {chapterId, form, voice, sections[]}

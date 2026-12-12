@@ -121,31 +121,27 @@ VoxCPM2 请求结构：
 
 - `code-learning/scripts/tts/synthesize.py --backend nexusflow`。
 - 数字人 `dialogue.tts_engine: nexusflow`。
-- 数字人 `dialogue.voice_ref_backend: nexusflow` 把人声参考直接上传为稳定资产，并
-  通过现有语音模型 UI 展示创建的 Profile/版本。转写与稳定 ID 映射是唯一的本地兼容
-  元数据。
+- 数字人人格参考音固定上传为稳定资产，并通过共享音色页展示创建的 Profile/版本。
+  转写与稳定 ID 映射只用于产品回读和绑定，不是第二套语音控制面。
 - 数字人 `POST /avatar/media` 把共享 VoxCPM2 输出与 DriveHub 持久性、请求范围
   `/ws/drive` 帧和可播放媒体预览组合。参见
   [avatar-media-output.md](../../digital-human/docs/current/avatar-media-output.md).
 
 默认值也是切换的一部分：`code_learning` CLI 默认 `nexusflow`，数字人
-`tts_engine` 和 `voice_ref_backend` 都默认 `nexusflow`。新的数字人人声参考默认
-`tts_nexusflow_engine: voxcpm2`。本地回滚必须显式：把数字人设置为
-`tts_engine: cosyvoice` 和 `voice_ref_backend: local`，或给 `code_learning` 传
-`--backend voxcpm`。`--backend mock` 仅用于测试，不能作为模型证据。
+`tts_engine` 默认 `nexusflow`，新产品参考音默认 `tts_nexusflow_engine: voxcpm2`。
+`--backend mock` 仅用于测试，不能作为模型证据。
 
-产品保留自己的编排。下列兼容路径不得长期保留为第二套控制面。ERIS-26 跟踪清理
-工作与验收标准。
+产品保留自己的编排。ERIS-26 已于 2026-12-12 完成本地控制面清理。
 
-| 兼容路径 | 所有者 | 移除条件 | 截止时间 |
-| --- | --- | --- | --- |
-| `code_learning` 本地 VoxCPM2 后端 | 语音平台 | 共享 VoxCPM2 入口通过一个发布周期的离线脚本回归 | Ascent 1.0 / 2027-01-31 |
-| 数字人本地参考文件和 `voice_model.py` / `voice_model_pg.py` 状态 | 语音平台 | 现有 Profile/授权/产物对账为稳定共享 ID，且共享预览/推理覆盖 UI | Ascent 1.0 / 2027-01-31 |
-| 数字人 `voice_train_runner.py` 进程编排 | 语音平台 | 共享训练分发器产生相同 checkpoint/index 包和状态历史 | Ascent 1.0 / 2027-01-31 |
-| 旧仅 `voice` 的 TTS 请求 | NexusFlow API 所有者 | 所有已知产品调用发送稳定 Profile/版本/产品 ID | Ascent 1.1 / 2027-03-31 |
+| 路径 | 状态 | 结果 |
+| --- | --- | --- |
+| `code_learning` 本地 VoxCPM2 后端 | 已移除 | 共享入口随 `v0.2.0-rc.2` 发布一个周期后删除本地类和 CLI 参数 |
+| 数字人本地参考文件和本地 voice model 状态 | 已移除 | `voice_model_pg.py`、`voice_train_runner.py`、本地模型 schema 和本地参考目录逻辑已删除 |
+| 数字人 `voice_train_runner.py` 进程编排 | 已移除 | 训练统一由 NexusFlow 工作台/worker 分发；RVC 只保留离线运维脚本 |
+| 旧仅 `voice` 的 TTS 请求 | 兼容期 | 计划 Ascent 1.1 / 2027-03-31 前确认所有已知调用均传稳定 ID |
 
-回滚会关闭产品的 `nexusflow` 开关并恢复上一产品发布，不删除共享 Profile、版本、
-授权、审计事件或输出资产。重新启用时使用相同稳定 ID。
+回滚恢复上一完整产品发布，不删除共享 Profile、版本、授权、审计事件或输出资产。
+重新启用时使用相同稳定 ID；产品内不再存在 `voice_ref_backend=local` 开关。
 
 ## 管理工作台
 

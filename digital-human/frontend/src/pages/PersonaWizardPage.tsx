@@ -3,7 +3,7 @@
 //   ① 人设必填：名称 + 一句话定位 + 六段，可「用模板」或「让 LLM 帮我补全」；
 //   ② 形象可选：网络检索原型 / AI 生图 / 本地上传，候选选定后统一过
 //      prepare_portrait 检查（构图/嘴部/光照），不合格给可执行修改建议；
-//   ③ 声音可选：快速（3~10s 参考音 + 逐字稿）或精调（去音色页训练）；
+//   ③ 声音可选：快速（3~10s 共享参考音）或精调（去 NexusFlow 语音工作台）；
 //   ④ 完成：人格卡预览 + 缺失项清单 + 直接开聊。
 // 每一步都可用 /persona/{id}/progress 看到还缺什么，所以可以中断、回来续填。
 
@@ -825,7 +825,8 @@ export default function PersonaWizardPage() {
             {voiceTab === 'quick' && (
               <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 12, opacity: 0.75 }}>
-                  上传 3~10s 干净人声 + 逐字稿，立即可用；不需要训练。参考音会热切到 TTS 引擎，下一次合成即生效。
+                  上传 3~10s 干净人声 + 逐字稿，立即可用；不需要训练。产品只保存
+                  NexusFlow 稳定 Profile/版本 ID，下一次合成即由共享层授权推理。
                 </div>
                 <input type="file" accept="audio/wav,audio/x-wav"
                   onChange={e => { const f = e.target.files?.[0]; if (f) void doUploadVoice(f); e.currentTarget.value = '' }}
@@ -863,17 +864,18 @@ export default function PersonaWizardPage() {
 
             {voiceTab === 'train' && (
               <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>精调音色（RVC 训练）</div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>精调音色（NexusFlow 共享工作台）</div>
                 <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.8 }}>
-                  预计耗时：约 10~20 分钟（取决于素材时长与机器）<br />
-                  显存占用：约 4~6GB，单卡串行，不会与其他训练并跑<br />
-                  当前队列：{progress?.voice?.training_now ?? 0} 个任务在训练，
-                  新任务位次约第 {progress?.voice?.queue_position ?? 1} 位
+                  训练数据集、参数、进度、模型产物和发布审核统一在 NexusFlow
+                  「语音工作台」管理。
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.6 }}>
-                  训练数据集需要 10 分钟以上干声；训练完成后回到这里可一键绑定。
+                  数字人不再启动本地 RVC 训练进程；已发布版本会自动出现在本产品的
+                  共享音色映射中。
                 </div>
-                <button className="btn" onClick={() => navigate('/ascend')}>去音色页训练 →</button>
+                <button className="btn" onClick={() => window.location.assign('/admin/engine/voice-workbench')}>
+                  打开语音工作台 →
+                </button>
               </div>
             )}
 

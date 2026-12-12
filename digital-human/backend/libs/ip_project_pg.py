@@ -34,6 +34,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import psycopg2
@@ -41,6 +42,8 @@ from psycopg2.extras import Json, RealDictCursor
 
 from libs import pg_probe
 from libs.persona_pg import PGConfig
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 # ---------------------------------------------------------------- 常量
@@ -130,7 +133,7 @@ class IpCharacter:
     profile_public: dict | None
     facts: list[dict]
     validation: dict
-    voice_model_id: str | None      # 外在·声音（关联 voice_model.model_id）
+    voice_model_id: str | None      # 外在·声音（关联共享 voice_model_version_id）
     portrait_path: str | None       # 外在·外貌（Live2D 立绘路径）
     created_at: Any
     updated_at: Any
@@ -419,17 +422,12 @@ def draft_character(char_id: str, actor: str, *,
 
 # ================================================================ 外在维度（声音 + 外貌）
 def link_voice(char_id: str, voice_model_id: str | None, actor: str) -> IpCharacter:
-    """关联音色模型（外在·声音）。voice_model_id=None 解除关联。
-    校验模型存在且可加载（state=ready/published）。"""
+    """关联共享声音版本（外在·声音）。voice_model_id=None 解除关联。"""
     if voice_model_id is not None:
-        from libs import voice_model_pg
-        m = voice_model_pg.get(voice_model_id)
-        if m is None:
-            raise IpProjectError(f"音色模型 {voice_model_id} 不存在")
-        if m.state not in ("ready", "published"):
-            raise IpProjectError(
-                f"音色模型 {voice_model_id} 状态 {m.state} 不可关联"
-                f"（仅 ready/published 可作角色声音）")
+        from libs import nexusflow_voice
+        mapping = nexusflow_voice.find_mapping(ROOT, voice_model_id)
+        if mapping is None:
+            raise IpProjectError(f"共享声音版本 {voice_model_id} 未映射到该产品")
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT project_id FROM ip_character WHERE char_id = %s",

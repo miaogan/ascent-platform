@@ -94,8 +94,6 @@ from libs.accounts import (AccountStore, ROLE_GUEST, ROLE_USER, ROLE_ADMIN,  # n
                            DEFAULT_SESSION_TTL_MS, role_at_least)
 from libs.accounts import DEFAULT_DB as _ACCOUNTS_DEFAULT_DB  # noqa: E402
 from libs.perception import build_perception  # noqa: E402
-from libs import voice_model_pg  # noqa: E402
-from libs import voice_train_runner  # noqa: E402
 from libs import ip_project_pg  # noqa: E402
 
 log = logging.getLogger("api")
@@ -853,11 +851,6 @@ _ALL_PROSODY_PARTS = {"rate", "pitch", "energy"}
 # 多人格 TTS 参考音切换锁：切换参考音 + 合成须原子（合成并发，别让两句用错音色）。
 _TTS_PROMPT_LOCK = threading.Lock()
 
-# 多人格参考音根目录（每人格 data/voices/xb3/<pid>/prompt.wav+prompt.txt）。
-# 抽成常量是为了测试可注入临时目录，别在测试里污染真实素材。
-_XB3_VOICES_DIR = Path("data") / "voices" / "xb3"
-
-
 # TTS 构造锁 + 降级重试冷却。
 # 为什么需要冷却重试，而不是「构造一次就永久缓存」：build_tts 在 CosyVoice
 # 起不来时**不抛错，而是降级返回 EdgeTTS**。旧实现把这份降级结果永久缓存，
@@ -995,38 +988,14 @@ def _audio_announcer(cfg=None):
 
 
 def _prompt_for(persona_id: str | None = None) -> tuple[str, str]:
-    """按指定人格解析参考音 (prompt_wav, prompt_text)。
+    """Return the configured reference used only by an explicit local TTS rollback.
 
-    现场选人：persona_id 显式给了就用谁的音色；None 回退当前激活人格（缺省兜底）。
-    约定每人在 ``data/voices/xb3/<persona_id>/prompt.wav`` 放参考音，可选地在
-    ``prompt.txt`` 放配套逐字转录。
-
-    转录非空 → CosyVoice 走零样本（最好）；只有 wav → 走跨语种克隆
-    （只借音色、不需要逐字稿）。后者是为**外语原声且无逐字稿**的人格准备的
-    ——例如剑魔的英文台词素材，硬塞空转录走零样本会整体幻觉（见 tts.py）。
-
-    回退链（保证单人格/缺素材时行为不变）：
-      该人格 prompt.wav 在 → 用该人格音色（有 prompt.txt 就带转录）；
-      否则 → 全局 ``config.dialogue.tts_prompt_wav`` / ``tts_prompt_text``（旧行为）。
+    Shared NexusFlow voice requests resolve their own tenant-scoped asset and
+    never consume this product-local path. Per-persona reference files are not
+    part of the current product runtime.
     """
     d = _state["config"].dialogue
-    fallback = (d.tts_prompt_wav, getattr(d, "tts_prompt_text", ""))
-    try:
-        pid, _ = _scope_for(persona_id)
-    except Exception:                                   # noqa: BLE001
-        return fallback
-    from libs import personas as _ps
-    if pid == _ps.DEFAULT_ACTIVE:
-        return fallback
-    vdir = _XB3_VOICES_DIR / pid
-    wav = vdir / "prompt.wav"
-    txt = vdir / "prompt.txt"
-    if wav.is_file():
-        transcript = ""
-        if txt.is_file():
-            transcript = txt.read_text(encoding="utf-8").strip()
-        return str(wav), transcript
-    return fallback
+    return (d.tts_prompt_wav, getattr(d, "tts_prompt_text", ""))
 
 
 def _prompt_for_active() -> tuple[str, str]:
@@ -1402,24 +1371,9 @@ async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)-5s %(name)s | %(message)s")
     _load_state()
-    # 预热 PG 可用性探测：PG 离线时首次探测要等连接超时，放在启动阶段完成，
-    # 避免第一个列表请求承担秒级等待。探测结果同时决定后面要不要做 PG 迁移。
-    pg_ok = False
-    try:
-        from libs import personas as _ps_warm
-        pg_ok = _ps_warm._pg_available()      # noqa: SLF001
-    except Exception as _e:                                # noqa: BLE001
-        log.warning("PG 探测预热跳过: %s", _e)
     # 启动即初始化账号库：_bootstrap_admin 只在建库那一刻生成管理员初始口令，
     # 若等到首个账号库请求才触发，本机 whoami 走 local 早返回就永远拿不到口令。
     _accounts()
-    # 老库补 voice_model.persona_id（幂等）。PG 离线时连这条连接也要等超时，
-    # 所以直接用上一步的探测结果跳过——迁移留到 PG 恢复后下次启动再跑。
-    if pg_ok:
-        try:
-            voice_model_pg.ensure_schema()
-        except Exception as _e:                            # noqa: BLE001
-            log.warning("voice_model schema 迁移跳过: %s", _e)
     _state["loop"] = asyncio.get_running_loop()   # 心跳线程→WS 广播的桥要用
     heartbeat_start_if_enabled()          # 自主心跳：enabled=true 才启动
     background_heartbeats_start()         # 后台心跳人格（缺省空列表=无操作）
@@ -2634,13 +2588,6 @@ def _wizard_folder(persona_id: str) -> Path:
 # _prompt_for 读它，CosyVoice 用它做零样本/跨语种克隆。没有这组接口时，
 # 换音色只能手动往目录里拷文件——「参考音闭环」就是补上上传/试听/删除这一圈。
 _VOICE_REF_MAX_BYTES = 12 * 1024 * 1024
-
-
-def _voice_ref_dir(persona_id: str) -> Path:
-    """参考音目录（id 合法性/越界复用 personas 的校验）。"""
-    from libs import personas as _ps
-    _ps.persona_yaml_path(persona_id)        # 只为校验 id（非法/越界会抛）
-    return _XB3_VOICES_DIR / persona_id
 
 
 def _wav_duration_s(data: bytes) -> float:

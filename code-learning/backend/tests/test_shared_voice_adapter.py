@@ -18,6 +18,11 @@ def test_shared_voice_is_the_default_backend():
     assert synthesize.DEFAULT_BACKEND == "nexusflow"
 
 
+def test_local_voxcpm_control_path_is_removed():
+    assert synthesize.AVAILABLE_BACKENDS == ("nexusflow", "mock")
+    assert not hasattr(synthesize, "VoxCPM2Backend")
+
+
 def _wav(sample_rate: int = 48000) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as handle:

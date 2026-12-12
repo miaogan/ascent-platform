@@ -3,10 +3,12 @@
 > 定位：**离线生产工具**。音频是发布资产，运行期零 TTS、零新增出网（VERSION-PLAN C1/C4）。
 > 合成在制作机（RTX 4070 Laptop 8GB）跑，产物走 `/audio/` 静态分发，不进 Git、不进镜像。
 
-> **当前口径（2026-11-23）**：音频生产**唯一后端是 VoxCPM2**，CosyVoice（CV2/CV3）
-> 已全量归档到本地 `_archive/sc_tts_cosyvoice_2026-11-23/`。
-> 主线两种方式：零样本 `--vox-ref`（发布用合规音），或挂 `--vox-lora`（gdg 音色仅本地试听）。
-> `out/audio/` 原 12 节 CV2 产物也已归档，前端音源改指向 VoxCPM2 LoRA 样片。
+> **当前口径（2026-12-12）**：音频生产**唯一真实后端是 NexusFlow 共享 VoxCPM2**。
+> 产品只传稳定 Profile、已发布模型版本、产品授权和租户作用域；参考音、模型执行、
+> 产物归档与审计由共享语音底座负责。`mock` 只验证播放器与断点续听契约。
+>
+> 本文保留的 VoxCPM2 研究/训练工具仍可作为共享 voice-worker 的执行脚本或离线诊断
+> 使用，但不再提供 `synthesize.py --backend voxcpm` 这条产品内长驻执行链。
 
 ## 1. 链路
 
@@ -31,32 +33,35 @@ cd .. && python scripts/tts/synthesize.py --backend mock --limit-sections 2
 mock 后端生成**等长静音** + 比例时间轴：用来先把播放器、断点续听、句级高亮的契约跑通，
 不能拿来听。产物结构与真合成完全一致，播放器不需要为 mock 写分支。
 
-## 3. 音频生产（VoxCPM2）
+## 3. 音频生产（共享 VoxCPM2）
 
-主线只有 VoxCPM2；零样本用 `--vox-ref`，可选用 `--vox-lora` 挂音色 LoRA
-（**gdg 系素材及 LoRA 仅供本地试听，不得发布**）。
+主线只有 NexusFlow 共享 VoxCPM2。产品的批量编排仍在本目录，模型和参考音不再以
+产品本机路径传入。
 
 ```bash
-"$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \
-  --backend voxcpm --vox-ref <合规参考音> --plan-dir scripts/tts/out/plans_gen
+python scripts/tts/synthesize.py \
+  --backend nexusflow \
+  --nexusflow-url http://127.0.0.1:8080 \
+  --nexusflow-token "$NEXUSFLOW_ACCESS_TOKEN" \
+  --nexusflow-voice-profile <profile-id> \
+  --nexusflow-voice-model <published-version-id> \
+  --plan-dir scripts/tts/out/plans_gen
 ```
 
-> **CosyVoice 已全量归档（2026-11-23）**：CV2/CV3 权重、仓库、后端代码、12 节产物、
-> AB 评测全部移到本地 `_archive/sc_tts_cosyvoice_2026-11-23/`（不删除，可还原）。
-> 原因：主线定稿 VoxCPM2；AB 实测 CV2 情绪相对变异 27.3% vs CV3 9.1%，
-> 但 CV2 参考音授权存疑、CV3 带宽不合格。命令与踩坑记录见归档 `INDEX.md`
-> 和 `code/synthesize_cv_backup.py`。发布合规口径见 `RELEASE-DATA-SOP.md`。
+稳定 ID 请求失败时会明确报错，不会降级到本地模型、默认音色或浏览器语音。
+历史 CosyVoice 归档与回滚说明保持在本地归档中，不属于当前产品运行入口。
 
-## VoxCPM2 工具链（r150 后期新增）
+## VoxCPM2 共享执行/诊断工具链
 
-四个脚本，覆盖「拿权重 → 验环境 → 挑参考音 → 合成 → 量质感」：
+下列脚本用于共享 voice-worker 的受控训练执行、模型诊断和素材检查，不构成第二套
+产品控制面：
 
 | 脚本 | 作用 | 典型用法 |
 |---|---|---|
 | `fetch_weights.py` | 从 **ModelScope** 并行分块下载 + sha256 校验；也支持直给 URL | `--repo OpenBMB/VoxCPM2 --out <dir>` |
 | `smoke_voxcpm.py` | 30 秒环境冒烟：能加载、能出声、带宽正常 | 换机器后先跑这个 |
 | `screen_dry_refs.py` | 扫切片库按「最干」排序，直接给 `--ref` 路径 | `--dir <slices> --top 12` |
-| `infer_voxcpm.py` | 正式推理：参考音只编码一次、多句复用、可开音色延续 | `--ref X --text-file L --out Y` |
+| `infer_voxcpm.py` | 共享 worker 的受控诊断推理 | `--ref X --text-file L --out Y` |
 | `measure_echo.py` | 回音体检：衰减斜率 / t20 / 谷底 | 判断「有回音」到底来自哪 |
 
 **下载一定要走对源**（这是本次最大的时间黑洞）：
@@ -78,18 +83,19 @@ mock 后端生成**等长静音** + 比例时间轴：用来先把播放器、�
 - 但「参考音最干」≠「输出最干」：`ep2-0253`（73ms，最干）配 cfg2.0 输出 244ms，
   `ep3-0386`（110ms）配 cfg1.5 才 100ms。**必须测输出，不能只看参考音指标。**
 
-## 单口相声流水线（r150 当前主线）
+## 单口相声流水线
 
 用户决定先做单口，对口搁置。入口只有一个：
 
 ```bash
 # 单口章（默认只跑 form=solo，duo 章自动跳过并打印提示）
-"$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \
-    --backend voxcpm --vox-ref "$LDT_TTS_ROOT/dataset/slices/ep3-0386.wav"
+python scripts/tts/synthesize.py --backend nexusflow \
+    --nexusflow-voice-profile <profile-id> \
+    --nexusflow-voice-model <published-version-id>
 ```
 
-**为什么必须用 `venv_voxcpm` 的解释器**：VoxCPM2 要 torch≥2.5，CosyVoice 那套是 2.3.1，
-两者不能共存。用错解释器会在 import 阶段报错，脚本会提示正确路径。
+**为什么不再需要 `venv_voxcpm`**：模型依赖只在 NexusFlow voice-worker 内安装；
+产品进程只做 HTTP 调用、音频后处理和静态产物编排。
 
 单口相比对口只改节奏，不改模型（详见 TTS-GAP-REVIEW §2.14）：
 

@@ -152,8 +152,8 @@ class DialogueConfig:
         "每次回答控制在 2 句话以内，不用列表和标题。"
     )
     history_turns: int = 6
-    # nexusflow is the shared VoxCPM2 default. The old local engines remain
-    # explicit rollback options during the bounded compatibility window.
+    # nexusflow is the shared VoxCPM2 default. Explicit local engines are only
+    # for whole-product rollback to an older release.
     # nexusflow | cosyvoice | kokoro | edge | gptsovits | none
     # cosyvoice 装不上时会自动退到 edge（见 services/audio/tts.build_tts）；
     # kokoro 服务没起时同样退到 edge，不会哑掉。
@@ -194,9 +194,8 @@ class DialogueConfig:
     tts_nexusflow_project: str = ""
     tts_nexusflow_persona_models: dict = field(default_factory=dict)
     tts_nexusflow_timeout_s: float = 300.0
-    # Reference/voice-model service surface. "local" is the explicit rollback
-    # path; the default uploads references and creates shared Profile/version IDs.
-    voice_ref_backend: str = "nexusflow"
+    # Reference uploads always create shared Profile/version IDs. There is no
+    # product-local reference or voice-model control plane.
     voice_nexusflow_authorization_source: str = ""
     # 按人格覆盖 Edge 源音色。硬规则：源音色必须与人格性别一致，
     # 不允许女声源转男声（或反向）——RVC 只换音色，不换性别。
@@ -495,10 +494,6 @@ class AppConfig:
             self.dialogue.tts_nexusflow_engine in ("voxcpm2", "cosyvoice", "rvc"),
             "dialogue.tts_nexusflow_engine 只能是 voxcpm2 / cosyvoice / rvc",
         )
-        _require(
-            self.dialogue.voice_ref_backend in ("local", "nexusflow"),
-            "dialogue.voice_ref_backend 只能是 local / nexusflow",
-        )
         if self.dialogue.tts_engine == "kokoro":
             # 只校验"形状"（zf_001 这种），不去抄一份音色全集——上游会加音色，
             # 本地抄一份迟早过期。真正的白名单在服务端（未知音色回 400）。
@@ -621,13 +616,18 @@ def _build(cls, data: dict[str, Any]):
 
 def load_config(path: str | Path) -> AppConfig:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    dialogue_raw = dict(raw.get("dialogue", {}))
+    # Older releases exposed this switch for a product-local reference store.
+    # Accept and drop it so existing configs still boot after the control plane
+    # removal; reference uploads now always resolve through shared stable IDs.
+    dialogue_raw.pop("voice_ref_backend", None)
     cfg = AppConfig(
         video=_build(VideoConfig, raw.get("video", {})),
         audio=_build(AudioConfig, raw.get("audio", {})),
         sync=_build(SyncConfig, raw.get("sync", {})),
         control=_build(ControlConfig, raw.get("control", {})),
         avatar=_build(AvatarConfig, raw.get("avatar", {})),
-        dialogue=_build(DialogueConfig, raw.get("dialogue", {})),
+        dialogue=_build(DialogueConfig, dialogue_raw),
         nexusflow=_build(NexusFlowConfig, raw.get("nexusflow", {})),
         singing=_build(SingingConfig, raw.get("singing", {})),
         reflect=_build(ReflectConfig, raw.get("reflect", {})),

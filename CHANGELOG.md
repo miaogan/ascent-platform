@@ -6,6 +6,9 @@
 
 ### 变更
 
+- ERIS-26：删除 `code_learning` 本地 VoxCPM2 执行后端，以及 Digital Human 本地参考音、
+  voice model 状态机、训练 runner 和本地模型 schema；两个产品只保留稳定
+  NexusFlow Profile/版本/参考资产映射，生命周期与训练统一回到共享语音工作台。
 - 把 Ascent 仓库根确立为唯一开发检出，移除重复的嵌套 `ascent-platform` 工作副本。
 - 保留两套路径范围项目历史，在合并仓库发布模型中记录验证方式，并提供归档标签供
   全新克隆检查。

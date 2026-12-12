@@ -100,19 +100,20 @@
 | GET `/drive/emotions` | 公开 | 情绪标签列表（guest 可看） |
 | WS `/ws/drive` | 公开 | 驱动帧 WebSocket（guest 可连，但不广播情绪） |
 
-### ⑪ 音色模型工厂（三档分级）
+### ⑪ 共享音色适配（三档分级）
 | 端点 | 角色 | 说明 |
 |---|---|---|
-| POST `/voice/model` | user | 新建模型（guest 不能建） |
+| POST `/voice/model` | user | 返回 409；新建已迁移到 NexusFlow 语音工作台 |
 | GET `/voice/model/list` | 公开 | guest 只看 published；user 看自己的+published；admin 看全部 |
 | GET `/voice/model/{id}` | 公开 | guest 只能看 published；user 看自己的或 published；admin 任意 |
-| POST `/voice/model/{id}/upload` | user | 上传素材（仅属主或 admin） |
-| POST `/voice/model/{id}/train` | user | 触发训练（仅属主或 admin） |
+| POST `/voice/model/{id}/upload` | user | 返回 409；不接受产品本机素材路径 |
+| POST `/voice/model/{id}/train` | user | 返回 409；训练统一在共享工作台发起 |
+| POST `/voice/model/{id}/train/cancel` | user | 返回 409；取消统一在共享工作台发起 |
 | GET `/voice/model/{id}/train/status` | 公开 | guest 只能看 published 模型的状态；user 看自己的或 published |
 | GET `/voice/model/{id}/demo` | 公开 | guest 只能听 published 的 demo；user 听自己的或 published |
-| POST `/voice/model/{id}/publish` | admin | 发布（审核动作，user 不能自发布） |
-| POST `/voice/model/{id}/archive` | user | 归档（仅属主或 admin） |
-| DELETE `/voice/model/{id}` | user | 删除（仅属主或 admin，且必须 archived） |
+| POST `/voice/model/{id}/publish` | admin | 共享版本在上传参考音时已发布；此端点只回读 |
+| POST `/voice/model/{id}/archive` | user | 返回 409；生命周期在共享工作台处理 |
+| DELETE `/voice/model/{id}` | user | 返回 409；共享版本和历史不可由产品删除 |
 | GET `/voice/model/{id}/audit` | 公开 | guest 只能看 published 的审计；user 看自己的或 published |
 
 ### ⑫ WebSocket 对话（公开）
@@ -128,7 +129,7 @@
 | GET `/ip/project/{id}` | user | 仅属主或 admin；guest 403 |
 | POST `/ip/project/{id}/character` | user | 加角色（仅属主或 admin） |
 | POST `/ip/character/{id}/draft` | user | 补六段（仅属主或 admin） |
-| POST `/ip/character/{id}/link_voice` | user | 关联音色模型·外在声音（仅属主或 admin；仅 ready/published 可关联） |
+| POST `/ip/character/{id}/link_voice` | user | 关联已映射的共享声音版本·外在声音（仅属主或 admin） |
 | POST `/ip/character/{id}/link_appearance` | user | 关联 Live2D 立绘·外貌（仅属主或 admin） |
 | POST `/ip/project/{id}/validate` | user | dry-run 安全校验（仅属主或 admin） |
 | POST `/ip/project/{id}/apply` | admin | **一键灌库**（写全局共享人格+团队，系统侧审核，user 不能灌） |
@@ -150,7 +151,7 @@
 
 ### 严格隔离
 - `/memory/*`：所有端点按 `account_id` 隔离，user 只能看/写自己的
-- `/voice/model/*`：upload/train/archive/delete 只能对自己的模型操作（admin 除外）
+- `/voice/model/*`：只允许对已映射共享版本做读/试听；写操作返回 409 并指向共享工作台
 - `/ip/project/*`：character/draft/validate/archive/delete 只能对自己的 IP 集操作（admin 除外）；apply（灌库）仅 admin
 - 训练任务/审计：同上
 
@@ -160,12 +161,12 @@
 
 - **可见**（返回假数据）：health / 人格卡脱敏 / 人格列表 / 团队计数 / 讨论组列表 / 情绪列表 / 唱歌队列
 - **不可见**（抛 `GuestOnlyError`，页面层捕获显示 🔒 占位）：对话 / 记忆 / 亲密榜 / 任何写操作 / 音色工厂写 / IP 工厂整页 / 流水线 / 飞升 / 人格编辑 / 多人格对话
-- **音色工厂特殊**：guest 档位是「只读已发布列表+试听」而非完全 403，所以 mock 下显示简化演示列表（2 个假已发布模型），不加载真实数据，写操作入口全隐藏
+- **共享音色特殊**：guest 档位是「只读已发布列表+试听」而非完全 403，所以 mock 下显示简化演示列表，不加载真实数据；页面没有本地写入口
 - 页面守卫实现：走 `api.ts` 的 6 页（Home/Status/Persona/Memory/Group/Cost）由 mock 路由返回假数据或抛错；直 fetch 的 10 页（Whale/Vtuber2D/Vrm/Room/Pipeline/Ascend/Sing/Emotion/VoiceModel/IpFactory）在组件层用 `isMockMode()` 加 🔒 占位或简化视图
 
 ## 实施 checklist
 
-- [x] 音色模型工厂（11 个端点已按矩阵实现）
+- [x] 共享音色适配（读/试听/绑定端点保留，本地写端点 fail closed）
 - [x] IP 集团队流水线（10 个端点已按矩阵实现，guest 完全不可见）
 - [x] 记忆端点补 RBAC（`/memory/fact` `/memory/narrative` → user）
 - [x] 人格/团队/讨论组读端点脱敏（`/persona` `/persona/list` `/team/list` `/group/list`）

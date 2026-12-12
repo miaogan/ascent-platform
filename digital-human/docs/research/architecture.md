@@ -398,9 +398,9 @@ build_tts
        └─ 其它 / none                 → PassthroughTTS（静音占位）
 ```
 
-默认 `voice_ref_backend=nexusflow` 时，人格参考音上传只保存共享资产和稳定
-Profile/version ID；传 `tts_nexusflow_engine=voxcpm2` 创建 VoxCPM2 版本。
-切回 local/CosyVoice 必须在配置中显式选择。
+人格参考音上传只保存共享资产和稳定 Profile/version ID；传
+`tts_nexusflow_engine=voxcpm2` 创建 VoxCPM2 版本。产品不再提供 local 参考音后端，
+回滚依赖完整产品版本，不切换第二套本地语音控制面。
 
 **零样本四件套缺一不可**：cosyvoice 源码包 + 权重目录 + 5~10 秒干净参考音 +
 **参考音的逐字转录**。转录最容易漏也最要命——缺了它模型没有文本-语音对齐锚点，

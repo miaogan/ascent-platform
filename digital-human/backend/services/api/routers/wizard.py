@@ -248,24 +248,20 @@ def persona_progress(persona_id: str) -> dict[str, Any]:
     has_art = bool(app.get("art")) or any((folder / f"art.{e}").is_file()
                                           for e in api._ART_FILE_TYPES)
 
-    has_ref, ref_ms = False, 0
-    try:
-        wav = api._voice_ref_dir(persona_id) / "prompt.wav"
-        if wav.is_file():
-            has_ref = True
-            ref_ms = int(api._wav_duration_s(wav.read_bytes()) * 1000)
-    except Exception:                                       # noqa: BLE001
-        pass
+    from libs import nexusflow_voice
 
+    mapping = nexusflow_voice.load_mapping(api.ROOT, persona_id)
+    has_ref = mapping is not None
+    ref_ms = int((mapping or {}).get("reference_duration_ms", 0))
     models: list[dict[str, Any]] = []
-    try:
-        from libs import voice_model_pg as _vm
-        for m in _vm.list_models(persona_id=persona_id):
-            models.append({"model_id": m.model_id, "name": m.name, "state": m.state})
-    except Exception:                                       # noqa: BLE001
-        models = []
-    has_model = any(m["state"] in ("ready", "published") for m in models)
-    training_now = sum(1 for m in models if m["state"] == "training")
+    if mapping is not None:
+        models.append({
+            "model_id": mapping["voice_model_version_id"],
+            "name": "Shared voice " + persona_id,
+            "state": "published",
+        })
+    has_model = mapping is not None
+    training_now = 0
 
     items = [
         {"key": "persona", "title": "人设", "required": True, "ok": persona_ok,
@@ -279,8 +275,8 @@ def persona_progress(persona_id: str) -> dict[str, Any]:
          "hint": "3~10s 干声 + 逐字稿，立即可用"},
         {"key": "voice_model", "title": "精调音色（可选）", "required": False, "ok": has_model,
          "detail": ("已就绪" if has_model else
-                    (f"训练中（{training_now} 个任务）" if training_now else "还没训练")),
-         "hint": "在音色页上传数据集 → 训练 → 发布"},
+                    "还没创建共享模型版本"),
+         "hint": "在 NexusFlow 语音工作台上传数据集、训练并发布"},
     ]
     missing = [it["key"] for it in items if not it["ok"]]
 

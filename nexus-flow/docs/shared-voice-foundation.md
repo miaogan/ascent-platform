@@ -22,12 +22,12 @@
 | 位置 | 现状 | 处理 |
 | --- | --- | --- |
 | `code-learning/scripts/tts/train_voxcpm_lora.py`、`infer_voxcpm.py`、`eval_voxcpm_lora.py` | VoxCPM2 数据、训练、推理和评估直接操作本机目录 | 通用训练/模型/推理职责迁入共享层；脚本保留为受控执行器 |
-| `code-learning/scripts/tts/synthesize.py` | 口播编排和 VoxCPM 后端耦合在同一文件 | 新增 `nexusflow` 后端，保留稿本、停顿、混音和时间轴编排 |
+| `code-learning/scripts/tts/synthesize.py` | 口播编排和 VoxCPM 后端耦合在同一文件 | 本地 VoxCPM 后端已在 v0.2.0 周期后删除；只保留 `nexusflow` 与测试用 `mock` |
 | `code-learning/scripts/tts/make_audio.py`、计划/聚合/manifest 脚本 | 产品发布流水线 | 保留 |
 | 数字人 `services/audio/tts.py` | CosyVoice、Kokoro、Edge、GPT-SoVITS 和参考音热切换重复实现 | 新增 `NexusFlowTTS` 适配器；旧引擎进入受控兼容期 |
-| 数字人 `libs/voice_model_pg.py`、`libs/voice_train_runner.py` | 本地 voice model 状态机、RVC 训练和审计与产品库绑定 | 通用状态机、版本、训练任务和审计迁入共享层；RVC 进程执行器保留为 worker |
-| 数字人 `services/api/routers/voice_model.py`、`voice_ref.py` | 12 个模型端点和本地参考音 CRUD | 改为网关代理，保留兼容期 |
-| `digital-human/initdb/002_voice_model.sql` | 本地 `voice_model`、训练任务和审计表 | 迁移后可删除；兼容期保留只读回退 |
+| 数字人 `libs/voice_model_pg.py`、`libs/voice_train_runner.py` | 本地 voice model 状态机、RVC 训练和审计与产品库绑定 | 已删除；产品不再启动或暴露本地训练控制面 |
+| 数字人 `services/api/routers/voice_model.py`、`voice_ref.py` | 12 个模型端点和本地参考音 CRUD | 已收敛为稳定 ID 映射、列表、绑定和共享试听适配器 |
+| `digital-human/initdb/002_voice_model.sql` | 本地 `voice_model`、训练任务和审计表 | 已从新安装 schema 删除；已有数据库表不主动删除，保留历史可读性 |
 | NexusFlow `internal/asset`、`internal/gateway`、`internal/speech` | 已有租户资产、权限、TTS、配额和能力审计 | 在其上扩展，不新建第二套运行栈 |
 
 ## 2. 稳定数据模型
@@ -237,8 +237,9 @@ python scripts/tts/synthesize.py \
   --nexusflow-product code_learning
 ```
 
-脚本仍负责情绪/停顿、批量混音、句级时间轴、manifest 和 AI 标识。已有
-`--backend voxcpm` 是兼容路径，不能在发布环境与共享路径并行作为长期第二套控制面。
+脚本仍负责情绪/停顿、批量混音、句级时间轴、manifest 和 AI 标识。本地
+`--backend voxcpm` 控制面已在 `v0.2.0` 发布周期后删除，当前选项只有共享
+`nexusflow` 与测试用 `mock`。
 
 ### 数字人
 
@@ -268,14 +269,15 @@ dialogue:
 2. 为两个产品分别创建 grant。先做试听和单段推理，再切批量/实时入口。
 3. 观察 `VOICE_*` 拒绝率、推理错误、输出资产和版本审计。旧入口保留显式开关，
    不静默复制资产。
-4. 删除条件：
-   - `code_learning` 的本地 VoxCPM 控制面在共享入口完成真实模型批量回归，并
-     连续一个发布周期无回退后删除；底层模型执行器仅在共享 worker 内保留。
-   - 数字人 `voice_model_pg`/`voice_ref.py`/本地 voice model 表在迁移映射对账
-     完成、共享入口覆盖试听与推理后删除；RVC 训练进程保留为共享执行器。
-   - 兼容开关只允许保留一个发布周期，必须写明 owner 和删除 issue。
-5. 回滚：关闭产品侧的 `nexusflow` 开关并回到上一个产品版本。不要删除已经写入
-   的 Profile、版本或审计；输入引用保持不变。正式环境部署和真实素材迁移需另行确认。
+4. 已完成（2026-12-12，ERIS-26）：
+   - 共享语音已进入 `v0.2.0-rc.2`，完成一个发布周期；`code_learning` 的本地
+     VoxCPM2 执行类和 CLI 开关已删除。
+   - 数字人参考音、模型生命周期和训练请求固定使用 NexusFlow 稳定 ID；本地
+     `voice_model_pg`、`voice_train_runner` 和本地模型 schema 已删除。
+   - 产品保留的人格到 Profile/版本映射不是控制面，只用于列表、绑定和历史回读。
+5. 回滚：恢复上一个完整产品版本，不切换第二套本地控制面；不要删除已经写入的
+   Profile、版本、授权或审计。RVC 训练仍需时只作为离线运维工具运行，产物通过
+   共享工作台以受控 artifact 导入。
 
 ## 7. 验证与限制
 

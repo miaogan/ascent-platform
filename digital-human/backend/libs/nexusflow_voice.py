@@ -1,8 +1,8 @@
-"""Digital-human compatibility client for shared NexusFlow voice assets.
+"""Digital-human adapter for shared NexusFlow voice assets.
 
 This module stores only stable IDs and the reference transcript. Reference audio
-and model artifacts never return to product-local paths when
-``dialogue.voice_ref_backend == "nexusflow"``.
+and model artifacts never return to product-local paths. The metadata JSON is
+only a product-to-shared-ID mapping, not a second voice control plane.
 """
 
 from __future__ import annotations
@@ -16,10 +16,6 @@ from typing import Any
 from libs import nexusflow_auth
 
 _PERSONA_ID = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
-
-
-def enabled(dialogue: Any) -> bool:
-    return getattr(dialogue, "voice_ref_backend", "nexusflow") == "nexusflow"
 
 
 def _mapping_path(root: Path, persona_id: str) -> Path:
@@ -96,7 +92,12 @@ def _upload_asset(
 
 
 def upload_reference(
-    root: Path, dialogue: Any, persona_id: str, raw: bytes
+    root: Path,
+    dialogue: Any,
+    persona_id: str,
+    raw: bytes,
+    *,
+    duration_ms: int = 0,
 ) -> dict[str, Any]:
     base_url = str(getattr(dialogue, "tts_nexusflow_url", "") or "")
     authorization_source = str(
@@ -192,6 +193,8 @@ def upload_reference(
         "account_id": account_id,
         "project_id": project_id,
         "transcript": "",
+        "engine": engine,
+        "reference_duration_ms": max(0, int(duration_ms)),
     }
     path = _mapping_path(root, persona_id)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -225,6 +228,16 @@ def list_mappings(root: Path) -> list[dict[str, Any]]:
         if isinstance(item, dict):
             items.append(item)
     return items
+
+
+def find_mapping(root: Path, voice_model_version_id: str) -> dict[str, Any] | None:
+    version_id = (voice_model_version_id or "").strip()
+    if not version_id:
+        return None
+    for mapping in list_mappings(root):
+        if mapping.get("voice_model_version_id") == version_id:
+            return mapping
+    return None
 
 
 def get_reference(root: Path, dialogue: Any, persona_id: str) -> bytes:

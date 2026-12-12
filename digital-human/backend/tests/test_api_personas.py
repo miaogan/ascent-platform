@@ -273,27 +273,6 @@ def test_ascended_pool_skips_deleted_persona(client):
     assert body["count"] == len(ids2)
 
 
-def test_ascended_pool_skips_deleted_persona(client):
-    """已飞升池不能留「幽灵」：档案删了、里程碑事实还在（记忆是历史资产）。
-
-    旧实现会把查不到的 id 兜底成 name=pid 留在池子里，2D 页随机上台就抽到
-    一个不存在的档案（表现为"点上台没反应 / 名字是一串 id"）。
-    """
-    pid = "ghost1"
-    client.post("/persona", json={**_six_sections("幽灵", "测池子过滤。"),
-                                  "persona_id": pid})
-    client.post("/ascend/apply", json={"persona_id": pid, "mark_ascended": True})
-    ids = [p["persona_id"] for p in client.get("/persona/ascended").json()["personas"]]
-    assert pid in ids
-
-    assert client.delete(f"/persona/{pid}").status_code == 200
-
-    body = client.get("/persona/ascended").json()
-    ids2 = [p["persona_id"] for p in body["personas"]]
-    assert pid not in ids2
-    assert body["count"] == len(ids2)
-
-
 def test_delete_persona_removes_from_teams(client):
     client.post("/persona", json={**_six_sections("Alpha", "旅行者。"), "persona_id": "alpha"})
     client.post("/team/create", json={"team_id": "ouroboros"})
@@ -330,17 +309,15 @@ def test_delete_guest_403(client):
     assert r.status_code == 403
 
 
-# ---------------------------------------------------------------- 存储不可用降级
-def test_voice_model_list_storage_down_returns_503(client, monkeypatch):
-    import services.api.main as m
+# ---------------------------------------------------------------- 共享声音映射
+def test_voice_model_list_uses_shared_mapping_store(client, monkeypatch):
+    from libs import nexusflow_voice
 
-    def _boom(**kw):
-        raise RuntimeError("pg down")
-
-    monkeypatch.setattr(m.voice_model_pg, "list_models", _boom)
+    monkeypatch.setattr(nexusflow_voice, "list_mappings", lambda root: [])
     r = client.get("/voice/model/list")
-    assert r.status_code == 503, r.text
-    assert "存储暂不可用" in r.json()["detail"]
+    assert r.status_code == 200, r.text
+    assert r.json()["storage"] == "nexusflow"
+    assert r.json()["models"] == []
 
 
 def test_ip_project_list_storage_down_returns_503(client, monkeypatch):

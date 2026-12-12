@@ -4,11 +4,13 @@
 **当前主线是单口相声（form=solo）**。对口（duo）的分角色参考音与抢话叠音逻辑保留在
 代码里但默认不跑——单口没有话轮切换，抢话无从谈起，硬套只会把节奏弄乱。
 
-三种后端：
+两种后端：
     --backend mock       不依赖 GPU/模型：按估算时长生成等长静音 + 比例时间轴
                          用途：先把播放器与断点续听的契约跑通、CI 里可跑
-    --backend voxcpm     VoxCPM2（定稿），--vox-ref 零样本或 --vox-lora 挂音色 LoRA
-    --backend voxcpm     真合成：VoxCPM2（原生 48kHz，音色克隆最强，r150 定稿方案）
+    --backend nexusflow  共享 NexusFlow VoxCPM2：只接收稳定 Profile/模型版本 ID
+
+本地 VoxCPM2 执行路径已在 v0.2.0 发布周期后移除。模型执行统一由 NexusFlow
+voice-worker 负责；本脚本只保留口播稿、停顿、时间轴和离线清单编排。
 
 单口相比对口，脚本上只做三件事（其余沿用原逻辑）：
     1. **强制串行**：不抢话（`--overlap-ratio` 在 solo 下被忽略）
@@ -23,9 +25,10 @@
 用法：
     # 单口章（默认只跑 solo）
     python scripts/tts/synthesize.py --backend mock --limit-sections 2
-    # 用 VoxCPM2 的专用环境跑（venv_voxcpm，torch>=2.5）
-    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/synthesize.py \\
-        --backend voxcpm --vox-ref "$LDT_TTS_ROOT/dataset/slices/ep3-0386.wav"
+    # 共享 VoxCPM2
+    python scripts/tts/synthesize.py --backend nexusflow \\
+        --nexusflow-voice-profile <profile-id> \\
+        --nexusflow-voice-model <published-version-id>
 """
 
 from __future__ import annotations
@@ -46,10 +49,10 @@ from urllib import request as urllib_request
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-TTS_ROOT = Path(os.environ.get("LDT_TTS_ROOT", "_tts"))
 PLAN_DIR = HERE / 'out' / 'plans'
 AUDIO_DIR = HERE / 'out' / 'audio'
 DEFAULT_BACKEND = 'nexusflow'
+AVAILABLE_BACKENDS = ('nexusflow', 'mock')
 SAMPLE_RATE = 24000
 CHARS_PER_SECOND = 4.5
 
@@ -256,101 +259,6 @@ def build_cues(units: list[dict], spans: list[tuple[int, int]],
 def mock_unit(unit: dict, sr: int = SAMPLE_RATE) -> tuple[bytes, int]:
     duration = estimate_unit_ms(unit)
     return b'\x00\x00' * int(sr * duration / 1000), duration
-
-
-# ---------------------------------------------------------------- VoxCPM2 后端
-
-class VoxCPM2Backend:
-    """VoxCPM2 真合成（r150 定稿方案）。
-
-    为什么用它的原因写在 TTS-GAP-REVIEW §2.12/§2.13：原生 48kHz、音色克隆最像、
-    衰减尾巴最短（配 cfg1.5 + 干参考音，t20 100ms）。
-
-    两个工程要点：
-    1. **参考音只编码一次**：`build_prompt_cache()` 拿到的缓存对所有 unit 复用。
-       逐句重编码既慢又会让音色轻微漂移。
-    2. **`anchor_prev`**：把已生成的上一句并回缓存当 continuation 锚
-       （`merge_prompt_cache`），官方给长文本稳定音色准备的机制。默认关，
-       因为相声句间本来就有大停顿，强锚可能把语气拖平；需要时再开。
-    """
-
-    def __init__(self, model_dir: str, repo_dir: str, ref_wav: str,
-                 cfg: float = 1.5, timesteps: int = 10, seed: int | None = 7,
-                 anchor_prev: bool = False, lora_ckpt: str | None = None):
-        repo = Path(repo_dir)
-        # voxcpm 依赖 torch>=2.5 → 用 venv_voxcpm 环境
-        sys.path.insert(0, str(repo / 'src'))
-        try:
-            from voxcpm import VoxCPM
-            from voxcpm.model.utils import next_and_close
-        except Exception as exc:  # noqa: BLE001  # pragma: no cover
-            sys.exit(
-                f'VoxCPM 依赖未就绪（{exc}）。\n'
-                f'  请用专用环境运行：{TTS_ROOT / "venv_voxcpm" / "Scripts" / "python.exe"}'
-            )
-        ref = Path(ref_wav)
-        if not ref.exists():
-            sys.exit(f'参考音不存在：{ref}')
-        self._close = next_and_close
-        lora_kwargs = {}
-        if lora_ckpt:
-            # 官方推理示例用 V1 的 LoRAConfig 读配置，但 V2 的配置里
-            # target_proj_modules 多一个 fusion_concat_proj——按 base 架构选类才不丢字段。
-            import json as _json
-
-            from voxcpm.model.voxcpm import LoRAConfig as LoRAConfigV1
-            from voxcpm.model.voxcpm2 import LoRAConfig as LoRAConfigV2
-
-            ckpt = Path(lora_ckpt)
-            info = _json.loads((ckpt / 'lora_config.json').read_text(encoding='utf-8'))
-            arch_info = _json.loads((Path(model_dir) / 'config.json').read_text(encoding='utf-8'))
-            arch = str(arch_info.get('architecture', 'voxcpm')).lower()
-            cfg_cls = LoRAConfigV2 if arch == 'voxcpm2' else LoRAConfigV1
-            lora_kwargs = {
-                'lora_config': cfg_cls(**(info.get('lora_config') or {})),
-                'lora_weights_path': str(ckpt),
-            }
-            print(f'加载 LoRA: {ckpt}（{arch}）', flush=True)
-        self.model = VoxCPM.from_pretrained(
-            hf_model_id=str(model_dir),
-            load_denoiser=False,      # 避开 modelscope 的 zipenhancer 权重
-            optimize=False,           # Windows 无 triton，compile 会退化；关掉更稳
-            device='cuda',
-            local_files_only=True,
-            **lora_kwargs,
-        )
-        self.tts = self.model.tts_model
-        self.sample_rate = int(self.tts.sample_rate)      # 48000
-        self.cfg = cfg
-        self.timesteps = timesteps
-        self.seed = seed
-        self.anchor_prev = anchor_prev
-        self.base_cache = self.tts.build_prompt_cache(reference_wav_path=str(ref))
-        self._anchor_cache = None
-
-    def synthesize(self, unit: dict) -> tuple[bytes, int]:
-        import numpy as np
-
-        cache = self._anchor_cache if self._anchor_cache is not None else self.base_cache
-        gen = self.tts._generate_with_prompt_cache(
-            target_text=unit_text(unit),
-            prompt_cache=cache,
-            inference_timesteps=self.timesteps,
-            cfg_value=self.cfg,
-            seed=self.seed,
-        )
-        wav, _, feat = self._close(gen)
-        audio = wav.squeeze(0).cpu().numpy().astype(np.float32)
-        if self.anchor_prev:
-            # 只锚上一句，避免缓存无限膨胀
-            self._anchor_cache = self.tts.merge_prompt_cache(
-                self.base_cache, unit_text(unit), feat
-            )
-        peak = float(np.max(np.abs(audio))) if audio.size else 0.0
-        if peak > 0.99:
-            audio = audio * (0.99 / peak)
-        pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype('<i2').tobytes()
-        return pcm, int(len(audio) / self.sample_rate * 1000)
 
 
 class NexusFlowVoiceBackend:
@@ -755,8 +663,8 @@ def recue_out(out_audio: Path, plans: list[dict]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description='口播稿合成（NexusFlow / 本地 VoxCPM2 / mock）')
-    parser.add_argument('--backend', choices=['mock', 'voxcpm', 'nexusflow'], default=DEFAULT_BACKEND)
+    parser = argparse.ArgumentParser(description='口播稿合成（共享 NexusFlow VoxCPM2 / mock）')
+    parser.add_argument('--backend', choices=AVAILABLE_BACKENDS, default=DEFAULT_BACKEND)
     parser.add_argument('--chapter', action='append', default=None, help='只跑指定章（可重复）')
     parser.add_argument('--limit-sections', type=int, default=0, help='每章最多跑几节（0 = 全部）')
     parser.add_argument('--out-audio', default=str(AUDIO_DIR), help='音频输出目录（A/B 对比时分开）')
@@ -781,19 +689,6 @@ def main() -> int:
                         help='单口：不合并相邻同人情绪段（默认合并，让知识点不被段间停顿切断）')
     parser.add_argument('--max-pause-ms', type=int, default=300,
                         help='单口段间停顿上限 ms（默认 300；对口不受限）')
-    # ---- VoxCPM2 ----
-    parser.add_argument('--vox-model-dir', default=str(TTS_ROOT / 'VoxCPM' / 'pretrained_models'),
-                        help='VoxCPM2 权重目录（本地，不走网络）')
-    parser.add_argument('--vox-repo', default=str(TTS_ROOT / 'VoxCPM-main'), help='VoxCPM 代码目录')
-    parser.add_argument('--vox-ref', default=None,
-                        help='VoxCPM2 参考音。实测最干+最清晰的是 dataset/slices/ep3-0386.wav')
-    parser.add_argument('--vox-cfg', type=float, default=1.5,
-                        help='VoxCPM2 引导强度。1.5–2.0 尾巴最短(回音最轻)；4.5 高频多但回音重')
-    parser.add_argument('--vox-timesteps', type=int, default=10, help='VoxCPM2 CFM 采样步数')
-    parser.add_argument('--vox-lora', default=None,
-                        help='可选：LoRA checkpoint 目录（含 lora_config.json + lora_weights.safetensors）')
-    parser.add_argument('--anchor-prev', action='store_true',
-                        help='VoxCPM2：把上一句并进缓存当 continuation 锚（长文音色更稳）')
     parser.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''),
                         help='共享语音网关地址，如 http://127.0.0.1:8080')
     parser.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''),
@@ -831,24 +726,7 @@ def main() -> int:
     if args.recue_only:
         return recue_out(out_audio, plans)
     out_audio.mkdir(parents=True, exist_ok=True)
-    if args.backend == 'voxcpm':
-        print(
-            '[deprecated] local VoxCPM2 execution is a compatibility path; '
-            'use --backend nexusflow with stable profile/version IDs '
-            '(cleanup deadline: Ascent 1.0, ERIS-26).',
-            file=sys.stderr,
-            flush=True,
-        )
-        ref = args.vox_ref
-        if not ref:
-            sys.exit('--backend voxcpm 需要 --vox-ref（建议 dataset/slices/ep3-0386.wav）')
-        backend = VoxCPM2Backend(
-            args.vox_model_dir, args.vox_repo, ref,
-            cfg=args.vox_cfg, timesteps=args.vox_timesteps,
-            seed=args.tts_seed or None, anchor_prev=args.anchor_prev,
-            lora_ckpt=args.vox_lora,
-        )
-    elif args.backend == 'nexusflow':
+    if args.backend == 'nexusflow':
         try:
             backend = NexusFlowVoiceBackend(
                 base_url=args.nexusflow_url,

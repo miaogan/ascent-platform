@@ -41,19 +41,44 @@ def _wav(seconds: float, sample_rate: int = 16000) -> bytes:
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
+def _write_mapping(root: Path, persona_id: str = PERSONA_ID) -> dict:
+    from libs import nexusflow_voice
+
+    mapping = {
+        "persona_id": persona_id,
+        "reference_asset_id": "asset-ref",
+        "voice_profile_id": "profile-1",
+        "voice_model_version_id": "version-1",
+        "product_id": "alt_cunningham",
+        "account_id": "account-1",
+        "project_id": "project-1",
+        "transcript": "",
+        "engine": "voxcpm2",
+        "reference_duration_ms": 3000,
+    }
+    path = nexusflow_voice._mapping_path(root, persona_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(__import__("json").dumps(mapping), encoding="utf-8")
+    return mapping
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     """干净 _state + 素材路径全部隔离到 tmp_path。"""
     import services.api.main as api_main
     from libs import personas as ps
+    from libs.config import AppConfig
 
     api_main._state.clear()
     api_main._state["memory_path"] = ":memory:"
-    api_main._state["config_path"] = str(ROOT / "configs" / "default.yaml")
+    api_main._state["config_path"] = str(ROOT / "backend" / "configs" / "default.yaml")
+    api_main._state["config"] = AppConfig()
     from libs.cortex import Cortex, ToolGateway
     api_main._state["cortex"] = Cortex(gateway=ToolGateway(memory_path=":memory:"))
     api_main._state["memory_store"] = None
     api_main._state["startup_ts"] = 0
+    monkeypatch.setattr(api_main, "ROOT", tmp_path)
+    api_main._load_state()
 
     persona_root = tmp_path / "personas"
     orig_yaml_path = ps.persona_yaml_path
@@ -64,7 +89,6 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ps, "persona_yaml_path", _yaml_path)
     monkeypatch.setattr(ps, "list_personas", lambda: {PERSONA_ID})
-    monkeypatch.setattr(api_main, "_XB3_VOICES_DIR", tmp_path / "voices")
     # 立绘上传会读/写 persona.yaml 的 appearance 段：测试里不需要真写
     monkeypatch.setattr(api_main, "_update_persona_appearance",
                         lambda pid, updates, remove=(): {})
@@ -137,7 +161,20 @@ def test_voice_ref_rejects_too_short_and_too_long(client):
     assert "太长" in r.json()["detail"]
 
 
-def test_voice_ref_upload_transcript_delete_roundtrip(client):
+def test_voice_ref_upload_transcript_delete_roundtrip(client, monkeypatch):
+    from libs import nexusflow_voice
+
+    monkeypatch.setattr(
+        nexusflow_voice,
+        "upload_reference",
+        lambda root, dialogue, pid, data, *, duration_ms=0: _write_mapping(root, pid),
+    )
+    def _get_reference(root, dialogue, pid):
+        if nexusflow_voice.load_mapping(root, pid) is None:
+            raise FileNotFoundError(pid)
+        return _wav(3)
+
+    monkeypatch.setattr(nexusflow_voice, "get_reference", _get_reference)
     r = client.post(f"/persona/{PERSONA_ID}/voice-ref", content=_wav(3))
     assert r.status_code == 200, r.text
     body = r.json()
@@ -159,7 +196,7 @@ def test_voice_ref_upload_transcript_delete_roundtrip(client):
 
     d = client.delete(f"/persona/{PERSONA_ID}/voice-ref")
     assert d.status_code == 200
-    assert set(d.json()["removed"]) == {"prompt.wav"}
+    assert d.json()["removed"] == ["shared_mapping"]
     assert client.get(f"/persona/{PERSONA_ID}/voice-ref").status_code == 404
 
 
@@ -170,7 +207,9 @@ def test_voice_ref_transcript_requires_uploaded_wav(client):
 
 
 def test_voice_ref_list_reports_uploaded(client):
-    client.post(f"/persona/{PERSONA_ID}/voice-ref", content=_wav(3))
+    import services.api.main as api_main
+
+    _write_mapping(api_main.ROOT)
     r = client.get("/voice-ref/list")
     assert r.status_code == 200
     items = {it["persona_id"]: it for it in r.json()["items"]}
@@ -178,27 +217,30 @@ def test_voice_ref_list_reports_uploaded(client):
     assert items[PERSONA_ID]["has_transcript"] is False
 
 
-# ---------------------------------------------------------------- 绑定人格
-def test_bind_persona_unknown_persona_400(client):
-    r = client.post("/voice/model/vm-nope/persona", json={"persona_id": "nobody"})
-    assert r.status_code == 400, r.text
-
-
-def test_bind_persona_not_owner_403(client, monkeypatch):
+# ---------------------------------------------------------------- 共享模型绑定
+def test_bind_persona_uses_shared_mapping(client):
     import services.api.main as api_main
-    monkeypatch.setattr(api_main, "require_role", lambda req, role: ("acc-x", "user"))
-    monkeypatch.setattr(api_main.voice_model_pg, "is_owner", lambda mid, acc: False)
-    r = client.post("/voice/model/vm-x/persona", json={"persona_id": None})
-    assert r.status_code == 403, r.text
+
+    _write_mapping(api_main.ROOT)
+    r = client.post(
+        "/voice/model/version-1/persona", json={"persona_id": PERSONA_ID}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["model"]["model_id"] == "version-1"
+    assert r.json()["storage"] == "nexusflow"
 
 
-def test_bind_persona_unknown_model_404(client, monkeypatch):
-    import services.api.main as api_main
-    monkeypatch.setattr(api_main.voice_model_pg, "set_persona",
-                        lambda mid, pid, actor: (_ for _ in ()).throw(
-                            api_main.voice_model_pg.VoiceModelNotFound("nope")))
-    r = client.post("/voice/model/vm-nope/persona", json={"persona_id": None})
+def test_bind_persona_unknown_model_404(client):
+    r = client.post("/voice/model/version-missing/persona", json={"persona_id": None})
     assert r.status_code == 404, r.text
+
+
+def test_bind_persona_rejects_product_scope_rewrite(client):
+    import services.api.main as api_main
+
+    _write_mapping(api_main.ROOT)
+    r = client.post("/voice/model/version-1/persona", json={"persona_id": "other"})
+    assert r.status_code == 409, r.text
 
 
 # ---------------------------------------------------------------- /tts/stop
@@ -226,35 +268,11 @@ def test_stop_during_synthesis_discards_the_line(anyio_hub):
     assert hub._last_tts is None
 
 
-# ---------------------------------------------------------------- 训练取消
-def test_train_cancel_without_active_job(client, monkeypatch):
+# ---------------------------------------------------------------- 本地训练控制面
+def test_train_cancel_redirects_to_shared_workbench(client):
     import services.api.main as api_main
-    monkeypatch.setattr(api_main.voice_model_pg, "get", lambda mid: object())
-    monkeypatch.setattr(api_main.voice_model_pg, "get_active_job", lambda mid: None)
-    r = client.post("/voice/model/vm-x/train/cancel")
-    assert r.status_code == 200, r.text
-    assert r.json()["cancelled"] is False
 
-
-def test_train_cancel_not_owner_403(client, monkeypatch):
-    import services.api.main as api_main
-    monkeypatch.setattr(api_main, "require_role", lambda req, role: ("acc-x", "user"))
-    monkeypatch.setattr(api_main.voice_model_pg, "is_owner", lambda mid, acc: False)
-    r = client.post("/voice/model/vm-x/train/cancel")
-    assert r.status_code == 403, r.text
-
-
-def test_train_cancel_signals_runner(client, monkeypatch):
-    import services.api.main as api_main
-    monkeypatch.setattr(api_main.voice_model_pg, "get", lambda mid: object())
-    monkeypatch.setattr(api_main.voice_model_pg, "get_active_job",
-                        lambda mid: {"job_id": "job-1", "status": "training"})
-    calls: list[int] = []
-    monkeypatch.setattr(api_main.voice_train_runner, "cancel",
-                        lambda: calls.append(1))
-    r = client.post("/voice/model/vm-x/train/cancel")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["cancelled"] is True
-    assert body["job_id"] == "job-1"
-    assert calls == [1]
+    _write_mapping(api_main.ROOT)
+    r = client.post("/voice/model/version-1/train/cancel")
+    assert r.status_code == 409, r.text
+    assert "语音工作台" in r.json()["detail"]

@@ -15,13 +15,15 @@
         --edits scripts/finetune/out/review_sample-edited.jsonl \
         --plans-dir scripts/tts/out/plans_full
 
-    # 2) 合成（须在 voxcpm venv 的 python 下跑；已合成齐全的章自动跳过，断点续跑）
-    #    批量单进程：模型每批只加载一次（默认 8 章/批，--batch-size 0 = 全部一批）；
-    #    一批硬崩就拆成单章重试，坏章只影响自己。
-    "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" scripts/tts/make_audio.py synth \
+    # 2) 共享 VoxCPM2 合成；已合成齐全的章自动跳过，断点续跑。
+    #    产品只传稳定 Profile/模型版本 ID，模型执行由 NexusFlow voice-worker 负责。
+    python scripts/tts/make_audio.py synth \
         --plans-dir scripts/tts/out/plans_full --out-audio scripts/tts/out/audio_full \
-        --vox-ref "$LDT_TTS_ROOT/dataset/slices/<合规参考音>.wav" \
-        [--vox-lora <checkpoint>] [--batch-size 8] [--vox-timesteps 10] [--only <chapterId>]
+        --nexusflow-url http://127.0.0.1:8080 \
+        --nexusflow-token "$NEXUSFLOW_ACCESS_TOKEN" \
+        --nexusflow-voice-profile <profile-id> \
+        --nexusflow-voice-model <published-version-id> \
+        [--batch-size 8] [--only <chapterId>]
 
     # 3) 索引（synthesize.py 每次合成后自动重建；本子命令用于不重跑合成的手动重建）
     python scripts/tts/make_audio.py index --out-audio scripts/tts/out/audio_full
@@ -34,8 +36,10 @@
     #    守卫 = scripts/tts/voice_compliant.marker（内容：合规音色说明 + 日期）；
     #    标记不存在时产物只留本地（受限音色红线：绝不自动进仓库）。
     python scripts/tts/make_audio.py watch --interval 1800 \
-        --python "$LDT_TTS_ROOT/venv_voxcpm/Scripts/python.exe" \
-        --vox-ref <合规参考音> --push
+        --nexusflow-url http://127.0.0.1:8080 \
+        --nexusflow-token "$NEXUSFLOW_ACCESS_TOKEN" \
+        --nexusflow-voice-profile <profile-id> \
+        --nexusflow-voice-model <published-version-id> --push
 
 新知识接入路径（不新增任何环节）：登记 coverage 分层 → `draft_spoken.py` 出草稿 →
 `make_audio.py plan/synth/deploy`。口播稿质量闸与 AI 标识在各阶段强制执行。
@@ -256,20 +260,9 @@ def _synth_cmd(args: argparse.Namespace, chapters: list[str], plans_dir: Path,
     ]
     for chapter in chapters:
         cmd += ['--chapter', chapter]
-    if args.vox_ref:
-        cmd += ['--vox-ref', args.vox_ref]
-    if args.vox_lora:
-        cmd += ['--vox-lora', args.vox_lora]
     # 形态开关：缺省不传（synthesize.py 默认只跑 solo）；跑对口章用 --only-form all
     if args.only_form:
         cmd += ['--only-form', args.only_form]
-    # 速度/质量旋钮：不传就用 synthesize.py 的默认（timesteps=10 / cfg=1.5）
-    if args.vox_timesteps is not None:
-        cmd += ['--vox-timesteps', str(args.vox_timesteps)]
-    if args.vox_cfg is not None:
-        cmd += ['--vox-cfg', str(args.vox_cfg)]
-    if args.anchor_prev:
-        cmd += ['--anchor-prev']
     for flag, name in (
         ('--nexusflow-url', 'nexusflow_url'),
         ('--nexusflow-token', 'nexusflow_token'),
@@ -287,16 +280,7 @@ def _synth_cmd(args: argparse.Namespace, chapters: list[str], plans_dir: Path,
 
 
 def stage_synth(args: argparse.Namespace) -> int:
-    """合成：**多章一个进程**（模型只加载一次）。
-
-    为什么批量（2026-11-23 实测）：VoxCPM2 每启动一个进程都要重新加载 4GB 权重 +
-    LoRA（约 30s），45 章逐章 spawn 光重载就 ~22 分钟；批量后随 --batch-size 摊薄。
-    实测单节 CPU 后处理（裁静音/句切分/响度/写盘）合计仅 0.3–0.4s，而单节合成
-    2–4 分钟——所以**不做**「CPU 后处理与 GPU 合成流水线」，收益 0.5% 属噪声。
-
-    容错：一批失败（OOM/段错误等硬崩溃）就把这批拆成单章逐个重试，
-    保住「坏一章不拖累其它章」；单章仍失败则记录并继续。
-    """
+    """合成：多章共用共享语音服务，并保留逐章隔离重试。"""
     plans_dir = Path(args.plans_dir)
     out_audio = Path(args.out_audio)
     todo = _chapters_todo(plans_dir, out_audio, args.only, args.force)
@@ -306,7 +290,7 @@ def stage_synth(args: argparse.Namespace) -> int:
 
     batch = len(todo) if args.batch_size <= 0 else args.batch_size
     groups = [todo[i:i + batch] for i in range(0, len(todo), batch)]
-    print(f'[synth] 待合成 {len(todo)} 章，分 {len(groups)} 批（每批 ≤{batch} 章，模型每批只加载一次）')
+    print(f'[synth] 待合成 {len(todo)} 章，分 {len(groups)} 批（每批 ≤{batch} 章）')
 
     failed: list[str] = []
     for index, group in enumerate(groups, 1):
@@ -357,10 +341,8 @@ def _watch_tick(args: argparse.Namespace) -> None:
     if todo:
         synth_ns = argparse.Namespace(plans_dir=args.plans_dir, out_audio=args.out_audio,
                                       backend=args.backend, python=args.python,
-                                      vox_ref=args.vox_ref, vox_lora=args.vox_lora,
                                       only_form=args.only_form, only=None, force=False,
-                                      batch_size=args.batch_size, vox_timesteps=args.vox_timesteps,
-                                      vox_cfg=args.vox_cfg, anchor_prev=args.anchor_prev,
+                                      batch_size=args.batch_size,
                                       nexusflow_url=args.nexusflow_url,
                                       nexusflow_token=args.nexusflow_token,
                                       nexusflow_voice_profile=args.nexusflow_voice_profile,
@@ -410,8 +392,6 @@ def stage_watch(args: argparse.Namespace) -> int:
     """
     interval = max(0, args.interval)
     rounds = args.max_iterations if args.max_iterations > 0 else 10 ** 9
-    if args.backend == 'voxcpm' and not args.vox_ref:
-        sys.exit('watch 合成需要 --vox-ref（或 --backend mock 做链路验证）')
     if args.backend == 'nexusflow':
         missing = [
             name for name, value in (
@@ -512,24 +492,16 @@ def main() -> int:
     p_plan.add_argument('--force', action='store_true', help='已有 plan 的章也重建')
     p_plan.set_defaults(func=stage_plan)
 
-    p_synth = sub.add_parser('synth', help='plans → 音频（须在 voxcpm venv 下跑）')
+    p_synth = sub.add_parser('synth', help='plans → 音频（共享 NexusFlow 或 mock）')
     p_synth.add_argument('--plans-dir', default='scripts/tts/out/plans_full')
     p_synth.add_argument('--out-audio', default='scripts/tts/out/audio_full')
     p_synth.add_argument('--backend', default=DEFAULT_SYNTH_BACKEND,
-                         choices=['nexusflow', 'voxcpm', 'mock'])
-    p_synth.add_argument('--python', default=sys.executable, help='synthesize.py 用的解释器（合成须 voxcpm venv）')
-    p_synth.add_argument('--vox-ref', default=None, help='参考音路径（voxcpm 必填）')
-    p_synth.add_argument('--vox-lora', default=None)
+                         choices=['nexusflow', 'mock'])
+    p_synth.add_argument('--python', default=sys.executable, help='synthesize.py 用的解释器')
     p_synth.add_argument('--only', default=None, help='只合成指定章')
     p_synth.add_argument('--force', action='store_true', help='已齐全的章也重合成')
     p_synth.add_argument('--batch-size', type=int, default=8,
-                         help='每批章数（一个进程=一次模型加载；0 或负数 = 全部一批）')
-    # 速度/质量旋钮（透传给 synthesize.py；不传走其默认 timesteps=10 / cfg=1.5）
-    p_synth.add_argument('--vox-timesteps', type=int, default=None,
-                         help='VoxCPM2 CFM 采样步数（10 默认；降到 8 约快 15-20%%，音质轻微下降）')
-    p_synth.add_argument('--vox-cfg', type=float, default=None, help='VoxCPM2 引导强度（默认 1.5）')
-    p_synth.add_argument('--anchor-prev', action='store_true',
-                         help='VoxCPM2：把上一句并进缓存当 continuation 锚（长文音色更稳）')
+                         help='每批章数（0 或负数 = 全部一批）')
     p_synth.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''))
     p_synth.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''))
     p_synth.add_argument('--nexusflow-voice-profile', default='')
@@ -561,16 +533,11 @@ def main() -> int:
     p_watch.add_argument('--plans-dir', default='scripts/tts/out/plans_full')
     p_watch.add_argument('--out-audio', default='scripts/tts/out/audio_full')
     p_watch.add_argument('--backend', default=DEFAULT_SYNTH_BACKEND,
-                         choices=['nexusflow', 'voxcpm', 'mock'])
+                         choices=['nexusflow', 'mock'])
     p_watch.add_argument('--python', default=sys.executable, help='synthesize.py 用的解释器')
-    p_watch.add_argument('--vox-ref', default=None)
-    p_watch.add_argument('--vox-lora', default=None)
     p_watch.add_argument('--only-form', choices=['solo', 'duo', 'all'], default='all',
                          help='watch 场景默认 all（新知识两类形态都要覆盖）')
     p_watch.add_argument('--batch-size', type=int, default=8)
-    p_watch.add_argument('--vox-timesteps', type=int, default=None)
-    p_watch.add_argument('--vox-cfg', type=float, default=None)
-    p_watch.add_argument('--anchor-prev', action='store_true')
     p_watch.add_argument('--nexusflow-url', default=os.environ.get('NEXUSFLOW_BASE_URL', ''))
     p_watch.add_argument('--nexusflow-token', default=os.environ.get('NEXUSFLOW_ACCESS_TOKEN', ''))
     p_watch.add_argument('--nexusflow-voice-profile', default='')

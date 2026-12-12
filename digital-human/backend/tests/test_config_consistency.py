@@ -6,9 +6,11 @@
 
 注意 llm_* 双写是**有意**的（反思用离线小模型），不在这里校验。
 """
+from pathlib import Path
+
 import pytest
 
-from libs.config import AppConfig
+from libs.config import AppConfig, load_config
 
 
 def test_default_paths_are_consistent():
@@ -18,8 +20,23 @@ def test_default_paths_are_consistent():
 def test_default_voice_paths_use_shared_voxcpm2():
     cfg = AppConfig()
     assert cfg.dialogue.tts_engine == "nexusflow"
-    assert cfg.dialogue.voice_ref_backend == "nexusflow"
+    assert not hasattr(cfg.dialogue, "voice_ref_backend")
     assert cfg.dialogue.tts_nexusflow_engine == "voxcpm2"
+
+
+def test_legacy_voice_ref_backend_key_is_ignored(tmp_path):
+    path = tmp_path / "legacy.yaml"
+    path.write_text("dialogue:\n  voice_ref_backend: local\n", encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.dialogue.tts_engine == "nexusflow"
+    assert not hasattr(cfg.dialogue, "voice_ref_backend")
+
+
+def test_product_local_voice_control_plane_files_are_removed():
+    root = Path(__file__).resolve().parents[1]
+    assert not (root / "libs" / "voice_model_pg.py").exists()
+    assert not (root / "libs" / "voice_train_runner.py").exists()
+    assert not (root.parent / "initdb" / "002_voice_model.sql").exists()
 
 
 def test_divergent_memory_path_is_rejected():

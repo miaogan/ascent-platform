@@ -1,7 +1,8 @@
 """RVC 音色训练流水线（单说话人）。
 
-把 RVC WebUI 的「一键训练」拆成可脚本化的一串命令，供后端
-``libs/voice_train_runner.py`` 以子进程方式调用：
+把 RVC WebUI 的「一键训练」拆成可脚本化的一串命令。它是离线运维工具，
+不是数字人 API 的本地训练控制面；训练产物如需发布，应通过 NexusFlow 语音工作台
+作为受控 artifact 导入。
 
     1. 数据切分      train/preprocess.py
     2. F0 提取       train/dataset/extract_f0.py
@@ -10,7 +11,7 @@
     5. 模型训练      train/train.py
     6. 索引训练      train/train_index.py
 
-约定（后端按行解析 stdout）：
+约定（调用方按行解析 stdout）：
     [STEP] 阶段名
     [PROGRESS] 0.00~1.00
     [EPOCH] 12/200
@@ -33,7 +34,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time

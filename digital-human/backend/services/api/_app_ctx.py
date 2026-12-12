@@ -3,7 +3,7 @@
 背景
 ----
 按域拆分后，routers/*.py 需要访问 main.py 的全局（_state / _load_state /
-require_role / ROLE_* / voice_model_pg ...）。早期写法是模块顶部
+require_role / ROLE_* / ROOT ...）。早期写法是模块顶部
 ``import services.api.main as api``，但有两种加载路径会踩循环导入：
 
 1. ``python -m services.api.main``（文档化的正式启动方式）：文件先作为

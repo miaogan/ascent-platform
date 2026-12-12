@@ -1,9 +1,9 @@
 // 飞升 · 管理台（三 tab）
 // tab1「IP 集」：team 卡片网格 → 点击进入该 team 的人格列表（激活/修改/删除）
 // tab2「虚拟群组」：group 卡片网格 → 进入聊天跳 /group，管理成员（拉人/移出/删组）
-// tab3「音色」：音色模型工厂（上传素材 → 训练 → demo 试听 → 发布）
+// tab3「音色」：NexusFlow 共享音色版本的只读、绑定与试听适配
 // IP 集 = team（长期归属，一人一格）；虚拟群组 = group（临时会话圈，跨 IP 组合）
-// 音色工厂原本是独立页签 /voice-model，2026-10-26 按用户要求并进飞升，
+  // 共享音色页原本是独立页签 /voice-model，2026-10-26 按用户要求并进飞升，
 // 与人格塑造同属「塑造一个数字人」的内外两条腿（内在=人格，外在=声音）。
 // RBAC：admin 全量操作；guest/user 只读 + 脱敏（后端 /team/list /group/list 只回成员数，不回名单）
 // 数据：/team/list + /persona?persona_id=x + /group/list + /persona/list

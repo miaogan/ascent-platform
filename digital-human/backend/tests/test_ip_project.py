@@ -37,8 +37,10 @@ pytestmark = pytest.mark.skipif(not _pg_available(),
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
     import services.api.main as api_main
+    from libs import ip_project_pg
+    monkeypatch.setattr(ip_project_pg, "ROOT", tmp_path)
     api_main._state.clear()
     api_main._state["memory_path"] = ":memory:"
     api_main._state["config_path"] = str(ROOT / "configs" / "default.yaml")
@@ -178,7 +180,7 @@ def test_guest_list_forbidden(client):
 def test_user_sees_only_own(client):
     ua = _session(client, "acc-a", role="user")
     ub = _session(client, "acc-b", role="user")
-    pa = _mk_project(client, "t-own-a", headers=ua)
+    _mk_project(client, "t-own-a", headers=ua)
     _pb = _mk_project(client, "t-own-b", headers=ub)
     ra = client.get("/ip/project/list", headers=ua).json()["projects"]
     slugs = {p["slug"] for p in ra}
@@ -331,26 +333,34 @@ def test_audit_trail(client):
 # ================================================================ 外在维度（声音 + 外貌）
 def _mk_voice_model(client: TestClient, model_id_slug: str,
                     headers: dict | None = None) -> str:
-    """建一个音色模型并推到 ready（需 PG 容器）。返回 model_id。"""
-    from libs import voice_model_pg
-    m = voice_model_pg.create("local", f"外在测试-{model_id_slug}", "",
-                              "cosyvoice2", "quick")
-    # 直接改状态到 ready（跳过训练，外在链路只测关联不测训练）
-    with voice_model_pg._connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE voice_model SET state = 'ready' WHERE model_id = %s",
-                        (m.model_id,))
-        conn.commit()
-    return m.model_id
+    """写入一条产品到共享版本的稳定 ID 映射。"""
+    from libs import ip_project_pg, nexusflow_voice
+
+    version_id = f"shared-{model_id_slug}"
+    mapping = {
+        "persona_id": "voice-persona",
+        "reference_asset_id": f"ref-{model_id_slug}",
+        "voice_profile_id": f"profile-{model_id_slug}",
+        "voice_model_version_id": version_id,
+        "product_id": "alt_cunningham",
+        "account_id": "local",
+        "project_id": "test-project",
+        "transcript": "",
+        "engine": "voxcpm2",
+        "reference_duration_ms": 3000,
+    }
+    path = nexusflow_voice._mapping_path(ip_project_pg.ROOT, "voice-persona")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(__import__("json").dumps(mapping), encoding="utf-8")
+    return version_id
 
 
 def _cleanup_voice_model(model_id: str):
     try:
-        from libs import voice_model_pg
-        with voice_model_pg._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM voice_model WHERE model_id = %s", (model_id,))
-            conn.commit()
+        from libs import ip_project_pg, nexusflow_voice
+        path = nexusflow_voice._mapping_path(ip_project_pg.ROOT, "voice-persona")
+        if path.is_file():
+            path.unlink()
     except Exception:
         pass
 
@@ -378,17 +388,14 @@ def test_link_voice_rejects_nonexistent(client):
     assert "不存在" in r.json()["detail"]
 
 
-def test_link_voice_rejects_draft_model(client):
-    """只 ready/published 的音色模型可关联（draft/training 不行）。"""
-    from libs import voice_model_pg
-    m = voice_model_pg.create("local", "draft模型", "", "cosyvoice2", "quick")
+def test_link_voice_rejects_unmapped_version(client):
+    """产品不能凭空关联一个没有共享映射的旧本地模型 ID。"""
     pid = _mk_project(client, "t-lv3")
     cid = _fill_char(client, pid, "lvchar3", "声音员三")
     r = client.post(f"/ip/character/{cid}/link_voice",
-                    json={"voice_model_id": m.model_id})
+                    json={"voice_model_id": "legacy-local-model"})
     assert r.status_code == 400
-    assert "不可关联" in r.json()["detail"]
-    _cleanup_voice_model(m.model_id)
+    assert "未映射" in r.json()["detail"]
 
 
 def test_link_appearance_ok(client):

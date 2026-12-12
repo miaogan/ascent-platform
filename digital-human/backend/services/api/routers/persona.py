@@ -147,18 +147,18 @@ def persona_ascended(request: Request) -> dict[str, Any]:
             # 事实本身保留，重建同名档案后会自动回到池子。
             api.log.info("已飞升池跳过不存在的档案: %s", pid)
 
-    # 已绑定人格的音色模型（只暴露非草稿的最小摘要；训练中/可试听/已发布）
+    # 已绑定人格的共享音色版本（只暴露稳定 ID 与发布态）
     voice_map: dict[str, dict[str, Any]] = {}
-    try:
-        for m in api.voice_model_pg.list_models():
-            if m.persona_id and m.persona_id not in voice_map \
-                    and m.state in ("training", "ready", "published"):
-                voice_map[m.persona_id] = {
-                    "model_id": m.model_id, "name": m.name, "state": m.state,
-                    "base_engine": m.base_engine,
-                }
-    except Exception:                                       # noqa: BLE001
-        pass
+    from libs import nexusflow_voice
+    for mapping in nexusflow_voice.list_mappings(api.ROOT):
+        pid = str(mapping.get("persona_id") or "")
+        if pid and pid not in voice_map:
+            voice_map[pid] = {
+                "model_id": mapping.get("voice_model_version_id", ""),
+                "name": "Shared voice " + pid,
+                "state": "published",
+                "base_engine": mapping.get("engine", "voxcpm2"),
+            }
 
     return {
         "personas": [{"persona_id": p, "name": names[p],

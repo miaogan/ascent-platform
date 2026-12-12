@@ -147,17 +147,10 @@ def ascend_unmark(req: api.AscendUnmarkRequest, request: Request) -> dict[str, A
     if not removed and not kicked:
         raise HTTPException(status_code=404, detail=f"{pid} 本来就不在已飞升池里")
 
-    # 级联：撤掉「对外挂靠」。留着的后果是"不在池里却还挂着音色/团队成员"——
-    # 那是比"没下台"更糟的中间状态，因为没人知道它到底算不算在役。
+    # 级联只处理产品自己的团队关系。共享声音 Profile、版本、授权和审计是
+    # NexusFlow 的长期资产，不能因角色下台而在产品内删除或改写。
     cascade: dict[str, Any] = {"voice_unbound": 0, "teams_left": [], "errors": []}
     if req.cascade:
-        try:
-            models = api.voice_model_pg.list_models(persona_id=pid)
-            for m in models:
-                api.voice_model_pg.set_persona(m.model_id, None, f"unmark:{pid}")
-                cascade["voice_unbound"] += 1
-        except Exception as e:                             # noqa: BLE001
-            cascade["errors"].append(f"音色解绑失败: {e}")
         try:
             from libs import personas as _ps
             cascade["teams_left"] = _ps.remove_from_teams(pid)

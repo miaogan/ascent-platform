@@ -182,9 +182,8 @@ dialogue:
   tts_nexusflow_project: ""
   tts_nexusflow_persona_models: {}
   tts_nexusflow_timeout_s: 300
-  # nexusflow uploads persona references and creates shared Profile/version IDs.
-  # local is the explicit rollback path. Authorization source is mandatory.
-  voice_ref_backend: nexusflow
+  # Persona references always upload to NexusFlow and create shared stable IDs.
+  # Authorization source is mandatory.
   voice_nexusflow_authorization_source: ""
   tts_cosyvoice_root: ""
   vad_rms_threshold: 0.012

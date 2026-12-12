@@ -158,6 +158,9 @@ def main(argv=None) -> int:
                 report("参考音时长合理",
                        2500 <= int(body.get("duration_ms") or 0) <= 3500,
                        str(body.get("duration_ms")))
+                nonlocal model_id
+                model_id = str(body.get("voice_model_version_id") or "")
+                report("共享模型版本 ID", bool(model_id), model_id)
                 rr = c.put(f"/persona/{pid}/voice-ref/transcript",
                            json={"text": "这是一段用于冒烟测试的参考音。"})
                 report("逐字稿写入 200", rr.status_code == 200, rr.text[:120])
@@ -178,38 +181,20 @@ def main(argv=None) -> int:
                 report("已飞升池包含新人格", pid in ids, str(ids)[:200])
             step("已飞升池", _ascended)
 
-            # ---------------- 6. 音色模型：建 → 传素材 → 训练预检 ----------------
+            # ---------------- 6. 共享音色映射：读列表与状态 ----------------
             def _voice_model():
-                nonlocal model_id
-                rr = c.post("/voice/model", json={
-                    "name": f"冒烟音色-{pid}", "description": "smoke",
-                    "base_engine": "rvc", "train_mode": "quick", "persona_id": pid})
-                report("/voice/model 创建 200", rr.status_code == 200, rr.text[:200])
-                model_id = ((rr.json().get("model") or {}).get("model_id") or "")
-                report("拿到 model_id", bool(model_id), model_id)
+                report("参考音已产生稳定 model_id", bool(model_id), model_id)
                 if not model_id:
                     return
-
-                dry = ROOT / "out" / "smoke_ascend" / "dataset"
-                dry.mkdir(parents=True, exist_ok=True)
-                (dry / "prompt.wav").write_bytes(make_wav(6.0))
-                rr = c.post(f"/voice/model/{model_id}/upload", json={
-                    "ref_audio_path": str(dry / "prompt.wav"), "duration_s": 6.0,
-                    "ref_text": "这是一段用于冒烟测试的参考音。", "extra_samples": []})
-                report("素材上传 200", rr.status_code == 200, rr.text[:200])
-
-                rr = c.post(f"/voice/model/{model_id}/train", json={
-                    "executor": "rvc",
-                    "train_config": {"dataset_dir": str(dry), "dry_run": True}})
-                report("RVC 训练预检 200", rr.status_code == 200, rr.text[:300])
-                report("预检有 preflight 报告", bool((rr.json() or {}).get("preflight")),
-                       str(rr.json())[:200])
 
                 rr = c.get(f"/voice/model/{model_id}/train/status")
                 report("训练状态可查", rr.status_code == 200, rr.text[:120])
                 rr = c.get("/voice/model/list")
                 report("/voice/model/list 200", rr.status_code == 200)
-            step("音色模型链路", _voice_model)
+                report("列表来源为共享层",
+                       (rr.json() or {}).get("storage") == "nexusflow",
+                       rr.text[:200])
+            step("共享音色映射", _voice_model)
 
             # ---------------- 7. 语音链路（真合成 + WS 说话帧） ----------------
             def _tts():
@@ -258,13 +243,8 @@ def main(argv=None) -> int:
         finally:
             # ---------------- 8. 清理（同一会话，避免 DB 已关闭） ----------------
             print("=== 清理 ===")
-            if model_id:
-                rr = c.post(f"/voice/model/{model_id}/archive")
-                report("归档临时音色模型", rr.status_code in (200, 204), rr.text[:120])
-                rr = c.delete(f"/voice/model/{model_id}")
-                report("删除临时音色模型", rr.status_code in (200, 204), rr.text[:120])
             rr = c.delete(f"/persona/{pid}/voice-ref")
-            report("删除参考音", rr.status_code in (200, 204, 404), rr.text[:120])
+            report("解除共享参考音映射", rr.status_code in (200, 204, 404), rr.text[:120])
             rr = c.delete(f"/persona/{pid}")
             report("删除临时人格", rr.status_code in (200, 204, 404), rr.text[:120])
 

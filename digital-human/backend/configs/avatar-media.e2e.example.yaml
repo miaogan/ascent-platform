@@ -18,7 +18,6 @@ dialogue:
   tts_nexusflow_persona: ${LDT_NEXUSFLOW_PERSONA}
   tts_nexusflow_project: ${LDT_NEXUSFLOW_PROJECT}
   tts_nexusflow_timeout_s: 300
-  voice_ref_backend: nexusflow
   voice_nexusflow_authorization_source: ${LDT_NEXUSFLOW_AUTHORIZATION}
   expression_enabled: true
   prosody_enabled: true

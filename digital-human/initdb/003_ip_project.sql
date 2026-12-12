@@ -1,5 +1,5 @@
 -- LDT 数字分身 · IP 集团队流水线 schema（ip_project + ip_character + ip_project_audit）
--- 设计原则（与 002_voice_model.sql 同构）：
+-- 设计原则：
 --   1. IP 集（ip_project）：一个 IP/团队壳 的元数据 + 状态机
 --      （draft→building→ready→applied→archived）
 --   2. 角色（ip_character）：IP 集里每个角色的人格六段草稿 + 校验状态机
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS ip_character (
 
     -- 外在维度（弱合并，2026-10-24 补）：声音 + 外貌。可空降级——
     -- 只内在=文字对话；只外在=模拟声音讲话/唱歌；内外合一才是完整数字人。
-    voice_model_id  TEXT,                           -- 关联 voice_model.model_id（外在·声音）
+    voice_model_id  TEXT,                           -- 关联 NexusFlow voice_model_version_id（外在·声音）
     portrait_path   TEXT,                           -- Live2D 立绘路径（外在·外貌）
 
     -- 校验产物（validate 阶段填）
